@@ -30,6 +30,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Configure GitHub Pages
+        # GitHub Pages (GitHub Actions source) 활성화 후 자동 배포
         uses: actions/configure-pages@v5
 
       - name: Package www/ into ota-bundle.zip & Generate ota-manifest.json

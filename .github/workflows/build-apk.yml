@@ -28,10 +28,10 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Set up Gradle 8.7
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.9'
 
       - name: Sync Web Assets & Inject Automatic OTA Manifest URL
         run: |
@@ -78,7 +78,12 @@ jobs:
       - name: Build Debug APK (Fallback when keystore secret is not yet configured)
         if: steps.keystore.outputs.has_keystore != 'true'
         working-directory: android
-        run: gradle assembleDebug --stacktrace
+        run: |
+          set -o pipefail
+          if ! gradle assembleDebug --stacktrace 2>&1 | tee /tmp/gradle_debug.log; then
+            grep -E "(^e: |FAILURE:|What went wrong:|Caused by:|Execution failed|Unresolved reference|incompatible version)" /tmp/gradle_debug.log | head -n 15 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
 
       - name: Prepare Final APK & Verify Certificate
         id: pkg
