@@ -2058,8 +2058,8 @@
         ctx.restore();
       }
 
-      // Tick markers (5/10/15 or 10/20/30/40 + 마지막 km)
-      if (kmThreshold % tickStep === 0 || (count > 15 && kmThreshold === count)) {
+      // Tick markers (5/10/15 or 10/20/30/40 — 40 바로 옆 41 겹침 방지)
+      if (kmThreshold % tickStep === 0 || (count > 15 && kmThreshold === count && count % tickStep >= 3)) {
         ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
         ctx.textAlign = 'center';
         ctx.font = '600 17px "Montserrat", sans-serif';
@@ -2255,6 +2255,47 @@
     return pts[pts.length - 1];
   }
 
+  function resolveWorkoutEventLabel(w) {
+    const RG = getRG();
+    const dObj = parseDateSafe(w && w.date);
+    const ymd = `${dObj.getFullYear()}-${String(dObj.getMonth() + 1).padStart(2, '0')}-${String(dObj.getDate()).padStart(2, '0')}`;
+    const yearStr = String(dObj.getFullYear());
+    const dist = Number((w && w.distance) || 0);
+    const distTag = dist >= 40 ? '풀' : dist >= 20 ? '하프' : dist >= 9 ? '10K' : '5K';
+
+    let matchedName = '';
+    const completedRaces = (RG && RG.state && Array.isArray(RG.state.completedRaces)) ? RG.state.completedRaces : [];
+    const compHit = completedRaces.find((r) => r && r.date === ymd && r.name);
+    if (compHit) {
+      matchedName = String(compHit.name).trim();
+    } else if (dist >= 4.5 && RG && RG.races && typeof RG.races.getAll === 'function') {
+      const sameDayRaces = RG.races.getAll().filter((r) => r && r.date === ymd);
+      if (sameDayRaces.length) {
+        sameDayRaces.sort((a, b) => {
+          const aMatch = Array.isArray(a.distances) && a.distances.includes(distTag) ? 1 : 0;
+          const bMatch = Array.isArray(b.distances) && b.distances.includes(distTag) ? 1 : 0;
+          if (aMatch !== bMatch) return bMatch - aMatch;
+          return Number(Boolean(b.isMajor)) - Number(Boolean(a.isMajor));
+        });
+        matchedName = String(sameDayRaces[0].name || '').trim();
+      }
+    }
+
+    if (matchedName) {
+      const fullRace = /^20\d{2}/.test(matchedName) ? matchedName : `${yearStr} ${matchedName}`;
+      return { isRace: true, label: fullRace, rawRaceName: matchedName };
+    }
+
+    const rawTitle = String((w && w.title) || '').trim();
+    const rawLoc = String((w && w.location) || '').trim();
+    const genericLocs = ['GPS 야외 코스', 'GPS 기록', '실내/위치 정보 없음', '삼성헬스', '애플건강', 'GPX 파일', ''];
+    const cleanLoc = genericLocs.includes(rawLoc) ? '' : rawLoc;
+    const label = rawTitle && rawTitle !== '러닝 기록'
+      ? rawTitle
+      : (cleanLoc || `${(w && w.timeOfDay) || '야외'} 러닝`);
+    return { isRace: false, label, rawRaceName: '' };
+  }
+
   function drawReelBottomOverlay(ctx, w, goal, p, currentDist) {
     // 1. Huge italic count-up distance (reference video centerpiece)
     ctx.save();
@@ -2273,21 +2314,40 @@
     ctx.fillText('km', 40 + dw + 14, 922);
     ctx.restore();
 
-    // 2. Location + Target Race D-Day line
+    // 2. Event/Run Name + NEXT Goal D-Day line ('GPS 야외 코스' 제거, 대회 완주 시 실제 대회명 + NEXT 목표 표시!)
+    const ev = resolveWorkoutEventLabel(w);
+    const hasGoalDday = Boolean(goal && goal.dDay && goal.name && goal.name !== ev.rawRaceName);
+    const leftText = `${ev.isRace ? '🏁' : '🏃'} ${ev.label}`;
+    const midText = hasGoalDday ? '  ·  NEXT ' : '';
+    const rightText = hasGoalDday ? `${goal.name} ${goal.dDay}` : '';
+
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
+    const maxLineW = REEL_W - 88;
+    let fontSize = 22;
+    while (fontSize >= 17) {
+      ctx.font = `700 ${fontSize}px "Pretendard", "Montserrat", sans-serif`;
+      const totalW = ctx.measureText(leftText + midText + rightText).width;
+      if (totalW <= maxLineW) break;
+      fontSize -= 1;
+    }
+
+    ctx.font = `800 ${fontSize}px "Pretendard", "Montserrat", sans-serif`;
+    const leftFitted = hasGoalDday ? fitTextToWidth(ctx, leftText, maxLineW * 0.56) : fitTextToWidth(ctx, leftText, maxLineW);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 22px "Pretendard", sans-serif';
-    const hasGoalDday = Boolean(goal && goal.dDay);
-    const locLine = hasGoalDday
-      ? `📍 ${w.location}  ·  ${goal.name}${goal.dist ? ' ' + goal.dist : ''}  ·  `
-      : `📍 ${w.location}  ·  ${w.title}`;
-    ctx.fillText(fitTextToWidth(ctx, locLine, hasGoalDday ? 540 : 630), 44, 968);
+    ctx.fillText(leftFitted, 44, 968);
+    let curX = 44 + ctx.measureText(leftFitted).width;
+
     if (hasGoalDday) {
-      const locW = Math.min(540, ctx.measureText(locLine).width);
+      ctx.font = `700 ${Math.max(15, fontSize - 2)}px "Montserrat", "Pretendard", sans-serif`;
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.92)';
+      ctx.fillText(midText, curX, 968);
+      curX += ctx.measureText(midText).width;
+
+      ctx.font = `800 ${fontSize}px "Pretendard", "Montserrat", sans-serif`;
       ctx.fillStyle = '#FF7A26';
-      ctx.font = '800 22px "Montserrat", "Pretendard", sans-serif';
-      ctx.fillText(goal.dDay, 44 + locW, 968);
+      const rightFitted = fitTextToWidth(ctx, rightText, Math.max(80, 44 + maxLineW - curX));
+      ctx.fillText(rightFitted, curX, 968);
     }
 
     // 3. 4 Key Metrics Row (Pace / Time / HR / Calories)
