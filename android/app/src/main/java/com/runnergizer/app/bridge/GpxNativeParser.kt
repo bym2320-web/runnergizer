@@ -24,6 +24,16 @@ object GpxNativeParser {
     private val DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
     private val TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
+    private data class RawPt(
+        val lat: Double,
+        val lng: Double,
+        val ele: Double,
+        val hasEle: Boolean,
+        val tMs: Long,
+        val hr: Int,
+        val cad: Int
+    )
+
     private data class TrkPt(
         val lat: Double,
         val lng: Double,
@@ -41,7 +51,7 @@ object GpxNativeParser {
         parser.setInput(input, "UTF-8")
 
         var trackName = ""
-        val pts = ArrayList<TrkPt>(4096)
+        val rawPts = ArrayList<RawPt>(4096)
 
         var inTrkPt = false
         var lat = Double.NaN
@@ -52,10 +62,6 @@ object GpxNativeParser {
         var hr = 0
         var cad = 0
         var currentTag = ""
-
-        var totalDistM = 0.0
-        var lastLat = Double.NaN
-        var lastLng = Double.NaN
         var startMs = -1L
 
         var eventType = parser.eventType
@@ -111,14 +117,8 @@ object GpxNativeParser {
                     if (tag == "trkpt" || tag == "rtept") {
                         if (!lat.isNaN() && !lng.isNaN()) {
                             if (startMs < 0L && tMs > 0L) startMs = tMs
-                            val resolvedMs = if (tMs > 0L) tMs else if (startMs > 0L) startMs + pts.size * 1000L else pts.size * 1000L
-                            if (!lastLat.isNaN() && !lastLng.isNaN()) {
-                                val seg = haversineMeters(lastLat, lastLng, lat, lng)
-                                if (seg < 500.0) totalDistM += seg
-                            }
-                            lastLat = lat
-                            lastLng = lng
-                            pts.add(TrkPt(lat, lng, ele, hasEle, resolvedMs, hr, cad, totalDistM))
+                            val resolvedMs = if (tMs > 0L) tMs else if (startMs > 0L) startMs + rawPts.size * 1000L else rawPts.size * 1000L
+                            rawPts.add(RawPt(lat, lng, ele, hasEle, resolvedMs, hr, cad))
                         }
                         inTrkPt = false
                     }
@@ -128,23 +128,83 @@ object GpxNativeParser {
             eventType = parser.next()
         }
 
-        if (pts.size < 2) {
+        if (rawPts.size < 2) {
             return JSONObject().apply {
                 put("ok", false)
                 put("error", "GPX 파일에 GPS 경로 포인트가 부족합니다.")
             }.toString()
         }
 
-        // 1. 순수 이동 시간 계산 (일시정지 구간 제외: 속도 >= 0.25 m/s, 간격 <= 30초)
+        // 0. 3포인트 이동평균 좌표 스무딩으로 1초 GPS 지그재그 거리 과다집계 억제 (교량·도심 구간 스플릿 정밀도 향상)
+        val n = rawPts.size
+        val smoothLat = DoubleArray(n)
+        val smoothLng = DoubleArray(n)
+        for (i in 0 until n) {
+            if (i == 0 || i == n - 1) {
+                smoothLat[i] = rawPts[i].lat
+                smoothLng[i] = rawPts[i].lng
+            } else {
+                smoothLat[i] = (rawPts[i - 1].lat + rawPts[i].lat + rawPts[i + 1].lat) / 3.0
+                smoothLng[i] = (rawPts[i - 1].lng + rawPts[i].lng + rawPts[i + 1].lng) / 3.0
+            }
+        }
+
+        val pts = ArrayList<TrkPt>(n)
+        var totalDistM = 0.0
+        pts.add(TrkPt(rawPts[0].lat, rawPts[0].lng, rawPts[0].ele, rawPts[0].hasEle, rawPts[0].tMs, rawPts[0].hr, rawPts[0].cad, 0.0))
+        for (i in 1 until n) {
+            val dtSec = ((rawPts[i].tMs - rawPts[i - 1].tMs) / 1000.0).coerceAtLeast(0.0)
+            val seg = haversineMeters(smoothLat[i - 1], smoothLng[i - 1], smoothLat[i], smoothLng[i])
+            val isJump = seg >= 500.0 || (dtSec > 0.0 && dtSec <= 15.0 && (seg / dtSec) > 10.5)
+            if (!isJump) {
+                totalDistM += seg
+            }
+            val r = rawPts[i]
+            pts.add(TrkPt(r.lat, r.lng, r.ele, r.hasEle, r.tMs, r.hr, r.cad, totalDistM))
+        }
+
+        // 1. 지속된 일시정지(5초 이상 연속 저속 < 0.30 m/s 또는 15초 이상 공백)만 제외해 순수 이동 시간 계산
         val firstMs = pts.first().tMs
         val elapsedSec = ((pts.last().tMs - firstMs) / 1000.0).roundToInt().coerceAtLeast(60)
-        var movingMs = 0L
-        for (i in 1 until pts.size) {
+        val isSegMoving = BooleanArray(n) { false }
+        var lowRunStart = -1
+        var lowRunMs = 0L
+        for (i in 1 until n) {
             val dtMs = pts[i].tMs - pts[i - 1].tMs
-            if (dtMs <= 0L || dtMs > 30_000L) continue
+            if (dtMs <= 0L || dtMs > 15_000L) {
+                if (lowRunStart >= 1 && lowRunMs < 5_000L) {
+                    for (k in lowRunStart until i) isSegMoving[k] = true
+                }
+                lowRunStart = -1
+                lowRunMs = 0L
+                isSegMoving[i] = false
+                continue
+            }
             val segM = pts[i].cumDistM - pts[i - 1].cumDistM
             val v = segM / (dtMs / 1000.0)
-            if (v >= 0.25) movingMs += dtMs
+            if (v < 0.30) {
+                if (lowRunStart < 0) lowRunStart = i
+                lowRunMs += dtMs
+                isSegMoving[i] = false
+            } else {
+                if (lowRunStart >= 1 && lowRunMs < 5_000L) {
+                    for (k in lowRunStart until i) isSegMoving[k] = true
+                }
+                lowRunStart = -1
+                lowRunMs = 0L
+                isSegMoving[i] = true
+            }
+        }
+        if (lowRunStart >= 1 && lowRunMs < 5_000L) {
+            for (k in lowRunStart until n) isSegMoving[k] = true
+        }
+
+        var movingMs = 0L
+        for (i in 1 until n) {
+            if (isSegMoving[i]) {
+                val dtMs = pts[i].tMs - pts[i - 1].tMs
+                if (dtMs > 0L) movingMs += dtMs
+            }
         }
         val movingSec = (movingMs / 1000.0).roundToInt()
         val durationSec = if (movingSec >= 60 && movingSec >= (elapsedSec * 0.6).toInt()) movingSec else elapsedSec
@@ -192,7 +252,7 @@ object GpxNativeParser {
             val curr = pts[i]
             val segM = curr.cumDistM - prev.cumDistM
             val dtSec = ((curr.tMs - prev.tMs) / 1000.0).coerceAtLeast(0.0)
-            val isMoving = dtSec > 0.0 && dtSec <= 30.0 && (segM / dtSec) >= 0.25
+            val isMoving = isSegMoving[i]
 
             var consumedDt = 0.0
             while (curr.cumDistM >= nextKm * 1000.0 && nextKm <= 60) {
@@ -267,7 +327,8 @@ object GpxNativeParser {
 
         val totalDistKm = ((totalDistM / 1000.0).coerceAtLeast(0.1) * 100.0).roundToInt() / 100.0
         val avgPaceSec = (durationSec / totalDistKm).roundToInt().coerceIn(150, 1200)
-        val startInst = if (startMs > 0L) Instant.ofEpochMilli(startMs) else Instant.now()
+        val resolvedStartMs = if (startMs > 0L) startMs else parseFileNameDateMillis(fileName)
+        val startInst = if (resolvedStartMs > 0L) Instant.ofEpochMilli(resolvedStartMs) else Instant.now()
         val zonedStart = startInst.atZone(ZoneId.systemDefault())
         val title = trackName.ifBlank { fileName.replace(Regex("\\.gpx$", RegexOption.IGNORE_CASE), "") }
 
@@ -282,6 +343,7 @@ object GpxNativeParser {
             put("sourceName", "GPX 파일")
             put("distance", totalDistKm)
             put("distanceKm", totalDistKm)
+            put("gpxRawDistKm", totalDistKm)
             put("durationSec", durationSec)
             put("duration", durationSec)
             put("avgPaceSec", avgPaceSec)
@@ -305,14 +367,34 @@ object GpxNativeParser {
     }
 
     private fun parseIsoToMillis(text: String): Long? {
+        val clean = text.trim()
         return try {
-            Instant.parse(text).toEpochMilli()
+            Instant.parse(clean).toEpochMilli()
         } catch (_: Exception) {
             try {
-                java.time.OffsetDateTime.parse(text).toInstant().toEpochMilli()
+                // +0900 (콜론 없는 오프셋) -> +09:00 보정
+                val normalized = clean.replace(Regex("([+-]\\d{2})(\\d{2})$"), "$1:$2")
+                java.time.OffsetDateTime.parse(normalized).toInstant().toEpochMilli()
             } catch (_: Exception) {
                 null
             }
+        }
+    }
+
+    private fun parseFileNameDateMillis(fileName: String): Long {
+        val m = Regex("(\\d{4})(\\d{2})(\\d{2})[_-](\\d{2})(\\d{2})(\\d{2})").find(fileName) ?: return -1L
+        return try {
+            val ldt = java.time.LocalDateTime.of(
+                m.groupValues[1].toInt(),
+                m.groupValues[2].toInt(),
+                m.groupValues[3].toInt(),
+                m.groupValues[4].toInt(),
+                m.groupValues[5].toInt(),
+                m.groupValues[6].toInt()
+            )
+            ldt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        } catch (_: Exception) {
+            -1L
         }
     }
 

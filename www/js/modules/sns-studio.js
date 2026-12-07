@@ -194,8 +194,18 @@
   function parseDateSafe(val) {
     if (val instanceof Date && !Number.isNaN(val.getTime())) return val;
     if (typeof val === 'string' && val.trim()) {
-      const normalized = val.trim().replace(/\./g, '-');
-      const parsed = new Date(normalized.length === 10 ? normalized + 'T11:20:00' : normalized);
+      const s = val.trim();
+      // ISO 날짜시간 문자열(예: 2026-12-06T07:45:00.000Z)의 '.000Z'를 망가뜨리지 않도록 바로 파싱!
+      if (s.includes('T')) {
+        const isoDate = new Date(s);
+        if (!Number.isNaN(isoDate.getTime())) return isoDate;
+      }
+      // YYYY-MM-DD 또는 YYYY.MM.DD -> 로컬 날짜로 안전 파싱
+      const m = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
+      if (m) {
+        return new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10), 9, 0, 0);
+      }
+      const parsed = new Date(s);
       if (!Number.isNaN(parsed.getTime())) return parsed;
     }
     return new Date();
@@ -408,6 +418,14 @@
     return base;
   }
 
+  function formatTimeKorean(dateObj) {
+    const h = dateObj.getHours();
+    const m = String(dateObj.getMinutes()).padStart(2, '0');
+    const ampm = h < 12 ? '오전' : '오후';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${ampm} ${h12}:${m}`;
+  }
+
   function getWorkouts() {
     const RG = getRG();
     const rawList = RG?.state?.workouts;
@@ -446,7 +464,8 @@
         routeNeedsConsent: Boolean(w.routeNeedsConsent),
         title: w.title || w.name || `${distance.toFixed(2)}km 러닝`,
         date: dateObj.toISOString(),
-        timeLabel: w.timeLabel || null,
+        rawDate: w.date || '',
+        timeLabel: w.timeLabel || formatTimeKorean(dateObj),
         timeOfDay,
         distance,
         durationSec,
@@ -1867,6 +1886,44 @@
     return `hsl(${hue.toFixed(0)}, ${sat}%, ${light.toFixed(0)}%)`;
   }
 
+  // 오프스크린 지도 배경 캐시 (녹화 시 30fps 고속 안정화 -> 3초 끊김 완전 방지)
+  let reelBgCacheKey = '';
+  let reelBgCacheCanvas = null;
+
+  function drawCachedMapBackground(ctx, proj, mode, workoutId) {
+    const key = `${workoutId}|${mode}|${proj.zoom}|${Math.round(proj.centerWorld.x)}|${Math.round(proj.centerWorld.y)}|${ui.tileStatus}`;
+    if (!reelBgCacheCanvas) {
+      reelBgCacheCanvas = document.createElement('canvas');
+      reelBgCacheCanvas.width = REEL_W;
+      reelBgCacheCanvas.height = REEL_H;
+    }
+    // 녹화 중에는 이미 완성된 배경 캐시를 그대로 재사용해 프레임 드랍 0!
+    if (ui.isRecording && reelBgCacheKey) {
+      ctx.drawImage(reelBgCacheCanvas, 0, 0);
+      return;
+    }
+    const bgCtx = reelBgCacheCanvas.getContext('2d');
+    drawMapTiles(bgCtx, proj, mode);
+
+    const topVig = bgCtx.createLinearGradient(0, 0, 0, 390);
+    topVig.addColorStop(0, 'rgba(6, 10, 18, 0.94)');
+    topVig.addColorStop(0.68, 'rgba(6, 10, 18, 0.72)');
+    topVig.addColorStop(1, 'rgba(6, 10, 18, 0)');
+    bgCtx.fillStyle = topVig;
+    bgCtx.fillRect(0, 0, REEL_W, 390);
+
+    const botVig = bgCtx.createLinearGradient(0, 770, 0, REEL_H);
+    botVig.addColorStop(0, 'rgba(6, 10, 18, 0)');
+    botVig.addColorStop(0.26, 'rgba(6, 10, 18, 0.76)');
+    botVig.addColorStop(0.55, 'rgba(6, 10, 18, 0.94)');
+    botVig.addColorStop(1, 'rgba(5, 8, 16, 0.98)');
+    bgCtx.fillStyle = botVig;
+    bgCtx.fillRect(0, 770, REEL_W, REEL_H - 770);
+
+    reelBgCacheKey = key;
+    ctx.drawImage(reelBgCacheCanvas, 0, 0);
+  }
+
   function renderReelFrame(progressRaw) {
     const canvas = document.getElementById('rg-sns-reel-canvas');
     if (!canvas) return;
@@ -1879,26 +1936,10 @@
 
     if (hasTrack) {
       const proj = computeMapProjection(w.gpsTrack);
-      // 1. Satellite / Dark Map Background
-      drawMapTiles(ctx, proj, ui.mapMode);
+      // 1 & 2. Cached Satellite / Dark Map Background + Cinematic Vignettes
+      drawCachedMapBackground(ctx, proj, ui.mapMode, w.id);
 
-      // 2. Top & Bottom Cinematic Vignettes
-      const topVig = ctx.createLinearGradient(0, 0, 0, 390);
-      topVig.addColorStop(0, 'rgba(6, 10, 18, 0.94)');
-      topVig.addColorStop(0.68, 'rgba(6, 10, 18, 0.72)');
-      topVig.addColorStop(1, 'rgba(6, 10, 18, 0)');
-      ctx.fillStyle = topVig;
-      ctx.fillRect(0, 0, REEL_W, 390);
-
-      const botVig = ctx.createLinearGradient(0, 770, 0, REEL_H);
-      botVig.addColorStop(0, 'rgba(6, 10, 18, 0)');
-      botVig.addColorStop(0.26, 'rgba(6, 10, 18, 0.76)');
-      botVig.addColorStop(0.55, 'rgba(6, 10, 18, 0.94)');
-      botVig.addColorStop(1, 'rgba(5, 8, 16, 0.98)');
-      ctx.fillStyle = botVig;
-      ctx.fillRect(0, 770, REEL_W, REEL_H - 770);
-
-      // 3. Center GPS Route Animation on Map (pace-colored segments + 1km markers)
+      // 3. Center GPS Route Animation on Map (pace-colored segments + km markers)
       drawReelAnimatedRoute(ctx, proj.screenPts, proj.totalTrackKm, p, w);
     } else {
       ctx.drawImage(getProceduralFallbackMap('dark'), 0, 0);
@@ -1947,8 +1988,9 @@
     ctx.fillText('구간 페이스/km', 42, 106);
 
     if (!splits || splits.length === 0) return;
-    const count = Math.min(splits.length, 15);
-    const displaySplits = splits.slice(0, count);
+    // 풀마라톤(42km+)까지 전 구간 표시 (15km 제한 해제!)
+    const displaySplits = splits;
+    const count = displaySplits.length;
 
     let fastestIdx = 0;
     let minPace = Infinity;
@@ -1966,8 +2008,9 @@
     const chartW = REEL_W - 84;
     const baseY = 278;
     const maxBarH = 114;
-    const gap = count > 10 ? 8 : 12;
-    const barW = Math.min(44, (chartW - gap * (count - 1)) / count);
+    const gap = count > 30 ? 3 : count > 18 ? 5 : count > 10 ? 8 : 12;
+    const barW = Math.max(6, Math.min(44, (chartW - gap * (count - 1)) / count));
+    const tickStep = count > 24 ? 10 : 5;
 
     displaySplits.forEach((sp, i) => {
       const kmThreshold = i + 1;
@@ -1976,7 +2019,7 @@
 
       const spring = easeOutCubic(appearT);
       const speedNorm = 1 - (sp.paceSec - minPace) / paceSpread;
-      const targetH = (32 + speedNorm * (maxBarH - 32)) * spring;
+      const targetH = (26 + speedNorm * (maxBarH - 26)) * spring;
       const bx = chartX + i * (barW + gap);
       const by = baseY - targetH;
 
@@ -1991,14 +2034,13 @@
           barGrad.addColorStop(1, `hsl(${hue - 8}, 90%, 38%)`);
         }
       } else {
-        // 동영상 스타일: 느림(블루) -> 중간(시안/민트) -> 빠름(라임그린)
         const topCol = paceNormToColor(speedNorm);
         const botCol = paceNormToColor(Math.max(0, speedNorm - 0.25));
         barGrad.addColorStop(0, topCol);
         barGrad.addColorStop(1, botCol);
       }
 
-      roundRectPath(ctx, bx, by, barW, targetH, Math.min(8, barW / 3));
+      roundRectPath(ctx, bx, by, barW, targetH, Math.min(7, barW / 2.2));
       ctx.fillStyle = barGrad;
       ctx.fill();
 
@@ -2009,15 +2051,16 @@
         ctx.fillStyle = ui.reelTheme === 'energy' ? '#FFD166' : '#BEF264';
         ctx.textAlign = 'center';
         ctx.font = '800 22px "Montserrat", "Pretendard", sans-serif';
-        ctx.fillText(formatPace(sp.paceSec), bx + barW / 2, by - 16);
+        const labelX = clamp(bx + barW / 2, 74, REEL_W - 74);
+        ctx.fillText(formatPace(sp.paceSec), labelX, by - 16);
         ctx.restore();
       }
 
-      // Tick markers at 5km, 10km, 15km
-      if (kmThreshold % 5 === 0) {
+      // Tick markers (5/10/15 or 10/20/30/40 + 마지막 km)
+      if (kmThreshold % tickStep === 0 || (count > 15 && kmThreshold === count)) {
         ctx.fillStyle = 'rgba(148, 163, 184, 0.78)';
         ctx.textAlign = 'center';
-        ctx.font = '600 18px "Montserrat", sans-serif';
+        ctx.font = '600 17px "Montserrat", sans-serif';
         ctx.fillText(String(kmThreshold), bx + barW / 2, baseY + 18);
       }
     });
@@ -2114,10 +2157,11 @@
       }
     }
 
-    // 3. 1km, 2km, 3km... Milestone Markers popping in with bounce!
+    // 3. Milestone Markers (20km 이상 풀마라톤은 5km 단위로 깔끔하게 표시해 겹침 방지)
     const totalWholeKm = Math.floor(workoutDist);
     const currentWorkoutKm = workoutDist * p;
-    for (let km = 1; km <= totalWholeKm; km++) {
+    const markerStep = totalWholeKm >= 25 ? 5 : totalWholeKm >= 16 ? 2 : 1;
+    for (let km = markerStep; km <= totalWholeKm; km += markerStep) {
       if (currentWorkoutKm < km) break;
       const fracOfRoute = km / Math.max(0.01, workoutDist);
       const kmTrackPos = totalTrackKm * fracOfRoute;
@@ -2407,36 +2451,42 @@
     }
     ui.isPlaying = true;
     ui.finaleHoldMs = 0;
+    const w = getSelectedWorkout();
+    // 풀마라톤 등 장거리는 기본 13초, 일반 러닝은 10초 (0.75x 시 13.3~17.3초 여유롭게 재생!)
+    const baseDurationMs = w && w.distance >= 20 ? 13000 : 10000;
+    const totalMs = baseDurationMs / (ui.speed || 1);
+    const startWallTs = performance.now() - ui.progress * totalMs;
+    let finaleStartTs = 0;
     ui.lastFrameTs = performance.now();
     syncReelControlsUI();
 
-    const baseDurationMs = 10000; // 10s at 1x speed
-
     const step = (now) => {
       if (!ui.isPlaying) return;
-      const dt = Math.min(80, now - ui.lastFrameTs);
+      const elapsedWall = Math.max(0, now - startWallTs);
       ui.lastFrameTs = now;
 
-      const totalMs = baseDurationMs / ui.speed;
-      if (ui.progress < 1) {
-        ui.progress = Math.min(1, ui.progress + dt / totalMs);
-      } else if (ui.isRecording) {
-        // Hold finale frame for 1.8s so viewer enjoys final distance & full track
-        ui.finaleHoldMs += dt;
-        if (ui.finaleHoldMs >= 1800) {
-          finishRecording();
+      if (elapsedWall < totalMs) {
+        ui.progress = clamp(elapsedWall / totalMs, 0, 1);
+      } else {
+        ui.progress = 1;
+        if (ui.isRecording) {
+          if (!finaleStartTs) finaleStartTs = now;
+          ui.finaleHoldMs = now - finaleStartTs;
+          if (ui.finaleHoldMs >= 1600) {
+            renderReelFrame(1);
+            finishRecording();
+            return;
+          }
+        } else {
+          renderReelFrame(1);
+          ui.isPlaying = false;
+          syncReelControlsUI();
           return;
         }
-      } else {
-        // Pause cleanly at 100%
-        renderReelFrame(1);
-        ui.isPlaying = false;
-        syncReelControlsUI();
-        return;
       }
 
       if (ui.isRecording) {
-        ui.recordElapsed += dt / 1000;
+        ui.recordElapsed = elapsedWall / 1000;
       }
 
       renderReelFrame(ui.progress);
@@ -2503,10 +2553,14 @@
     const selectedMime = detectSupportedVideoMime();
 
     try {
-      const stream = canvas.captureStream(30);
+      // 녹화 시작 전에 현재 지도 배경을 캐시 1회 확정
+      reelBgCacheKey = '';
+      renderReelFrame(0);
+
+      const stream = canvas.captureStream(24);
       const options = selectedMime
-        ? { mimeType: selectedMime, videoBitsPerSecond: 4500000 }
-        : { videoBitsPerSecond: 4500000 };
+        ? { mimeType: selectedMime, videoBitsPerSecond: 2200000 }
+        : { videoBitsPerSecond: 2200000 };
       const recorder = new MediaRecorder(stream, options);
 
       ui.recordedChunks = [];
@@ -2532,15 +2586,15 @@
 
         if (blob.size > 0) {
           triggerDownload(blob, filename);
-          toast(`🎬 위성 코스 릴스(${ext.toUpperCase()}) 저장 완료!`);
+          toast(`🎬 전체 코스 릴스(${ext.toUpperCase()}) 저장 중!`);
         } else {
           toast('동영상 녹화 데이터가 비어 있어 위성 스냅샷 PNG로 대신 저장해요 📸');
           exportReelSnapshotPng();
         }
       };
 
-      recorder.start(200);
-      toast('🔴 위성 코스 릴스 녹화 시작!');
+      recorder.start(500);
+      toast('🔴 전체 코스 릴스 녹화 시작! 끝까지 완료되면 자동 저장돼요');
       startReelPlayback(true);
     } catch (err) {
       ui.isRecording = false;
@@ -2614,14 +2668,42 @@
     });
   }
 
+  function sendBlobToNativeChunked(blob, filename, mode, mimeType, caption) {
+    const nat = window.RunnergizerNative;
+    return blobToDataUrl(blob).then((dataUrl) => {
+      const pureB64 = dataUrl.includes(',') ? dataUrl.slice(dataUrl.indexOf(',') + 1) : dataUrl;
+      // 10~15초 풀영상(3~6MB)도 Android Binder 1MB 제한에 걸리지 않게 180KB씩 안전 분할 전송!
+      if (
+        nat &&
+        typeof nat.beginMediaUpload === 'function' &&
+        typeof nat.appendMediaChunk === 'function' &&
+        typeof nat.finishMediaUpload === 'function'
+      ) {
+        const uploadId = nat.beginMediaUpload(filename, mimeType || blob.type || 'application/octet-stream');
+        const CHUNK_SIZE = 180000;
+        for (let offset = 0; offset < pureB64.length; offset += CHUNK_SIZE) {
+          nat.appendMediaChunk(uploadId, pureB64.slice(offset, offset + CHUNK_SIZE));
+        }
+        nat.finishMediaUpload(uploadId, mode, caption || '');
+        return true;
+      }
+      if (mode === 'share' && nat && typeof nat.shareMediaDataUrl === 'function') {
+        nat.shareMediaDataUrl(filename, mimeType || blob.type || 'application/octet-stream', dataUrl, caption || '');
+        return true;
+      }
+      if (nat && typeof nat.saveMediaDataUrl === 'function') {
+        nat.saveMediaDataUrl(filename, dataUrl);
+        return true;
+      }
+      return false;
+    });
+  }
+
   function triggerDownload(blob, filename) {
-    // 안드로이드 APK(WebView)에서는 네이티브 갤러리(MediaStore)로 직접 저장!
-    if (window.RunnergizerNative && typeof window.RunnergizerNative.saveMediaDataUrl === 'function') {
-      blobToDataUrl(blob)
-        .then((dataUrl) => {
-          window.RunnergizerNative.saveMediaDataUrl(filename, dataUrl);
-        })
-        .catch(() => toast('파일 변환에 실패했어요.'));
+    // 안드로이드 APK(WebView)에서는 청크 분할 전송으로 대용량 동영상도 갤러리(MediaStore)에 안전 저장!
+    if (window.RunnergizerNative && (typeof window.RunnergizerNative.beginMediaUpload === 'function' || typeof window.RunnergizerNative.saveMediaDataUrl === 'function')) {
+      sendBlobToNativeChunked(blob, filename, 'save', blob.type, '')
+        .catch(() => toast('파일 저장 변환에 실패했어요.'));
       return;
     }
 
@@ -2702,12 +2784,11 @@
     const caption = `${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}/km 완주! #러너자이져 #RUNNERGIZER`;
     const mime = ui.lastRecordedBlob.type || 'video/mp4';
 
-    // 안드로이드 APK: FileProvider 네이티브 공유 시트로 인스타 릴스·스토리·카톡 바로 공유!
-    if (window.RunnergizerNative && typeof window.RunnergizerNative.shareMediaDataUrl === 'function') {
+    // 안드로이드 APK: 대용량 동영상도 청크 분할 전송 후 FileProvider 공유 시트로 바로 전달!
+    if (window.RunnergizerNative && (typeof window.RunnergizerNative.beginMediaUpload === 'function' || typeof window.RunnergizerNative.shareMediaDataUrl === 'function')) {
       try {
         toast('📤 SNS 공유 준비 중...');
-        const dataUrl = await blobToDataUrl(ui.lastRecordedBlob);
-        window.RunnergizerNative.shareMediaDataUrl(ui.lastRecordedFilename, mime, dataUrl, caption);
+        await sendBlobToNativeChunked(ui.lastRecordedBlob, ui.lastRecordedFilename, 'share', mime, caption);
         return;
       } catch (_) {}
     }
@@ -3478,7 +3559,7 @@
             <button type="button" data-reeltheme="energy" class="${ui.reelTheme === 'energy' ? 'active' : ''}">⚡ 오렌지</button>
           </div>
           <div class="rg-sns-pill-switch">
-            ${[1, 1.5, 2]
+            ${[0.75, 1, 1.5, 2]
               .map(
                 (sp) =>
                   `<button type="button" data-speed="${sp}" class="${ui.speed === sp ? 'active' : ''}">${sp}x</button>`

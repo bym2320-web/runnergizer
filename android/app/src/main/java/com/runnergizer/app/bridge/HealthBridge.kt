@@ -142,6 +142,23 @@ class HealthBridge(
     }
 
     @JavascriptInterface
+    fun pickGpxFolder() {
+        activity.runOnUiThread {
+            activity.launchGpxFolderPicker()
+        }
+    }
+
+    @JavascriptInterface
+    fun hasGpxFolder(): Boolean = activity.hasSavedGpxFolder()
+
+    @JavascriptInterface
+    fun scanGpxFolderNow() {
+        activity.runOnUiThread {
+            activity.scanSavedGpxFolderAsync(showEmptyToast = true)
+        }
+    }
+
+    @JavascriptInterface
     fun saveStateBackupFile(fileName: String, jsonContent: String) {
         activity.runOnUiThread {
             activity.saveStateBackupFile(fileName, jsonContent)
@@ -152,6 +169,23 @@ class HealthBridge(
     fun openStateRestorePicker() {
         activity.runOnUiThread {
             activity.launchStateRestorePicker()
+        }
+    }
+
+    @JavascriptInterface
+    fun beginMediaUpload(fileName: String, mimeType: String): String {
+        return activity.beginChunkedMediaUpload(fileName, mimeType)
+    }
+
+    @JavascriptInterface
+    fun appendMediaChunk(uploadId: String, base64Chunk: String) {
+        activity.appendChunkedMediaUpload(uploadId, base64Chunk)
+    }
+
+    @JavascriptInterface
+    fun finishMediaUpload(uploadId: String, mode: String, caption: String) {
+        activity.runOnUiThread {
+            activity.finishChunkedMediaUpload(uploadId, mode, caption)
         }
     }
 

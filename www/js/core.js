@@ -347,18 +347,19 @@
         return Infinity;
       }
 
-      var cur10k = forceOverwrite ? Infinity : parseSecStr(RG.state.profile.pb10k);
-      var curHalf = forceOverwrite ? Infinity : parseSecStr(RG.state.profile.pbHalf);
-      var curFull = forceOverwrite ? Infinity : parseSecStr(RG.state.profile.pbFull);
+      var prev10k = parseSecStr(RG.state.profile.pb10k);
+      var prevHalf = parseSecStr(RG.state.profile.pbHalf);
+      var prevFull = parseSecStr(RG.state.profile.pbFull);
 
-      var best10k = cur10k;
-      var bestHalf = curHalf;
-      var bestFull = curFull;
+      // 1순위: 실제 해당 종목 거리대 완주 기록 (Health Connect 전체 기간 PB + 로컬 워크아웃)
+      var real10k = Infinity;
+      var realHalf = Infinity;
+      var realFull = Infinity;
 
       if (nativePbs && typeof nativePbs === 'object') {
-        if (nativePbs.pb10kSec > 1200 && nativePbs.pb10kSec < best10k) best10k = Math.round(nativePbs.pb10kSec);
-        if (nativePbs.pbHalfSec > 3000 && nativePbs.pbHalfSec < bestHalf) bestHalf = Math.round(nativePbs.pbHalfSec);
-        if (nativePbs.pbFullSec > 6600 && nativePbs.pbFullSec < bestFull) bestFull = Math.round(nativePbs.pbFullSec);
+        if (nativePbs.pb10kSec > 1200 && nativePbs.pb10kSec < real10k) real10k = Math.round(nativePbs.pb10kSec);
+        if (nativePbs.pbHalfSec > 3000 && nativePbs.pbHalfSec < realHalf) realHalf = Math.round(nativePbs.pbHalfSec);
+        if (nativePbs.pbFullSec > 6600 && nativePbs.pbFullSec < realFull) realFull = Math.round(nativePbs.pbFullSec);
       }
 
       workouts.forEach(function (w) {
@@ -366,51 +367,65 @@
         var dist = Number(w.distanceKm || w.distance || 0);
         var dur = Number(w.durationSec || w.duration || 0);
         if (dist >= 9.95 && dist <= 11.2 && dur > 1200) {
-          var s10 = Math.round(dur * (10.0 / dist));
-          if (s10 < best10k) best10k = s10;
+          var s10 = dist > 10.0 ? Math.round(dur * (10.0 / dist)) : Math.round(dur);
+          if (s10 < real10k) real10k = s10;
         }
         if (dist >= 21.0 && dist <= 22.5 && dur > 3000) {
-          var sHalf = Math.round(dur * (21.0975 / dist));
-          if (sHalf < bestHalf) bestHalf = sHalf;
+          var sHalf = dist > 21.0975 ? Math.round(dur * (21.0975 / dist)) : Math.round(dur);
+          if (sHalf < realHalf) realHalf = sHalf;
         }
         if (dist >= 42.0 && dist <= 44.0 && dur > 6600) {
-          var sFull = Math.round(dur * (42.195 / dist));
-          if (sFull < bestFull) bestFull = sFull;
-        }
-
-        // 장거리 기록(예: 풀마라톤)의 1km 스플릿에서 연속 10km · 하프(21.1km) 최단 구간도 자동 탐지!
-        if (Array.isArray(w.splits) && w.splits.length >= 10) {
-          var pArr = w.splits.map(function (s) { return Number(s && s.paceSec) || 0; });
-          if (pArr.every(function (v) { return v > 140 && v < 1000; })) {
-            for (var i = 0; i <= pArr.length - 10; i++) {
-              var sum10 = 0;
-              for (var k = 0; k < 10; k++) sum10 += pArr[i + k];
-              if (sum10 > 1200 && sum10 < best10k) best10k = Math.round(sum10);
-            }
-            if (pArr.length >= 21) {
-              for (var j = 0; j <= pArr.length - 21; j++) {
-                var sum21 = 0;
-                for (var m = 0; m < 21; m++) sum21 += pArr[j + m];
-                var extra = (pArr[j + 20] || 330) * 0.0975;
-                var total21 = Math.round(sum21 + extra);
-                if (total21 > 3000 && total21 < bestHalf) bestHalf = total21;
-              }
-            }
-          }
+          var sFull = dist > 42.195 ? Math.round(dur * (42.195 / dist)) : Math.round(dur);
+          if (sFull < realFull) realFull = sFull;
         }
       });
 
+      // 2순위(보조): 해당 종목 실측 완주 기록이 전혀 없을 때만 장거리 스플릿에서 연속 구간 추정
+      var split10k = Infinity;
+      var splitHalf = Infinity;
+      if (!isFinite(real10k) || !isFinite(realHalf)) {
+        workouts.forEach(function (w) {
+          if (!w || !Array.isArray(w.splits) || w.splits.length < 10) return;
+          var pArr = w.splits.map(function (s) { return Number(s && s.paceSec) || 0; });
+          if (!pArr.every(function (v) { return v > 140 && v < 1000; })) return;
+          if (!isFinite(real10k)) {
+            for (var i = 0; i <= pArr.length - 10; i++) {
+              var sum10 = 0;
+              for (var k = 0; k < 10; k++) sum10 += pArr[i + k];
+              if (sum10 > 1200 && sum10 < split10k) split10k = Math.round(sum10);
+            }
+          }
+          if (!isFinite(realHalf) && pArr.length >= 21) {
+            for (var j = 0; j <= pArr.length - 21; j++) {
+              var sum21 = 0;
+              for (var m = 0; m < 21; m++) sum21 += pArr[j + m];
+              var extra = (pArr[j + 20] || 330) * 0.0975;
+              var total21 = Math.round(sum21 + extra);
+              if (total21 > 3000 && total21 < splitHalf) splitHalf = total21;
+            }
+          }
+        });
+      }
+
+      var cand10k = isFinite(real10k) ? real10k : split10k;
+      var candHalf = isFinite(realHalf) ? realHalf : splitHalf;
+      var candFull = realFull;
+
+      var final10k = isFinite(cand10k) ? (forceOverwrite ? cand10k : Math.min(prev10k, cand10k)) : prev10k;
+      var finalHalf = isFinite(candHalf) ? (forceOverwrite ? candHalf : Math.min(prevHalf, candHalf)) : prevHalf;
+      var finalFull = isFinite(candFull) ? (forceOverwrite ? candFull : Math.min(prevFull, candFull)) : prevFull;
+
       var updated = false;
-      if (isFinite(best10k) && best10k !== cur10k) {
-        RG.state.profile.pb10k = formatDuration(best10k);
+      if (isFinite(final10k) && final10k !== prev10k) {
+        RG.state.profile.pb10k = formatDuration(final10k);
         updated = true;
       }
-      if (isFinite(bestHalf) && bestHalf !== curHalf) {
-        RG.state.profile.pbHalf = formatDuration(bestHalf);
+      if (isFinite(finalHalf) && finalHalf !== prevHalf) {
+        RG.state.profile.pbHalf = formatDuration(finalHalf);
         updated = true;
       }
-      if (isFinite(bestFull) && bestFull !== curFull) {
-        RG.state.profile.pbFull = formatDuration(bestFull);
+      if (isFinite(finalFull) && finalFull !== prevFull) {
+        RG.state.profile.pbFull = formatDuration(finalFull);
         updated = true;
       }
       if (updated) RG.save(true);
@@ -465,6 +480,7 @@
           '</div>' +
           '<div class="rg-field full">' +
             '<button type="button" id="rg-auto-pb-btn" class="rg-btn rg-btn-secondary" style="width:100%;">⚡ 연동된 러닝 기록에서 PB 자동 불러오기</button>' +
+            '<div style="font-size:11px;color:var(--rg-muted);margin-top:5px;line-height:1.45;">💡 30일 이전 최고기록(예: 5월 10K)은 헬스 커넥트에서 <b>과거 데이터 접근</b>을 허용한 뒤 다시 동기화하면 자동 반영돼요.</div>' +
           '</div>' +
           '<div class="rg-field full" style="display:flex;gap:8px;margin-top:6px;">' +
             '<button type="submit" class="rg-btn rg-btn-primary" style="flex:1;">저장하기</button>' +
@@ -483,7 +499,7 @@
       var autoPbBtn = document.getElementById('rg-auto-pb-btn');
       if (autoPbBtn) {
         autoPbBtn.addEventListener('click', function () {
-          var res = RG.syncPersonalBestsFromWorkouts(null, false);
+          var res = RG.syncPersonalBestsFromWorkouts(null, true);
           var el10 = document.getElementById('pf-pb10k');
           var elH = document.getElementById('pf-pbhalf');
           var elF = document.getElementById('pf-pbfull');
@@ -491,7 +507,7 @@
           if (elH && res.pbHalf) elH.value = res.pbHalf;
           if (elF && res.pbFull) elF.value = res.pbFull;
           if (res.pb10k || res.pbHalf || res.pbFull) {
-            RG.toast('⚡ 연동 기록에서 최고 기록(PB)을 채웠어요!');
+            RG.toast('⚡ 연동 기록에서 최고 기록(PB)을 정확하게 갱신했어요!');
           } else {
             RG.toast('10km 이상 연동된 러닝 기록이 아직 없어요. 먼저 헬스 앱을 동기화해 주세요!');
           }

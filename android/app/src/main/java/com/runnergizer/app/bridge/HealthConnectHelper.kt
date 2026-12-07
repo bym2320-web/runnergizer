@@ -143,6 +143,11 @@ class HealthConnectHelper(private val context: Context) {
         return granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))
     }
 
+    suspend fun hasHistoryPermission(): Boolean {
+        val granted = getGrantedPermissions()
+        return granted.contains(PERMISSION_READ_HEALTH_DATA_HISTORY)
+    }
+
     suspend fun getStatusJsonAsync(): String {
         val granted = getGrantedPermissions()
         return buildStatusJson(granted)
@@ -168,6 +173,7 @@ class HealthConnectHelper(private val context: Context) {
             put("permissionsGranted", granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class)))
             put("speedPermissionGranted", granted.contains(HealthPermission.getReadPermission(SpeedRecord::class)))
             put("routePermissionGranted", granted.contains(PERMISSION_READ_EXERCISE_ROUTES))
+            put("historyPermissionGranted", granted.contains(PERMISSION_READ_HEALTH_DATA_HISTORY))
             put("grantedCount", granted.size)
             put("installedApps", apps)
         }.toString()
@@ -267,28 +273,39 @@ class HealthConnectHelper(private val context: Context) {
         return try {
             val granted = getGrantedPermissions()
             val hasHistory = granted.contains(PERMISSION_READ_HEALTH_DATA_HISTORY)
-            val effectiveDays = if (hasHistory) 365L else daysBack
+            val effectiveDays = if (hasHistory) 1095L else daysBack
             val now = Instant.now()
             val startWindow = now.minus(effectiveDays, ChronoUnit.DAYS)
 
-            val sessionResp = try {
-                client.readRecords(
-                    ReadRecordsRequest(
-                        recordType = ExerciseSessionRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(startWindow, now)
+            val allSessionRecords = mutableListOf<ExerciseSessionRecord>()
+            try {
+                var nextToken: String? = null
+                var pageCount = 0
+                do {
+                    val resp = client.readRecords(
+                        ReadRecordsRequest(
+                            recordType = ExerciseSessionRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(startWindow, now),
+                            pageToken = nextToken
+                        )
                     )
-                )
+                    allSessionRecords.addAll(resp.records)
+                    nextToken = resp.pageToken
+                    pageCount++
+                } while (!nextToken.isNullOrBlank() && pageCount < 6)
             } catch (_: SecurityException) {
                 // 과거 기록 권한이 기기 정책상 거절된 경우 30일 범위로 안전 폴백
-                client.readRecords(
+                allSessionRecords.clear()
+                val fallbackResp = client.readRecords(
                     ReadRecordsRequest(
                         recordType = ExerciseSessionRecord::class,
                         timeRangeFilter = TimeRangeFilter.between(now.minus(daysBack, ChronoUnit.DAYS), now)
                     )
                 )
+                allSessionRecords.addAll(fallbackResp.records)
             }
 
-            val allRunning = sessionResp.records
+            val allRunning = allSessionRecords
                 .filter {
                     it.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_RUNNING ||
                         it.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL
@@ -321,13 +338,14 @@ class HealthConnectHelper(private val context: Context) {
                 workoutsArr.put(buildWorkoutJsonFromSession(client, session, preferredPlatform))
             }
 
-            // 전체 조회된 러닝 세션(최대 1년/120건)에서 10K · 하프 · 풀코스 PB 자동 산출
-            val pbJson = computePersonalBestsFromSessions(client, scopedAll.take(120))
+            // 전체 조회된 러닝 세션(최대 3년/250건)에서 10K · 하프 · 풀코스 PB 자동 산출
+            val pbJson = computePersonalBestsFromSessions(client, scopedAll.take(250))
 
             JSONObject().apply {
                 put("ok", true)
                 put("native", true)
                 put("realHealthConnect", true)
+                put("historyPermissionGranted", hasHistory)
                 put("sessionCount", workoutsArr.length())
                 put("workouts", workoutsArr)
                 put("personalBests", pbJson)
@@ -923,24 +941,37 @@ class HealthConnectHelper(private val context: Context) {
     }
 
     /**
-     * 일시정지(완전 정지 속도 < 0.20 m/s 또는 30초 이상 정지 공백)를 제외한 순수 이동 시간 계산
+     * 지속된 일시정지(5초 이상 연속 저속 < 0.30 m/s 또는 15초 이상 샘플 공백)만 제외하고
+     * 급수대 감속·터널/교량 1~4초 GPS 드롭은 유지해 삼성헬스 순수 운동 시간과 정밀 일치시킴
      */
     private fun computeMovingDurationFromSpeed(samples: List<SpeedRecord.Sample>): Long {
         if (samples.size < 2) return 0L
         var movingMs = 0L
+        var lowSpeedRunMs = 0L
         for (i in 1 until samples.size) {
             val dtMs = Duration.between(samples[i - 1].time, samples[i].time).toMillis()
-            if (dtMs <= 0L || dtMs > 30_000L) continue
+            if (dtMs <= 0L) continue
+            if (dtMs > 15_000L) {
+                if (lowSpeedRunMs < 5_000L) movingMs += lowSpeedRunMs
+                lowSpeedRunMs = 0L
+                continue
+            }
             val avgV = (samples[i - 1].speed.inMetersPerSecond + samples[i].speed.inMetersPerSecond) / 2.0
-            if (avgV >= 0.20) {
+            if (avgV < 0.30) {
+                lowSpeedRunMs += dtMs
+            } else {
+                if (lowSpeedRunMs < 5_000L) movingMs += lowSpeedRunMs
+                lowSpeedRunMs = 0L
                 movingMs += dtMs
             }
         }
+        if (lowSpeedRunMs < 5_000L) movingMs += lowSpeedRunMs
         return (movingMs / 1000.0).roundToInt().toLong()
     }
 
     /**
-     * 최근 러닝 세션들에서 10K(>=9.95km), 하프(>=21.0km), 풀코스(>=42.0km) 실제 최고 기록(PB) 산출
+     * 전체 러닝 세션들에서 10K(>=9.95km), 하프(>=21.0km), 풀코스(>=42.0km) 실제 최고 기록(PB) 산출
+     * 삼성헬스 일시정지 포함 세션도 SpeedRecord 기반 순수 운동 시간으로 보정해 정확도 확보
      */
     private suspend fun computePersonalBestsFromSessions(
         client: HealthConnectClient,
@@ -952,6 +983,7 @@ class HealthConnectHelper(private val context: Context) {
 
         for (session in sessions) {
             val range = TimeRangeFilter.between(session.startTime, session.endTime)
+            val originPkg = session.metadata.dataOrigin.packageName
             val agg = try {
                 client.aggregate(
                     AggregateRequest(
@@ -967,21 +999,46 @@ class HealthConnectHelper(private val context: Context) {
             }
             val distKm = (agg?.get(DistanceRecord.DISTANCE_TOTAL)?.inMeters ?: 0.0) / 1000.0
             if (distKm < 9.95) continue
-            val elapsed = Duration.between(session.startTime, session.endTime).seconds.coerceAtLeast(60L)
-            val durSec = (agg?.get(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL)?.seconds ?: elapsed)
-                .coerceIn(60L, elapsed).toInt()
 
-            // 해당 종목 거리대 실측 완주 기록 (예: 10~11km -> 10K PB, 21~22.5km -> 하프 PB, 42~44km -> 풀코스 PB)
-            if (distKm in 9.95..11.2) {
-                val norm = (durSec * (10.0 / distKm)).roundToInt()
+            val is10k = distKm in 9.95..11.2
+            val isHalf = distKm in 21.0..22.5
+            val isFull = distKm in 42.0..44.0
+            if (!is10k && !isHalf && !isFull) continue
+
+            val elapsed = Duration.between(session.startTime, session.endTime).seconds.coerceAtLeast(60L)
+            val segActive = computeActiveDurationSec(session, elapsed)
+            val aggActive = agg?.get(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL)?.seconds ?: elapsed
+            var activeSec = minOf(segActive, aggActive).coerceIn(60L, elapsed)
+
+            // 삼성헬스처럼 PAUSE 세그먼트가 빠져 activeSec == elapsed인 경우 SpeedRecord로 일시정지 제외
+            if (activeSec >= elapsed - 3L) {
+                val speedRecs = try {
+                    client.readRecords(ReadRecordsRequest(SpeedRecord::class, range)).records
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val speedSamples = filterByOriginOrAll(speedRecs, originPkg) { it.metadata.dataOrigin.packageName }
+                    .flatMap { it.samples }
+                    .sortedBy { it.time }
+                if (speedSamples.size >= 10) {
+                    val movingSec = computeMovingDurationFromSpeed(speedSamples)
+                    if (movingSec >= 60L && movingSec < elapsed - 5L && movingSec >= (elapsed * 0.65).toLong()) {
+                        activeSec = movingSec
+                    }
+                }
+            }
+
+            val durSec = activeSec.toInt()
+            if (is10k) {
+                val norm = if (distKm > 10.0) (durSec * (10.0 / distKm)).roundToInt() else durSec
                 if (norm in 1500..7200 && norm < best10kSec) best10kSec = norm
             }
-            if (distKm in 21.0..22.5) {
-                val norm = (durSec * (21.0975 / distKm)).roundToInt()
+            if (isHalf) {
+                val norm = if (distKm > 21.0975) (durSec * (21.0975 / distKm)).roundToInt() else durSec
                 if (norm in 3400..15000 && norm < bestHalfSec) bestHalfSec = norm
             }
-            if (distKm in 42.0..44.0) {
-                val norm = (durSec * (42.195 / distKm)).roundToInt()
+            if (isFull) {
+                val norm = if (distKm > 42.195) (durSec * (42.195 / distKm)).roundToInt() else durSec
                 if (norm in 7200..28800 && norm < bestFullSec) bestFullSec = norm
             }
         }

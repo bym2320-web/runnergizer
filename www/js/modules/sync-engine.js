@@ -400,8 +400,8 @@
       merged.elevationGain = incoming.elevationGain;
       merged.elevation = incoming.elevationGain;
     }
-    // GPX 순수 이동시간이 더 정확(일시정지 제외)하면 반영
-    if (incoming.durationSec > 60 && prev.durationSec > incoming.durationSec && incoming.durationSec >= prev.durationSec * 0.7) {
+    // GPX 순수 이동시간이 기존 기록보다 20초 이상 짧고(일시정지 미제외 의심) 합리적 범위일 때만 보정
+    if (incoming.durationSec > 60 && prev.durationSec > incoming.durationSec + 20 && incoming.durationSec >= prev.durationSec * 0.7) {
       merged.durationSec = incoming.durationSec;
       merged.duration = incoming.durationSec;
       merged.durationText = formatDuration(incoming.durationSec);
@@ -410,17 +410,24 @@
       merged.avgPace = formatPace(merged.avgPaceSec);
       merged.pace = merged.avgPace;
     }
-    // GPX 1km 정밀 페이스·고도 + 기존 삼성헬스 구간별 심박수를 1:1 결합!
+    // GPX 1km 정밀 페이스·고도 + 기존 삼성헬스 공식 거리·구간 심박수를 1:1 결합!
     if (Array.isArray(incoming.splits) && incoming.splits.length > 0) {
       const prevSplits = Array.isArray(prev.splits) ? prev.splits : [];
+      const officialDist = Number(prev.distance || prev.distanceKm || 0);
+      const gpxDist = Number(incoming.gpxRawDistKm || incoming.distance || incoming.distanceKm || 0);
+      const rawRatio = (officialDist > 0.5 && gpxDist > 0.5) ? (gpxDist / officialDist) : 1;
+      const distScale = (Math.abs(rawRatio - 1) >= 0.002 && Math.abs(rawRatio - 1) <= 0.04)
+        ? Math.max(0.97, Math.min(1.03, rawRatio))
+        : 1;
       merged.splits = incoming.splits.map((sp, i) => {
         const oldSp = prevSplits[i];
         const hrVal = sp.hr > 35 ? sp.hr : (oldSp && oldSp.hr > 35 ? oldSp.hr : (prev.avgHr || 0));
+        const adjPaceSec = Math.round(Number(sp.paceSec || prev.avgPaceSec || 330) * distScale);
         return {
           km: sp.km || i + 1,
           distKm: sp.distKm || 1,
-          paceSec: sp.paceSec,
-          pace: sp.pace || formatPace(sp.paceSec),
+          paceSec: adjPaceSec,
+          pace: formatPace(adjPaceSec),
           hr: hrVal,
           eleDiff: sp.eleDiff || 0
         };
@@ -1110,9 +1117,14 @@
           ? data.workouts
           : (data.workout ? [data.workout] : []);
         if (list.length) {
+          if (nativeStatus && typeof data.historyPermissionGranted === 'boolean') {
+            nativeStatus.historyPermissionGranted = data.historyPermissionGranted;
+          }
           const summary = upsertSyncedWorkouts(list, true);
           if (RG && typeof RG.syncPersonalBestsFromWorkouts === 'function') {
-            RG.syncPersonalBestsFromWorkouts(data.personalBests || null, false);
+            const pbs = data.personalBests || null;
+            const hasNativePbs = Boolean(pbs && (pbs.pb10kSec || pbs.pbHalfSec || pbs.pbFullSec));
+            RG.syncPersonalBestsFromWorkouts(pbs, hasNativePbs);
           }
           if (RG && RG.toast) {
             if (summary.added > 0) {
@@ -1925,7 +1937,9 @@
     const RG = getRG();
     const syncState = ensureSyncState();
     const native = isNativeEnv();
+    const bridge = getNativeBridge();
     const os = detectClientOs();
+    const gpxFolderLinked = Boolean(native && os === 'android' && bridge && typeof bridge.hasGpxFolder === 'function' && bridge.hasGpxFolder());
     const installedMap = (nativeStatus && nativeStatus.installedApps) || {};
     const permGranted = Boolean(nativeStatus && (nativeStatus.permissionsGranted || nativeStatus.authorized));
     const connected = hasAnyConnectedPlatform(syncState);
@@ -1978,6 +1992,21 @@
                   🔑 읽기 권한 다시 확인
                 </button>
               </div>
+              ${os === 'android' ? `
+                <div class="rgsync-samsung-sub-row" style="grid-template-columns:${gpxFolderLinked ? '1.35fr 0.65fr' : '1fr'};">
+                  <button type="button" class="rgsync-samsung-sec" data-rgsync-action="${gpxFolderLinked ? 'scan-gpx-folder' : 'pick-gpx-folder'}" style="${gpxFolderLinked ? 'border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.16);color:#A7F3D0;' : ''}">
+                    ${gpxFolderLinked ? '✅ GPX 폴더 자동연결됨 · 지금 스캔' : '📂 삼성헬스 GPX 폴더 자동연결 (1회 설정)'}
+                  </button>
+                  ${gpxFolderLinked ? `
+                    <button type="button" class="rgsync-samsung-sec" data-rgsync-action="pick-gpx-folder">
+                      폴더 변경
+                    </button>
+                  ` : ''}
+                </div>
+                <div class="rgsync-steps-strip" style="margin-top:2px;font-size:11px;color:#CBD5E1;">
+                  💡 삼성헬스는 보안상 GPS·고도를 Health Connect로 보내지 않아요. <b>Download &gt; 삼성 헬스 &gt; GPX</b> 폴더를 1회 연결해 두면 동기화할 때 GPS·고도가 자동으로 합쳐집니다.
+                </div>
+              ` : ''}
             ` : ''}
           </div>
         </div>
@@ -2204,6 +2233,14 @@
         } else if (action === 'open-hc-settings') {
           if (bridge && typeof bridge.openHealthConnectSettings === 'function') {
             bridge.openHealthConnectSettings();
+          }
+        } else if (action === 'pick-gpx-folder') {
+          if (bridge && typeof bridge.pickGpxFolder === 'function') {
+            bridge.pickGpxFolder();
+          }
+        } else if (action === 'scan-gpx-folder') {
+          if (bridge && typeof bridge.scanGpxFolderNow === 'function') {
+            bridge.scanGpxFolderNow();
           }
         } else if (action === 'open-file') {
           if (bridge && typeof bridge.openWorkoutFilePicker === 'function') {

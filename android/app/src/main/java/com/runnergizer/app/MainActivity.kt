@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Base64
@@ -44,6 +45,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : AppCompatActivity() {
 
@@ -67,6 +70,35 @@ class MainActivity : AppCompatActivity() {
     private var pendingNativeWorkoutJson: String? = null
     private var isWebPageLoaded: Boolean = false
     private var runningOtaVersionCode: Int = 0
+
+    private data class ChunkedMediaBuffer(
+        val fileName: String,
+        val mimeType: String,
+        val base64Builder: StringBuilder = StringBuilder()
+    )
+    private val chunkedUploads = ConcurrentHashMap<String, ChunkedMediaBuffer>()
+
+    // 삼성헬스 GPX 폴더 1회 연결 (이후 기록 동기화 시 폴더 내 GPX 자동 스캔·병합!)
+    private val gpxFolderPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri: Uri? ->
+        if (treeUri == null) return@registerForActivityResult
+        try {
+            contentResolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+            getSharedPreferences("rg_native_prefs", MODE_PRIVATE)
+                .edit()
+                .putString("gpx_folder_uri", treeUri.toString())
+                .apply()
+            Toast.makeText(this, "📂 GPX 폴더가 연결되었어요! 이제 자동으로 GPS·고도를 합쳐드려요 ⚡", Toast.LENGTH_LONG).show()
+            refreshHealthConnectStatusAsync()
+            scanSavedGpxFolderAsync(showEmptyToast = false)
+        } catch (e: Exception) {
+            Toast.makeText(this, "GPX 폴더 권한 저장 실패: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
 
     // Health Connect 개별 운동 GPS 경로 동의 팝업 런처 (ExerciseRouteResult.ConsentRequired 대응)
     private val exerciseRouteLauncher = registerForActivityResult(
@@ -533,7 +565,15 @@ class MainActivity : AppCompatActivity() {
     fun syncFromHealthConnect(platform: String) {
         lifecycleScope.launch {
             val hasPerm = withContext(Dispatchers.IO) { healthHelper.hasCorePermissions() }
+            val hasHistory = withContext(Dispatchers.IO) { healthHelper.hasHistoryPermission() }
             if (!hasPerm) {
+                requestHealthConnectPermissions(autoSyncPlatform = platform)
+                return@launch
+            }
+            // 과거 기록 권한이 아직 없고 1회도 물어보지 않았으면 PB(10K/하프/풀) 정확 조회를 위해 1회 요청
+            val prefs = getSharedPreferences("rg_native_prefs", MODE_PRIVATE)
+            if (!hasHistory && !prefs.getBoolean("history_perm_asked", false)) {
+                prefs.edit().putBoolean("history_perm_asked", true).apply()
                 requestHealthConnectPermissions(autoSyncPlatform = platform)
                 return@launch
             }
@@ -548,6 +588,85 @@ class MainActivity : AppCompatActivity() {
             }
             dispatchJsCallback("window.onRunnergizerNativeSync", resultJson)
             refreshHealthConnectStatusAsync()
+            // 연결된 삼성헬스 GPX 폴더가 있으면 새 GPX 파일도 자동으로 스캔해 기존 기록에 GPS·고도 자동 병합!
+            if (hasSavedGpxFolder()) {
+                scanSavedGpxFolderAsync(showEmptyToast = false)
+            }
+        }
+    }
+
+    fun hasSavedGpxFolder(): Boolean {
+        val raw = getSharedPreferences("rg_native_prefs", MODE_PRIVATE).getString("gpx_folder_uri", null)
+        return !raw.isNullOrBlank()
+    }
+
+    fun launchGpxFolderPicker() {
+        try {
+            gpxFolderPickerLauncher.launch(null)
+        } catch (e: Exception) {
+            Toast.makeText(this, "폴더 선택 창을 열지 못했어요: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun scanSavedGpxFolderAsync(showEmptyToast: Boolean) {
+        val rawUri = getSharedPreferences("rg_native_prefs", MODE_PRIVATE).getString("gpx_folder_uri", null)
+        if (rawUri.isNullOrBlank()) {
+            if (showEmptyToast) Toast.makeText(this, "먼저 삼성헬스 GPX 폴더를 1회 연결해 주세요.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val treeUri = Uri.parse(rawUri)
+                val parsedList = withContext(Dispatchers.IO) {
+                    val out = mutableListOf<String>()
+                    val docId = DocumentsContract.getTreeDocumentId(treeUri)
+                    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+                    val candidates = mutableListOf<Triple<String, String, Long>>()
+                    contentResolver.query(
+                        childrenUri,
+                        arrayOf(
+                            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                        ),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                        val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                        val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                        while (cursor.moveToNext()) {
+                            val cid = if (idIdx >= 0) cursor.getString(idIdx) else null
+                            val cname = if (nameIdx >= 0) cursor.getString(nameIdx) else null
+                            val cmod = if (modIdx >= 0) cursor.getLong(modIdx) else 0L
+                            if (!cid.isNullOrBlank() && !cname.isNullOrBlank() && cname.lowercase().endsWith(".gpx")) {
+                                candidates.add(Triple(cid, cname, cmod))
+                            }
+                        }
+                    }
+                    // 최신 GPX 최대 8개만 자동 스캔 (빠르고 가볍게)
+                    candidates.sortedByDescending { it.third }.take(8).forEach { (cid, cname, _) ->
+                        try {
+                            val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cid)
+                            val json = contentResolver.openInputStream(fileUri)?.use { stream ->
+                                GpxNativeParser.parseGpxStreamToWorkoutJson(stream, cname)
+                            }
+                            if (!json.isNullOrBlank()) out.add(json)
+                        } catch (_: Exception) {}
+                    }
+                    out
+                }
+                if (parsedList.isEmpty()) {
+                    if (showEmptyToast) Toast.makeText(this@MainActivity, "연결된 폴더에 GPX 파일이 없습니다.", Toast.LENGTH_SHORT).show()
+                } else {
+                    for (json in parsedList) {
+                        dispatchJsCallback("window.onRunnergizerNativeWorkoutJson", json)
+                    }
+                }
+            } catch (_: Exception) {
+                if (showEmptyToast) Toast.makeText(this@MainActivity, "GPX 폴더 접근 권한이 만료되어 다시 연결해 주세요.", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -600,6 +719,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun beginChunkedMediaUpload(fileName: String, mimeType: String): String {
+        val id = UUID.randomUUID().toString()
+        chunkedUploads[id] = ChunkedMediaBuffer(fileName, mimeType)
+        return id
+    }
+
+    fun appendChunkedMediaUpload(uploadId: String, base64Chunk: String) {
+        chunkedUploads[uploadId]?.base64Builder?.append(base64Chunk)
+    }
+
+    fun finishChunkedMediaUpload(uploadId: String, mode: String, caption: String) {
+        val buf = chunkedUploads.remove(uploadId) ?: return
+        lifecycleScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    Base64.decode(buf.base64Builder.toString(), Base64.DEFAULT)
+                }
+                if (mode == "share") {
+                    shareMediaBytes(buf.fileName, buf.mimeType, bytes, caption)
+                } else {
+                    saveMediaBytes(buf.fileName, bytes)
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this@MainActivity, "동영상 처리 실패: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     fun saveMediaBase64(fileName: String, base64OrDataUrl: String) {
         try {
             val pureBase64 = if (base64OrDataUrl.contains(",")) {
@@ -608,6 +755,15 @@ class MainActivity : AppCompatActivity() {
                 base64OrDataUrl
             }
             val bytes = Base64.decode(pureBase64, Base64.DEFAULT)
+            saveMediaBytes(fileName, bytes)
+        } catch (e: Exception) {
+            pendingMediaBytes = null
+            Toast.makeText(this, "미디어 변환/저장 실패: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun saveMediaBytes(fileName: String, bytes: ByteArray) {
+        try {
             val safeName = fileName.ifBlank { "runnergizer_reel.png" }
             val lower = safeName.lowercase()
             val isVideo = lower.endsWith(".mp4") || lower.endsWith(".webm")
@@ -618,7 +774,6 @@ class MainActivity : AppCompatActivity() {
                 else -> "image/png"
             }
 
-            // Android 10+ (API 29+): 갤러리(사진/동영상)에 원탭 즉시 저장
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val collection = if (isVideo) {
                     MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -646,7 +801,7 @@ class MainActivity : AppCompatActivity() {
                     contentResolver.update(uri, values, null, null)
                     Toast.makeText(
                         this,
-                        if (isVideo) "🎬 갤러리(Movies/Runnergizer)에 동영상이 저장되었어요!"
+                        if (isVideo) "🎬 갤러리(Movies/Runnergizer)에 전체 동영상이 저장되었어요!"
                         else "📸 갤러리(Pictures/Runnergizer)에 이미지가 저장되었어요!",
                         Toast.LENGTH_LONG
                     ).show()
@@ -670,6 +825,14 @@ class MainActivity : AppCompatActivity() {
                 base64OrDataUrl
             }
             val bytes = Base64.decode(pureBase64, Base64.DEFAULT)
+            shareMediaBytes(fileName, mimeType, bytes, caption)
+        } catch (e: Exception) {
+            Toast.makeText(this, "SNS 공유 준비 실패: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun shareMediaBytes(fileName: String, mimeType: String, bytes: ByteArray, caption: String) {
+        try {
             val safeName = fileName.ifBlank { "runnergizer_share.png" }.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val shareDir = File(cacheDir, "shared_media").apply { mkdirs() }
             val outFile = File(shareDir, safeName)
