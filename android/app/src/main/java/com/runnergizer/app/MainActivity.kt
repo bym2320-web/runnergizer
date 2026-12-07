@@ -38,6 +38,7 @@ import androidx.webkit.WebViewAssetLoader
 import com.runnergizer.app.bridge.GpxNativeParser
 import com.runnergizer.app.bridge.HealthBridge
 import com.runnergizer.app.bridge.HealthConnectHelper
+import com.runnergizer.app.bridge.ReelVideoEncoder
 import com.runnergizer.app.ota.OtaUpdateManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,6 +78,9 @@ class MainActivity : AppCompatActivity() {
         val base64Builder: StringBuilder = StringBuilder()
     )
     private val chunkedUploads = ConcurrentHashMap<String, ChunkedMediaBuffer>()
+    private val activeReelEncoders = ConcurrentHashMap<String, ReelVideoEncoder>()
+    @Volatile
+    private var lastSavedReelFile: File? = null
 
     // 삼성헬스 GPX 폴더 1회 연결 (이후 기록 동기화 시 폴더 내 GPX 자동 스캔·병합!)
     private val gpxFolderPickerLauncher = registerForActivityResult(
@@ -368,6 +372,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::otaManager.isInitialized) {
+            checkOtaUpdateAsync(force = false)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -719,6 +730,98 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun beginReelVideoEncoder(width: Int, height: Int, fps: Int): String {
+        return try {
+            val safeW = if (width in 320..1080) (width / 16) * 16 else 720
+            val safeH = if (height in 320..1920) (height / 16) * 16 else 1280
+            val safeFps = fps.coerceIn(12, 30)
+            val id = UUID.randomUUID().toString()
+            val outDir = File(cacheDir, "shared_media").apply { mkdirs() }
+            val outFile = File(outDir, "reel_$id.mp4")
+            val encoder = ReelVideoEncoder(outFile, safeW, safeH, safeFps)
+            encoder.start()
+            activeReelEncoders[id] = encoder
+            id
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    fun encodeReelVideoFrame(sessionId: String, jpegBase64: String): Boolean {
+        val encoder = activeReelEncoders[sessionId] ?: return false
+        return encoder.encodeJpegBase64(jpegBase64)
+    }
+
+    fun cancelReelVideoEncoder(sessionId: String) {
+        val encoder = activeReelEncoders.remove(sessionId) ?: return
+        encoder.cancel()
+    }
+
+    fun finishReelVideoEncoder(sessionId: String, fileName: String) {
+        val encoder = activeReelEncoders.remove(sessionId) ?: return
+        lifecycleScope.launch {
+            try {
+                val (durationMs, bytes, mp4File) = withContext(Dispatchers.IO) {
+                    val durMs = encoder.finish()
+                    val f = encoder.outputFile
+                    val data = if (f.exists() && f.length() > 0L) f.readBytes() else ByteArray(0)
+                    Triple(durMs, data, f)
+                }
+                if (bytes.isEmpty()) {
+                    val errJson = JSONObject().apply {
+                        put("ok", false)
+                        put("error", "MP4 동영상 생성 결과가 비어 있습니다.")
+                    }.toString()
+                    dispatchJsCallback("window.onRunnergizerReelVideoSaved", errJson)
+                    return@launch
+                }
+                val safeMp4Name = fileName.ifBlank { "runnergizer_reel.mp4" }
+                    .replace(Regex("\\.(webm|mp4)$", RegexOption.IGNORE_CASE), "") + ".mp4"
+                lastSavedReelFile = mp4File
+                saveMediaBytes(safeMp4Name, bytes, durationMs)
+                val okJson = JSONObject().apply {
+                    put("ok", true)
+                    put("fileName", safeMp4Name)
+                    put("durationSec", (durationMs / 1000.0).toInt().coerceAtLeast(1))
+                    put("sizeBytes", bytes.size)
+                }.toString()
+                dispatchJsCallback("window.onRunnergizerReelVideoSaved", okJson)
+            } catch (e: Exception) {
+                val errJson = JSONObject().apply {
+                    put("ok", false)
+                    put("error", "MP4 저장 실패: ${e.message}")
+                }.toString()
+                dispatchJsCallback("window.onRunnergizerReelVideoSaved", errJson)
+            }
+        }
+    }
+
+    fun shareLastSavedReelVideo(caption: String) {
+        val file = lastSavedReelFile
+        if (file == null || !file.exists() || file.length() <= 0L) {
+            Toast.makeText(this, "먼저 코스 릴스 동영상을 녹화해 주세요.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(
+                this,
+                "${BuildConfig.APPLICATION_ID}.fileprovider",
+                file
+            )
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "video/mp4"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                if (caption.isNotBlank()) {
+                    putExtra(Intent.EXTRA_TEXT, caption)
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(shareIntent, "SNS에 코스 릴스 공유"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "SNS 공유 준비 실패: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     fun beginChunkedMediaUpload(fileName: String, mimeType: String): String {
         val id = UUID.randomUUID().toString()
         chunkedUploads[id] = ChunkedMediaBuffer(fileName, mimeType)
@@ -762,7 +865,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveMediaBytes(fileName: String, bytes: ByteArray) {
+    private fun saveMediaBytes(fileName: String, bytes: ByteArray, durationMs: Long = 0L) {
         try {
             val safeName = fileName.ifBlank { "runnergizer_reel.png" }
             val lower = safeName.lowercase()
@@ -789,6 +892,9 @@ class MainActivity : AppCompatActivity() {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
                     put(MediaStore.MediaColumns.MIME_TYPE, mime)
                     put(MediaStore.MediaColumns.RELATIVE_PATH, relDir)
+                    if (isVideo && durationMs > 0L) {
+                        put(MediaStore.Video.Media.DURATION, durationMs)
+                    }
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 val uri = contentResolver.insert(collection, values)

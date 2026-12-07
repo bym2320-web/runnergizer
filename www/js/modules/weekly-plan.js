@@ -702,8 +702,63 @@
     }
   }
 
-  function makeGoalSignature(goal, stage, freq, mode) {
-    return [goal.id, goal.name, goal.date, goal.distKm, goal.targetTime, stage.id, freq, mode || 'single'].join('|');
+  /**
+   * 최근 14일 내 완주한 대회 또는 풀/하프 장거리 기록 자동 감지
+   * - 1순위: 대회 탭에서 '완주 대회 등록'한 최근 대회
+   * - 2순위: 헬스 앱/GPX에서 동기화된 풀코스(40km+) · 하프(20km+) 실제 완주 기록
+   * 다음 목표 대회가 2~3개월 뒤여도 어제 뛴 대회의 피로를 반영해 자동으로 회복기 플랜으로 전환!
+   */
+  function detectRecentCompletedRace() {
+    var state = (window.RG && window.RG.state) || {};
+    var today = getTodayDate();
+    var best = null;
+
+    function consider(name, dateStr, distKm) {
+      var d = parseLocalDate(dateStr);
+      if (!d) return;
+      var daysSince = Math.round((today.getTime() - d.getTime()) / 86400000);
+      if (daysSince < 0 || daysSince > 14) return;
+      var recType = distKm >= 40 ? 'full' : (distKm >= 20 ? 'half' : '10k');
+      var windowDays = recType === 'full' ? 14 : (recType === 'half' ? 7 : 3);
+      var restDays = recType === 'full' ? 3 : (recType === 'half' ? 2 : 1);
+      if (daysSince > windowDays) return;
+      if (!best || distKm > best.distanceKm || (distKm === best.distanceKm && daysSince < best.daysSince)) {
+        best = {
+          name: name || (recType === 'full' ? '풀마라톤 완주' : (recType === 'half' ? '하프마라톤 완주' : '10K 대회 완주')),
+          date: toDateStr(d),
+          distanceKm: Math.round(distKm * 100) / 100,
+          daysSince: daysSince,
+          recType: recType,
+          restDaysTotal: restDays,
+          recoveryWindowDays: windowDays
+        };
+      }
+    }
+
+    var completedRaces = Array.isArray(state.completedRaces) ? state.completedRaces : [];
+    completedRaces.forEach(function (r) {
+      if (!r || !r.date) return;
+      var km = Number(r.distanceKm) || parseGoalDistanceKm(r);
+      consider(r.name, r.date, km);
+    });
+
+    var workouts = Array.isArray(state.workouts) ? state.workouts : [];
+    workouts.forEach(function (w) {
+      if (!w) return;
+      var km = extractWorkoutKm(w);
+      if (km < 20) return;
+      var ds = extractWorkoutDateStr(w);
+      if (!ds) return;
+      var label = km >= 40 ? ('풀코스 완주 (' + km.toFixed(2) + 'km)') : ('하프·장거리 완주 (' + km.toFixed(1) + 'km)');
+      consider(w.title && w.title.indexOf('마라톤') !== -1 ? w.title : label, ds, km);
+    });
+
+    return best;
+  }
+
+  function makeGoalSignature(goal, stage, freq, mode, recentRace) {
+    var recSig = recentRace ? (recentRace.date + ':' + Math.round(recentRace.distanceKm) + ':' + recentRace.daysSince) : 'none';
+    return [goal.id, goal.name, goal.date, goal.distKm, goal.targetTime, stage.id, freq, mode || 'single', recSig].join('|');
   }
 
   function buildDaySessions(role, plannedKm, paces, zones, stage, goal, trainingMode) {
@@ -842,7 +897,21 @@
     if (state.profile) state.profile.trainingMode = trainingMode;
 
     var goal = getNormalizedGoal();
+    var recentRace = detectRecentCompletedRace();
     var stage = getPeriodizationStage(goal.dDay);
+    if (recentRace) {
+      stage = {
+        id: 'recovery',
+        name: '대회 완주 후 회복기 (D+' + recentRace.daysSince + ')',
+        shortName: '회복기',
+        roadmapIdx: 0,
+        volumeRatio: recentRace.daysSince <= 7 ? 0.38 : 0.58,
+        maxLongKm: recentRace.daysSince <= 7 ? 6 : 10,
+        allowLSD: false,
+        color: '#06B6D4',
+        summary: recentRace.name + ' 완주 후 근섬유·관절 회복 최우선 · 고강도 훈련 자동 차단'
+      };
+    }
     var paces = computeTrainingPaces(goal);
     var zones = computeHeartRateZones();
 
@@ -851,11 +920,33 @@
     var weekStartStr = toDateStr(monday);
 
     var baseKm = getBaseWeeklyKm(goal.distKm, freq);
-    // 2부 병행 모드는 하루에 나눠 뛰므로 총 주간 볼륨을 15% 효율 증량
-    var modeScale = trainingMode === 'double' ? 1.15 : 1.0;
+    // 2부 병행 모드는 하루에 나눠 뛰므로 총 주간 볼륨을 15% 효율 증량 (회복기에는 증량 안 함)
+    var modeScale = (!recentRace && trainingMode === 'double') ? 1.15 : 1.0;
     var targetWeeklyKm = roundHalf(baseKm * stage.volumeRatio * modeScale);
 
     var roles = getWeeklySlotsPattern(stage.id, freq);
+
+    // 최근 완주 대회가 있는 경우: 완주 직후(풀 3일 / 하프 2일 / 10K 1일)는 강제 완전 휴식, 이후 1주일간은 초경량 회복 조깅만 배치!
+    if (recentRace) {
+      var raceDateObj = parseLocalDate(recentRace.date);
+      if (raceDateObj) {
+        for (var rIdx = 0; rIdx < 7; rIdx++) {
+          var dayDateObj = addDays(monday, rIdx);
+          var diffAfterRace = Math.round((dayDateObj.getTime() - raceDateObj.getTime()) / 86400000);
+          if (diffAfterRace >= 1 && diffAfterRace <= recentRace.restDaysTotal) {
+            roles[rIdx] = 'rest';
+          } else if (diffAfterRace > recentRace.restDaysTotal && diffAfterRace <= 7) {
+            // D+4~D+7: 휴식과 초경량 회복 조깅 교차
+            roles[rIdx] = (diffAfterRace % 2 === 0) ? 'easy_rec' : 'rest';
+          } else if (diffAfterRace > 7 && diffAfterRace <= 14) {
+            // 2주차 회복기: 가벼운 Z1~Z2 조깅과 휴식만 유지
+            if (roles[rIdx] !== 'rest') {
+              roles[rIdx] = (rIdx === 6) ? 'easy' : 'easy_rec';
+            }
+          }
+        }
+      }
+    }
 
     // 레이스 위크(D-0~D-7)이고 실제 대회 날짜가 이번 주(월~일)에 포함되면 해당 요일을 대회일로 지정
     var raceDayIdx = -1;
@@ -901,6 +992,22 @@
       }
 
       var sessions = buildDaySessions(role, plannedKm, paces, zones, stage, goal, trainingMode);
+      if (recentRace && role === 'rest') {
+        var rDateObj = parseLocalDate(recentRace.date);
+        var dAfter = rDateObj ? Math.round((dateObj.getTime() - rDateObj.getTime()) / 86400000) : 0;
+        if (dAfter >= 1 && dAfter <= recentRace.restDaysTotal) {
+          sessions[0].title = '대회 완주 후 완전 휴식 (D+' + dAfter + ')';
+          sessions[0].guide = {
+            warmup: '무리한 러닝 금지! 가벼운 산책 15분 + 발목·종아리 부드럽게 풀기',
+            main: recentRace.name + ' 완주 후 손상된 근섬유·관절을 회복하는 핵심 휴식일입니다',
+            cooldown: '탄수화물·단백질·전해질 충분히 보충하고 7~8시간 숙면하세요'
+          };
+        }
+      }
+      if (recentRace && role === 'easy_rec' && sessions[0]) {
+        sessions[0].distanceKm = Math.min(sessions[0].distanceKm, 5);
+        sessions[0].title = '대회 후 초경량 회복 조깅 (' + sessions[0].distanceKm + 'km)';
+      }
       var daySync = workoutsMap[dateStr] || null;
       if (daySync) {
         if (sessions.length > 1) {
@@ -937,8 +1044,9 @@
       frequency: freq,
       trainingMode: trainingMode,
       weekStart: weekStartStr,
-      goalSignature: makeGoalSignature(goal, stage, freq, trainingMode),
+      goalSignature: makeGoalSignature(goal, stage, freq, trainingMode, recentRace),
       stageId: stage.id,
+      recentRace: recentRace,
       dDay: goal.dDay,
       targetKm: roundHalf(sumTargetKm),
       days: days,
@@ -959,7 +1067,10 @@
     var state = (window.RG && window.RG.state) || {};
     var plan = state.weeklyPlan;
     var goal = getNormalizedGoal();
-    var stage = getPeriodizationStage(goal.dDay);
+    var recentRace = detectRecentCompletedRace();
+    var stage = recentRace
+      ? { id: 'recovery' }
+      : getPeriodizationStage(goal.dDay);
     var todayWeekStart = toDateStr(getWeekMonday(getTodayDate()));
     var curMode = (plan && plan.trainingMode) || (state.profile && state.profile.trainingMode) || 'single';
 
@@ -969,7 +1080,7 @@
       !Array.isArray(plan.days) ||
       plan.days.length !== 7 ||
       plan.weekStart !== todayWeekStart ||
-      plan.goalSignature !== makeGoalSignature(goal, stage, plan.frequency || 4, curMode);
+      plan.goalSignature !== makeGoalSignature(goal, stage, plan.frequency || 4, curMode, recentRace);
 
     if (needsRegen) {
       plan = generateWeeklyPlan(plan && plan.frequency, curMode);
@@ -1501,7 +1612,17 @@
 
     var plan = ensureWeeklyPlan(false);
     var goal = getNormalizedGoal();
-    var stage = getPeriodizationStage(goal.dDay);
+    var recentRace = plan.recentRace || detectRecentCompletedRace();
+    var stage = recentRace
+      ? {
+          id: 'recovery',
+          name: '대회 완주 후 회복기 (D+' + recentRace.daysSince + ')',
+          shortName: '회복기',
+          roadmapIdx: 0,
+          color: '#06B6D4',
+          summary: recentRace.name + ' 완주 후 근섬유·관절 회복 최우선'
+        }
+      : getPeriodizationStage(goal.dDay);
     var charge = computeWeeklyCharge(plan);
     var todayIdx = getMondayDayIdx(getTodayDate());
     var todaySession = plan.days[todayIdx] || plan.days[0];
@@ -1719,7 +1840,17 @@
 
     var plan = ensureWeeklyPlan(false);
     var goal = getNormalizedGoal();
-    var stage = getPeriodizationStage(goal.dDay);
+    var recentRace = plan.recentRace || detectRecentCompletedRace();
+    var stage = recentRace
+      ? {
+          id: 'recovery',
+          name: '대회 완주 후 회복기 (D+' + recentRace.daysSince + ')',
+          shortName: '회복기',
+          roadmapIdx: 0,
+          color: '#06B6D4',
+          summary: recentRace.name + ' 완주 후 근섬유·관절 회복 최우선 · 고강도 훈련 자동 차단'
+        }
+      : getPeriodizationStage(goal.dDay);
     var paces = computeTrainingPaces(goal);
     var zones = computeHeartRateZones();
     var charge = computeWeeklyCharge(plan);
@@ -1741,8 +1872,15 @@
       ].join('');
     }).join('');
 
-    // 2) 레이스 위크 카보로딩 안내 (D-0~D-7)
-    var carboHtml = stage.id === 'raceweek'
+    // 2) 대회 직후 회복기 자동 보호 배너 또는 레이스 위크 카보로딩 안내
+    var carboHtml = recentRace
+      ? [
+          '<div class="rg-wp-carbo" style="background:linear-gradient(135deg,#ECFEFF 0%,#F0FDF4 100%);border-color:#67E8F9;color:#0E7490;">',
+          '  <div class="rg-wp-carbo-title" style="color:#0F766E;">🏅 ' + escHtml(recentRace.name) + ' 완주 감지 (D+' + recentRace.daysSince + ') · 회복기 자동 적용!</div>',
+          '  <div style="font-size:12px;line-height:1.5;color:#155E75;">다음 목표(' + escHtml(goal.name) + ')가 있어도 대회 직후 무리한 훈련을 막기 위해 <b>완주 후 ' + recentRace.restDaysTotal + '일 완전 휴식 + 초경량 회복 조깅</b>으로 자동 전환했어요. 충분히 회복한 뒤 다음 주부터 천천히 빌드업하세요!</div>',
+          '</div>'
+        ].join('')
+      : (stage.id === 'raceweek'
       ? [
           '<div class="rg-wp-carbo">',
           '  <div class="rg-wp-carbo-title">🍝 레이스 위크 카보로딩 & 컨디션 가이드</div>',
@@ -1753,7 +1891,7 @@
           '  </div>',
           '</div>'
         ].join('')
-      : '';
+      : '');
 
     // 3) 빈도 선택 버튼 (주 3~6회)
     var freqBtns = [3, 4, 5, 6].map(function (f) {

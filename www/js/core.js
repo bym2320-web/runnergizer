@@ -75,6 +75,7 @@
       },
       primaryGoal: null,
       goals: [],
+      completedRaces: [],
       shoes: [],
       workouts: [],
       weeklyPlan: null,
@@ -209,6 +210,7 @@
         if (!Array.isArray(RG.state.workouts)) RG.state.workouts = [];
         if (!Array.isArray(RG.state.shoes)) RG.state.shoes = [];
         if (!Array.isArray(RG.state.goals)) RG.state.goals = [];
+        if (!Array.isArray(RG.state.completedRaces)) RG.state.completedRaces = [];
         if (!Array.isArray(RG.state.feed)) RG.state.feed = [];
         if (RG.state.subTabs && RG.state.subTabs.gear === 'ideas') RG.state.subTabs.gear = 'shoes';
       } catch (e) {

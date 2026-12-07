@@ -483,6 +483,48 @@
       .toLowerCase();
   }
 
+  function getCompletedRaces() {
+    if (!window.RG || !window.RG.state) return [];
+    if (!Array.isArray(window.RG.state.completedRaces)) window.RG.state.completedRaces = [];
+    return window.RG.state.completedRaces;
+  }
+
+  function isCompletedRace(race) {
+    if (!race) return false;
+    return getCompletedRaces().some(function (x) {
+      return x && (x.id === race.id || (x.date === race.date && x.name === race.name));
+    });
+  }
+
+  function toggleCompletedRace(race) {
+    if (!race || !window.RG || !window.RG.state) return;
+    const list = getCompletedRaces();
+    const idx = list.findIndex(function (x) {
+      return x && (x.id === race.id || (x.date === race.date && x.name === race.name));
+    });
+    if (idx >= 0) {
+      list.splice(idx, 1);
+      if (typeof window.RG.save === 'function') window.RG.save();
+      window.dispatchEvent(new CustomEvent('rg:goal-changed', { detail: { completedRaces: list } }));
+      notify(`완주 등록 해제: ${race.name}`);
+    } else {
+      const topDist = race.distances && race.distances.includes('풀')
+        ? '풀'
+        : (race.distances && race.distances.includes('하프') ? '하프' : ((race.distances && race.distances[0]) || '10K'));
+      list.unshift({
+        id: race.id,
+        name: race.name,
+        date: race.date,
+        distance: topDist,
+        distanceKm: DISTANCE_KM[topDist] || 10
+      });
+      if (typeof window.RG.save === 'function') window.RG.save();
+      window.dispatchEvent(new CustomEvent('rg:goal-changed', { detail: { completedRaces: list } }));
+      notify(`🏅 [${race.name}] 완주 등록 완료! 주간 플랜에 대회 후 회복기가 자동 반영돼요`);
+    }
+    render();
+  }
+
   function isRacePrimaryGoal(race) {
     const goal = getPrimaryGoal();
     if (!goal) return false;
@@ -630,16 +672,21 @@
       return true;
     });
 
+    const nowDate = new Date();
+    const curYearMonth = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}`;
+
     filtered.sort(function (a, b) {
       if (ui.sortBy === 'month') {
         if (a.month !== b.month) return a.month - b.month;
         return a.date.localeCompare(b.date);
       }
-      // 'dday' 순: 다가오는 미래 대회 먼저 (D-0 이상 오름차순), 지난 대회는 뒤로
+      // 'dday' 순: 이번 달(예: 12월 전체) 대회는 며칠 지났어도 상단에 함께 표시하고, 이전 달 지난 대회만 뒤로 배치
       const da = calcDDay(a.date);
       const db = calcDDay(b.date);
-      const aPast = da != null && da < 0;
-      const bPast = db != null && db < 0;
+      const aThisMonth = String(a.date || '').startsWith(curYearMonth);
+      const bThisMonth = String(b.date || '').startsWith(curYearMonth);
+      const aPast = da != null && da < 0 && !aThisMonth;
+      const bPast = db != null && db < 0 && !bThisMonth;
       if (aPast !== bPast) return aPast ? 1 : -1;
       if (aPast && bPast) return (db || 0) - (da || 0);
       if ((da || 0) !== (db || 0)) return (da || 0) - (db || 0);
@@ -1765,9 +1812,15 @@
           </div>
 
           <div class="rgr-card-foot">
-            <button type="button" class="rgr-goal-btn ${isGoal ? 'is-active' : ''}" data-action="set-goal" data-id="${escapeHtml(race.id)}">
-              ${isGoal ? '✅ 현재 목표 · 수정' : '🎯 목표 대회로 설정'}
-            </button>
+            ${isPast && diff >= -30 ? `
+              <button type="button" class="rgr-goal-btn ${isCompletedRace(race) ? 'is-active' : ''}" data-action="toggle-completed-race" data-id="${escapeHtml(race.id)}" style="${isCompletedRace(race) ? 'background:#059669;border-color:#059669;color:#fff;' : ''}">
+                ${isCompletedRace(race) ? '🏅 완주 등록됨 (회복기 적용)' : '🏅 완주 대회 등록 (회복기 반영)'}
+              </button>
+            ` : `
+              <button type="button" class="rgr-goal-btn ${isGoal ? 'is-active' : ''}" data-action="set-goal" data-id="${escapeHtml(race.id)}">
+                ${isGoal ? '✅ 현재 목표 · 수정' : '🎯 목표 대회로 설정'}
+              </button>
+            `}
             ${link ? `<a class="rgr-link-btn" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">공식 ↗</a>` : ''}
             ${race.isCustom ? `<button type="button" class="rgr-del-btn" data-action="delete-custom" data-id="${escapeHtml(race.id)}" title="삭제" aria-label="삭제">🗑️</button>` : ''}
           </div>
@@ -1805,6 +1858,14 @@
         const id = btn.getAttribute('data-id');
         const race = getAllRaces().find(function (r) { return r.id === id; });
         if (race) openGoalModal(race);
+      });
+    });
+
+    listWrap.querySelectorAll('[data-action="toggle-completed-race"]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const id = btn.getAttribute('data-id');
+        const race = getAllRaces().find(function (r) { return r.id === id; });
+        if (race) toggleCompletedRace(race);
       });
     });
 

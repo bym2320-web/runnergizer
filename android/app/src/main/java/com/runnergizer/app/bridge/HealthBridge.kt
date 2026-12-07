@@ -190,6 +190,33 @@ class HealthBridge(
     }
 
     @JavascriptInterface
+    fun beginReelVideo(width: Int, height: Int, fps: Int): String {
+        return activity.beginReelVideoEncoder(width, height, fps)
+    }
+
+    @JavascriptInterface
+    fun encodeReelFrame(sessionId: String, jpegBase64: String): Boolean {
+        return activity.encodeReelVideoFrame(sessionId, jpegBase64)
+    }
+
+    @JavascriptInterface
+    fun finishReelVideo(sessionId: String, fileName: String) {
+        activity.finishReelVideoEncoder(sessionId, fileName)
+    }
+
+    @JavascriptInterface
+    fun cancelReelVideo(sessionId: String) {
+        activity.cancelReelVideoEncoder(sessionId)
+    }
+
+    @JavascriptInterface
+    fun shareLastReelVideo(caption: String) {
+        activity.runOnUiThread {
+            activity.shareLastSavedReelVideo(caption)
+        }
+    }
+
+    @JavascriptInterface
     fun saveMediaDataUrl(fileName: String, dataUrlOrBase64: String) {
         activity.runOnUiThread {
             activity.saveMediaBase64(fileName, dataUrlOrBase64)

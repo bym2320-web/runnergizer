@@ -54,6 +54,8 @@
     recordElapsed: 0,
     lastRecordedBlob: null,
     lastRecordedFilename: '',
+    hasNativeReelVideo: false,
+    nativeReelSessionId: '',
     rafId: null,
     lastFrameTs: 0,
     finaleHoldMs: 0,
@@ -2527,11 +2529,11 @@
       return '';
     }
     const mimeCandidates = [
-      'video/mp4;codecs=avc1',
-      'video/mp4',
-      'video/webm;codecs=vp9',
       'video/webm;codecs=vp8',
-      'video/webm'
+      'video/webm;codecs=vp9',
+      'video/webm',
+      'video/mp4;codecs=avc1',
+      'video/mp4'
     ];
     for (const m of mimeCandidates) {
       try {
@@ -2541,9 +2543,118 @@
     return '';
   }
 
+  window.onRunnergizerReelVideoSaved = function (payloadJson) {
+    try {
+      const data = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
+      ui.isRecording = false;
+      ui.isPlaying = false;
+      ui.nativeReelSessionId = '';
+      if (data && data.ok) {
+        ui.hasNativeReelVideo = true;
+        ui.lastRecordedFilename = data.fileName || 'runnergizer-reel.mp4';
+        syncReelControlsUI();
+        toast(`🎬 전체 코스 릴스 MP4(${data.durationSec || 13}초) 저장 완료! 인스타·카톡에 바로 올릴 수 있어요 🔥`);
+      } else {
+        syncReelControlsUI();
+        toast((data && data.error) || 'MP4 동영상 저장에 실패했어요.');
+      }
+    } catch (_) {
+      ui.isRecording = false;
+      ui.isPlaying = false;
+      ui.nativeReelSessionId = '';
+      syncReelControlsUI();
+    }
+  };
+
+  async function startNativeMp4Recording(canvas) {
+    const nat = window.RunnergizerNative;
+    const w = getSelectedWorkout();
+    if (!nat || !w) return false;
+
+    const fps = 20;
+    const baseSec = w.distance >= 20 ? 13 : 10;
+    const animSec = baseSec / (ui.speed || 1);
+    const holdSec = 1.6;
+    const animFrames = Math.max(40, Math.round(animSec * fps));
+    const holdFrames = Math.round(holdSec * fps);
+    const totalFrames = animFrames + holdFrames;
+    const totalSecLabel = Math.round(animSec + holdSec);
+
+    stopReelAnimation();
+    reelBgCacheKey = '';
+    renderReelFrame(0);
+
+    const sessionId = nat.beginReelVideo(REEL_W, REEL_H, fps);
+    if (!sessionId) return false;
+
+    ui.isRecording = true;
+    ui.isPlaying = true;
+    ui.nativeReelSessionId = sessionId;
+    ui.hasNativeReelVideo = false;
+    ui.recordElapsed = 0;
+    syncReelControlsUI();
+    toast(`🔴 전체 코스 릴스 MP4(${totalSecLabel}초) 생성 중... 잠시만 기다려 주세요!`);
+
+    try {
+      for (let f = 0; f < totalFrames; f++) {
+        if (!ui.isRecording || ui.nativeReelSessionId !== sessionId) {
+          nat.cancelReelVideo(sessionId);
+          return true;
+        }
+        const p = f < animFrames ? (f / Math.max(1, animFrames - 1)) : 1;
+        ui.progress = p;
+        ui.recordElapsed = f / fps;
+        renderReelFrame(p);
+        syncReelScrubberUI();
+
+        const jpegUrl = canvas.toDataURL('image/jpeg', 0.88);
+        const pureB64 = jpegUrl.includes(',') ? jpegUrl.slice(jpegUrl.indexOf(',') + 1) : jpegUrl;
+        const ok = nat.encodeReelFrame(sessionId, pureB64);
+        if (!ok) {
+          nat.cancelReelVideo(sessionId);
+          ui.isRecording = false;
+          ui.isPlaying = false;
+          ui.nativeReelSessionId = '';
+          syncReelControlsUI();
+          toast('프레임 인코딩 중 오류가 발생해 중단되었어요.');
+          return true;
+        }
+        // UI 응답성과 진행률 표시를 위해 매 프레임 이벤트 루프 양보
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+
+      const filename = `runnergizer-reel-${formatDateDot(w.date).replace(/\./g, '')}.mp4`;
+      toast('📦 고화질 MP4 파일 마무리 및 갤러리 저장 중...');
+      nat.finishReelVideo(sessionId, filename);
+      return true;
+    } catch (err) {
+      try {
+        nat.cancelReelVideo(sessionId);
+      } catch (_) {}
+      ui.isRecording = false;
+      ui.isPlaying = false;
+      ui.nativeReelSessionId = '';
+      syncReelControlsUI();
+      toast('MP4 녹화 중 오류가 발생했어요.');
+      return true;
+    }
+  }
+
   function startVideoRecording() {
     const canvas = document.getElementById('rg-sns-reel-canvas');
     if (!canvas) return;
+
+    // 안드로이드 APK: WebView MediaRecorder 4초 잘림 문제를 원천 해결하는 네이티브 H.264 MP4 인코더 우선 사용!
+    if (
+      window.RunnergizerNative &&
+      typeof window.RunnergizerNative.beginReelVideo === 'function' &&
+      typeof window.RunnergizerNative.encodeReelFrame === 'function' &&
+      typeof window.RunnergizerNative.finishReelVideo === 'function'
+    ) {
+      startNativeMp4Recording(canvas);
+      return;
+    }
+
     if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
       toast('이 기기는 동영상 녹화를 미지원해 고화질 위성 코스 PNG로 저장합니다 📸');
       exportReelSnapshotPng();
@@ -2593,7 +2704,7 @@
         }
       };
 
-      recorder.start(500);
+      recorder.start();
       toast('🔴 전체 코스 릴스 녹화 시작! 끝까지 완료되면 자동 저장돼요');
       startReelPlayback(true);
     } catch (err) {
@@ -2606,6 +2717,20 @@
 
   function finishRecording() {
     stopReelAnimation();
+    if (ui.nativeReelSessionId) {
+      const sid = ui.nativeReelSessionId;
+      ui.isRecording = false;
+      ui.isPlaying = false;
+      ui.nativeReelSessionId = '';
+      if (window.RunnergizerNative && typeof window.RunnergizerNative.cancelReelVideo === 'function') {
+        try {
+          window.RunnergizerNative.cancelReelVideo(sid);
+        } catch (_) {}
+      }
+      toast('동영상 녹화를 중단했어요.');
+      syncReelControlsUI();
+      return;
+    }
     if (ui.recorder && ui.recorder.state !== 'inactive') {
       try {
         ui.recorder.stop();
@@ -2650,7 +2775,7 @@
       recBadge.style.display = ui.isRecording ? 'inline-flex' : 'none';
     }
     if (shareVidBtn) {
-      shareVidBtn.style.display = ui.lastRecordedBlob ? 'inline-flex' : 'none';
+      shareVidBtn.style.display = (ui.lastRecordedBlob || ui.hasNativeReelVideo) ? 'inline-flex' : 'none';
     }
     updateTileStatusBadge();
     syncReelScrubberUI();
@@ -2775,13 +2900,20 @@
   }
 
   async function shareRecordedVideo() {
+    const w = getSelectedWorkout();
+    if (!w) return;
+    const caption = `${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}/km 완주! #러너자이져 #RUNNERGIZER`;
+
+    // 안드로이드 APK 네이티브 H.264 MP4 파일 즉시 FileProvider 공유!
+    if (ui.hasNativeReelVideo && window.RunnergizerNative && typeof window.RunnergizerNative.shareLastReelVideo === 'function') {
+      window.RunnergizerNative.shareLastReelVideo(caption);
+      return;
+    }
+
     if (!ui.lastRecordedBlob) {
       toast('먼저 동영상을 녹화해 주세요!');
       return;
     }
-    const w = getSelectedWorkout();
-    if (!w) return;
-    const caption = `${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}/km 완주! #러너자이져 #RUNNERGIZER`;
     const mime = ui.lastRecordedBlob.type || 'video/mp4';
 
     // 안드로이드 APK: 대용량 동영상도 청크 분할 전송 후 FileProvider 공유 시트로 바로 전달!

@@ -38,7 +38,7 @@ class OtaUpdateManager(private val context: Context) {
 
     companion object {
         const val PREFS_NAME = "runnergizer_ota_prefs"
-        const val CHECK_INTERVAL_MS = 20L * 60L * 1000L
+        const val CHECK_INTERVAL_MS = 2L * 60L * 1000L
 
         private const val KEY_MANIFEST_OVERRIDE = "ota_manifest_url_override"
         private const val KEY_APPLIED_CODE = "ota_applied_version_code"
