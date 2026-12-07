@@ -452,6 +452,7 @@
     let updated = 0;
     let merged = 0;
     let latestAdded = null;
+    let latestUpdated = null;
 
     rawList.forEach((raw) => {
       const workout = normalizeWorkout(raw);
@@ -485,6 +486,7 @@
         }
         RG.state.workouts[idx] = workout;
         updated++;
+        if (!latestUpdated) latestUpdated = workout;
       }
 
       if (syncState && syncState.connected && workout.source in syncState.connected) {
@@ -496,7 +498,7 @@
     });
 
     sortWorkoutsDesc(RG.state.workouts);
-    const topWorkout = latestAdded || RG.state.workouts[0] || null;
+    const topWorkout = latestAdded || (rawList.length === 1 ? latestUpdated : null) || RG.state.workouts[0] || null;
     if (syncState && topWorkout) {
       syncState.lastSyncAt = new Date().toISOString();
       syncState.lastSource = topWorkout.sourceName;

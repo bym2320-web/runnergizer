@@ -3145,6 +3145,22 @@
         color: #FFFFFF;
         box-shadow: 0 6px 16px rgba(252, 76, 2, 0.28);
       }
+      .rg-sns-workout-select {
+        width: 100%;
+        box-sizing: border-box;
+        border: 1.5px solid var(--rg-border, #E5E7EB);
+        background: var(--rg-surface, #FFFFFF);
+        color: var(--rg-ink, #111827);
+        border-radius: 12px;
+        padding: 9px 12px;
+        font-size: 12.5px;
+        font-weight: 700;
+        outline: none;
+        cursor: pointer;
+      }
+      .rg-sns-workout-select:focus {
+        border-color: #FC4C02;
+      }
       .rg-sns-seg {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -3973,15 +3989,28 @@
             <h2 class="rg-sns-title">SNS 스튜디오</h2>
             <span class="rg-sns-badge-live">⚡ HD · 릴스</span>
           </div>
+          ${workouts.length > 1 ? `<span style="font-size:11.5px;font-weight:700;color:var(--rg-muted,#6B7280);">총 ${workouts.length}건</span>` : ''}
         </div>
+
+        ${
+          workouts.length > 6
+            ? `<select id="rg-sns-workout-select" class="rg-sns-workout-select" aria-label="전체 러닝 기록 빠르게 선택">
+                ${workouts
+                  .map(
+                    (w, idx) =>
+                      `<option value="${idx}" ${idx === ui.selectedWorkoutIdx ? 'selected' : ''}>${formatDateDot(w.date)} · ${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}${w.gpsSource === 'real' ? ' 📍GPS' : ''}</option>`
+                  )
+                  .join('')}
+              </select>`
+            : ''
+        }
 
         <div class="rg-sns-workout-bar" role="listbox" aria-label="공유할 러닝 기록 선택">
           ${workouts
-            .slice(0, 8)
             .map(
               (w, idx) => `
             <button type="button" class="rg-sns-w-chip ${idx === ui.selectedWorkoutIdx ? 'active' : ''}" data-widx="${idx}">
-              <span>🏃</span>
+              <span>${w.gpsSource === 'real' ? '📍' : '🏃'}</span>
               <span>${w.distance.toFixed(2)}km</span>
               <span style="opacity:.78;font-weight:600;">${formatDateDot(w.date).slice(5)}</span>
             </button>`
@@ -4007,6 +4036,12 @@
 
     bindSlotEvents(slot);
 
+    const workoutBar = slot.querySelector('.rg-sns-workout-bar');
+    const activeChip = workoutBar && workoutBar.querySelector('.rg-sns-w-chip.active');
+    if (workoutBar && activeChip) {
+      workoutBar.scrollLeft = Math.max(0, (activeChip.offsetLeft - workoutBar.offsetLeft) - (workoutBar.clientWidth - activeChip.clientWidth) / 2);
+    }
+
     if (ui.subMode === 'card') {
       renderCardCanvas();
     } else if (ui.subMode === 'reel') {
@@ -4016,6 +4051,21 @@
   }
 
   function bindSlotEvents(slot) {
+    // Workout selector dropdown (전체 기록 빠른 선택)
+    const workoutSelect = slot.querySelector('#rg-sns-workout-select');
+    if (workoutSelect) {
+      workoutSelect.addEventListener('change', (e) => {
+        const idx = parseInt(e.target.value, 10);
+        if (Number.isFinite(idx)) {
+          stopReelAnimation();
+          ui.selectedWorkoutIdx = idx;
+          ui.customTrack = null;
+          ui.progress = ui.subMode === 'reel' ? 0.72 : ui.progress;
+          render();
+        }
+      });
+    }
+
     // Workout selector chips
     slot.querySelectorAll('[data-widx]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -4365,9 +4415,23 @@
       if (ui.subMode === 'card') renderCardCanvas();
     });
 
-    const onDataRefresh = () => {
-      ui.selectedWorkoutIdx = 0;
+    const onDataRefresh = (e) => {
+      const synced = e && e.detail && e.detail.workout;
+      const RG = getRG();
+      const isOnSns = RG && RG.state && RG.state.activeTab === 'sns';
+      let nextIdx = 0;
+      if (synced && isOnSns) {
+        const list = getWorkouts();
+        const syncedDist = Number(synced.distance || synced.distanceKm || 0);
+        const found = list.findIndex((w) =>
+          (synced.id && w.id === synced.id) ||
+          (synced.date && w.rawDate === synced.date && Math.abs(w.distance - syncedDist) < 0.25)
+        );
+        if (found >= 0) nextIdx = found;
+      }
+      ui.selectedWorkoutIdx = nextIdx;
       ui.customTrack = null;
+      if (ui.subMode === 'reel') ui.progress = 0.72;
       render();
     };
 
