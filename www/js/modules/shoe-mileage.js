@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  var CATALOG_CACHE_KEY = 'rg_shoes_catalog_cache_v1';
+  var CATALOG_CACHE_KEY = 'rg_shoes_catalog_cache_v2';
   var CATALOG_URL = 'data/shoes-catalog.json';
 
   var BRANDS = [
@@ -18,22 +18,28 @@
 
   var CATEGORIES = ['레이싱(카본)', '템포', '데일리', '맥스쿠션'];
 
-  // 내장 글로벌 최신 러닝화 폴백 카탈로그 (87종 — shoes-catalog.json과 동일)
+  // 내장 글로벌 최신 러닝화 폴백 카탈로그 (116종 — shoes-catalog.json과 동일)
   var BUILTIN_CATALOG = [
     { id: 'nike-alphafly-4', brand: '나이키', model: '알파플라이 4', category: '레이싱(카본)', defaultLife: 350, releaseTag: '2026 NEW', note: '차세대 에어 줌 포드·줌X 풀마라톤 최상위 레이서' },
     { id: 'nike-alphafly-3', brand: '나이키', model: '알파플라이 3', category: '레이싱(카본)', defaultLife: 350, releaseTag: '인기', note: '연결형 아웃솔과 폭발적 반발력의 마라톤 세계기록화' },
     { id: 'nike-vaporfly-4', brand: '나이키', model: '베이퍼플라이 4', category: '레이싱(카본)', defaultLife: 350, releaseTag: '2026 NEW', note: '초경량 어퍼와 경쾌한 롤링감의 5K~풀코스 레이싱화' },
+    { id: 'nike-streakfly-2', brand: '나이키', model: '스트릭플라이 2', category: '레이싱(카본)', defaultLife: 320, releaseTag: '2026 NEW', note: '풀 카본 플라이플레이트 탑재, 5K·10K 단거리·트랙 스피드 레이서' },
     { id: 'nike-zoom-fly-6', brand: '나이키', model: '줌 플라이 6', category: '템포', defaultLife: 550, releaseTag: '인기', note: '줌X 폼 + 카본 플레이트, 포인트 훈련용 슈퍼트레이너' },
     { id: 'nike-pegasus-42', brand: '나이키', model: '페가수스 42', category: '데일리', defaultLife: 750, releaseTag: '2026 NEW', note: '리액트X 쿠션 업그레이드, 믿고 신는 전천후 데일리화' },
     { id: 'nike-pegasus-plus', brand: '나이키', model: '페가수스 플러스', category: '템포', defaultLife: 600, releaseTag: '인기', note: '풀 줌X 폼의 경쾌한 탄력, 조깅부터 템포런까지' },
     { id: 'nike-pegasus-premium', brand: '나이키', model: '페가수스 프리미엄', category: '맥스쿠션', defaultLife: 700, releaseTag: '2026 NEW', note: '전장 스컬프티드 에어 + 줌X 삼중 쿠셔닝 플래그십' },
+    { id: 'nike-vomero-premium', brand: '나이키', model: '보메로 프리미엄', category: '맥스쿠션', defaultLife: 750, releaseTag: '2026 NEW', note: '듀얼 에어 줌 유닛 + 풀 줌X 초고스택 프리미엄 맥스쿠션화' },
     { id: 'nike-vomero-plus', brand: '나이키', model: '보메로 플러스', category: '맥스쿠션', defaultLife: 750, releaseTag: '2026 NEW', note: '두툼한 풀 줌X 미드솔, 장거리 회복주·LSD 특화' },
     { id: 'nike-vomero-18', brand: '나이키', model: '보메로 18', category: '맥스쿠션', defaultLife: 750, releaseTag: '인기', note: '줌X와 리액트X 듀얼 폼의 안정적인 푹신함' },
     { id: 'nike-structure-26', brand: '나이키', model: '스트럭처 26', category: '데일리', defaultLife: 750, releaseTag: '2026 NEW', note: '과내전 러너의 발목을 부드럽게 잡아주는 안정화' },
+    { id: 'nike-structure-plus', brand: '나이키', model: '스트럭처 플러스', category: '맥스쿠션', defaultLife: 750, releaseTag: '2026 NEW', note: '줌X 쿠션과 안정적 아치 서포트를 결합한 맥스 안정화' },
     { id: 'nike-invincible-4', brand: '나이키', model: '인빈서블 4', category: '맥스쿠션', defaultLife: 700, releaseTag: '2026 NEW', note: '최대 두께 줌X 쿠션으로 거친 아스팔트 충격을 완벽 차단' },
 
+    { id: 'adidas-hyperboost-edge', brand: '아디다스', model: '하이퍼부스트 엣지', category: '맥스쿠션', defaultLife: 700, releaseTag: '2026 NEW', note: '45mm 초임계 하이퍼부스트 프로 폼·노플레이트 최상위 맥스쿠션 슈퍼트레이너' },
+    { id: 'adidas-hyperboost-run', brand: '아디다스', model: '하이퍼부스트 런', category: '데일리', defaultLife: 750, releaseTag: '2026 NEW', note: '38mm 하이퍼부스트 프로 폼·컨티넨탈 러버 그립의 만능 데일리 트레이너' },
     { id: 'adidas-adios-pro-5', brand: '아디다스', model: '아디오스 프로 5', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: '진화한 라이트스트라이크 프로·에너지로드 최정상 레이서' },
     { id: 'adidas-adios-pro-4', brand: '아디다스', model: '아디오스 프로 4', category: '레이싱(카본)', defaultLife: 400, releaseTag: '인기', note: '부드러워진 폼과 강력한 앞발 로커의 마라톤 간판화' },
+    { id: 'adidas-adios-pro-evo-3', brand: '아디다스', model: '아디오스 프로 에보 3', category: '레이싱(카본)', defaultLife: 200, releaseTag: '2026 NEW', note: '100g대 초극경량 라이트스트라이크 프로 에보·에너지림 엘리트 마라톤화' },
     { id: 'adidas-adios-pro-evo-2', brand: '아디다스', model: '아디오스 프로 에보 2', category: '레이싱(카본)', defaultLife: 200, releaseTag: '2026 NEW', note: '138g 초극경량 엘리트 전용 원데이 레이스 머신' },
     { id: 'adidas-evo-sl', brand: '아디다스', model: '아디제로 에보 SL', category: '템포', defaultLife: 650, releaseTag: '인기', note: '노플레이트 풀 라이트스트라이크 프로, 압도적 가성비 만능화' },
     { id: 'adidas-boston-13', brand: '아디다스', model: '보스턴 13', category: '템포', defaultLife: 650, releaseTag: '2026 NEW', note: '더 부드러운 착화감 + 에너지로드 2.0, 마라톤 훈련의 정석' },
@@ -41,6 +47,7 @@
     { id: 'adidas-prime-x-3-strung', brand: '아디다스', model: '프라임 X 3 스트렁', category: '맥스쿠션', defaultLife: 550, releaseTag: '2026 NEW', note: '50mm 초고스택 바운스, 장거리 다리 피로 최소화' },
     { id: 'adidas-adizero-sl2', brand: '아디다스', model: '아디제로 SL2', category: '데일리', defaultLife: 700, releaseTag: '인기', note: '가볍고 경쾌한 데일리 조깅·입문용 만능 트레이너' },
     { id: 'adidas-supernova-prima-2', brand: '아디다스', model: '슈퍼노바 프리마 2', category: '맥스쿠션', defaultLife: 750, releaseTag: '2026 NEW', note: '드림스트라이크+ 맥스 쿠션, 편안한 매일의 조깅 파트너' },
+    { id: 'adidas-supernova-rise-2', brand: '아디다스', model: '슈퍼노바 라이즈 2', category: '데일리', defaultLife: 750, releaseTag: '2026 NEW', note: '드림스트라이크+ 폼과 서포트 로드의 편안한 데일리 조깅화' },
 
     { id: 'asics-metaspeed-sky-tokyo', brand: '아식스', model: '메타스피드 스카이 도쿄', category: '레이싱(카본)', defaultLife: 350, releaseTag: '2026 NEW', note: 'FF 리프 폼 탑재, 보폭형 러너를 위한 초경량 레이싱화' },
     { id: 'asics-metaspeed-edge-tokyo', brand: '아식스', model: '메타스피드 엣지 도쿄', category: '레이싱(카본)', defaultLife: 350, releaseTag: '2026 NEW', note: '고케이던스 피치형 러너에게 최적화된 빠른 회전력' },
@@ -48,43 +55,58 @@
     { id: 'asics-superblast-3', brand: '아식스', model: '슈퍼블라스트 3', category: '템포', defaultLife: 700, releaseTag: '2026 NEW', note: '진화한 슈퍼트레이너 왕좌, 노카본으로 LSD부터 레이스까지' },
     { id: 'asics-superblast-2', brand: '아식스', model: '슈퍼블라스트 2', category: '템포', defaultLife: 700, releaseTag: '인기', note: 'FF 터보+ 폼과 안정적 접지력의 국민 슈퍼트레이너' },
     { id: 'asics-megablast', brand: '아식스', model: '메가블라스트', category: '템포', defaultLife: 650, releaseTag: '2026 NEW', note: 'FF 터보 스퀘어드 풀미드솔, 폭발적 바운스의 신상 트레이너' },
+    { id: 'asics-sonicblast', brand: '아식스', model: '소닉블라스트', category: '템포', defaultLife: 650, releaseTag: '2026 NEW', note: 'FF 블라스트 맥스 + FF 터보 스퀘어드 이중 폼 & 페박스 플레이트 템포화' },
     { id: 'asics-novablast-6', brand: '아식스', model: '노바블라스트 6', category: '데일리', defaultLife: 700, releaseTag: '2026 NEW', note: '더 경쾌해진 트램펄린 반발력, 데일리 러닝 베스트셀러' },
     { id: 'asics-novablast-5', brand: '아식스', model: '노바블라스트 5', category: '데일리', defaultLife: 700, releaseTag: '인기', note: 'FF 블라스트 맥스의 쫀득한 쿠션, 입문~중급 만능화' },
+    { id: 'asics-magic-speed-5', brand: '아식스', model: '매직 스피드 5', category: '템포', defaultLife: 550, releaseTag: '2026 NEW', note: '가벼워진 풀 카본 트레이너, 인터벌·템포·하프 실전화' },
     { id: 'asics-magic-speed-4', brand: '아식스', model: '매직 스피드 4', category: '템포', defaultLife: 550, releaseTag: '인기', note: '풀 카본 플레이트 탑재, 합리적 가격의 스피드·인터벌화' },
+    { id: 'asics-glideride-max-2', brand: '아식스', model: '글라이드라이드 맥스 2', category: '맥스쿠션', defaultLife: 750, releaseTag: '2026 NEW', note: '부드러운 가이드솔 로커와 고스택 쿠션의 장거리 크루저' },
     { id: 'asics-gel-nimbus-28', brand: '아식스', model: '젤 님버스 28', category: '맥스쿠션', defaultLife: 800, releaseTag: '2026 NEW', note: '구름 위를 걷는 듯한 퓨어젤 맥스쿠션, 무릎 보호 최강' },
-    { id: 'asics-gel-kayano-32', brand: '아식스', model: '젤 카야노 32', category: '맥스쿠션', defaultLife: 800, releaseTag: '2026 NEW', note: '4D 가이던스 시스템, 장거리에도 흔들림 없는 대표 안정화' },
+    { id: 'asics-gel-kayano-33', brand: '아식스', model: '젤 카야노 33', category: '맥스쿠션', defaultLife: 800, releaseTag: '2026 NEW', note: '4D 가이던스 업그레이드, 장거리 무릎·발목 보호 최강 안정화' },
+    { id: 'asics-gel-kayano-32', brand: '아식스', model: '젤 카야노 32', category: '맥스쿠션', defaultLife: 800, releaseTag: '인기', note: '4D 가이던스 시스템, 장거리에도 흔들림 없는 대표 안정화' },
 
+    { id: 'hoka-cielo-x1-3', brand: '호카', model: '씨엘로 X1 3.0', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: '더 가벼워진 3세대 PEBA + 윙 카본 풀코스 플래그십 레이서' },
     { id: 'hoka-cielo-x1-2', brand: '호카', model: '씨엘로 X1 2.0', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: '무게 감량과 공격적 메타로커, 호카 최상위 마라톤 레이서' },
     { id: 'hoka-rocket-x-3', brand: '호카', model: '로켓 X3', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: '듀얼 PEBA 폼과 날개형 카본, 안정감 있는 3시간대 레이서' },
     { id: 'hoka-mach-x-3', brand: '호카', model: '마하 X 3', category: '템포', defaultLife: 600, releaseTag: '2026 NEW', note: 'PEBAX 플레이트 + 경쾌한 추진력의 매일 신는 템포화' },
+    { id: 'hoka-mach-7', brand: '호카', model: '마하 7', category: '데일리', defaultLife: 650, releaseTag: '2026 NEW', note: '초경량 노플레이트 초임계 폼, 데일리부터 업템포까지 경쾌한 반발력' },
     { id: 'hoka-mach-6', brand: '호카', model: '마하 6', category: '데일리', defaultLife: 650, releaseTag: '인기', note: '초임계 EVA 단일 폼, 가볍고 쫀득한 올라운더 트레이너' },
     { id: 'hoka-clifton-11', brand: '호카', model: '클리프톤 11', category: '데일리', defaultLife: 700, releaseTag: '2026 NEW', note: '더 매끄러운 힐투토 전환, 호카 시그니처 데일리 쿠션화' },
     { id: 'hoka-clifton-10', brand: '호카', model: '클리프톤 10', category: '데일리', defaultLife: 700, releaseTag: '인기', note: '8mm 드롭과 넉넉한 쿠션, 초보~고수 모두 찾는 스테디셀러' },
     { id: 'hoka-bondi-9', brand: '호카', model: '본디 9', category: '맥스쿠션', defaultLife: 750, releaseTag: '2026 NEW', note: '초임계 폼으로 확 가벼워진 극강의 맥스쿠션 회복화' },
     { id: 'hoka-skyflow', brand: '호카', model: '스카이플로우', category: '데일리', defaultLife: 700, releaseTag: '인기', note: '클리프톤과 본디 사이, 매끄러운 데일리 마일리지 빌더' },
     { id: 'hoka-arahi-8', brand: '호카', model: '아라히 8', category: '데일리', defaultLife: 700, releaseTag: '2026 NEW', note: 'H-프레임으로 무겁지 않게 발을 지지하는 데일리 안정화' },
+    { id: 'hoka-speedgoat-7', brand: '호카', model: '스피드고트 7', category: '데일리', defaultLife: 700, releaseTag: '2026 NEW', note: '비브람 메가그립 탑재, 산악·트레일 러닝 대표 스테디셀러' },
 
     { id: 'nb-sc-elite-v5', brand: '뉴발란스', model: '퓨얼셀 SC 엘리트 v5', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: '더 가벼워진 풀 PEBA 폼, 편안하면서도 빠른 풀코스 레이서' },
     { id: 'nb-sc-elite-v4', brand: '뉴발란스', model: '퓨얼셀 SC 엘리트 v4', category: '레이싱(카본)', defaultLife: 400, releaseTag: '인기', note: '발볼 넉넉하고 안정적인 서브4·서브3.5 인기 카본화' },
+    { id: 'nb-sc-pacer-v2', brand: '뉴발란스', model: '퓨얼셀 SC 페이서 v2', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: '5K·10K·하프마라톤 빠른 코너링에 특화된 경량 카본 레이서' },
+    { id: 'nb-sc-trainer-v4', brand: '뉴발란스', model: '퓨얼셀 SC 트레이너 v4', category: '템포', defaultLife: 650, releaseTag: '2026 NEW', note: '고스택 에너지 아크 카본 + 부드러운 반발력, 장거리 마라톤 훈련화' },
     { id: 'nb-sc-trainer-v3', brand: '뉴발란스', model: '퓨얼셀 SC 트레이너 v3', category: '템포', defaultLife: 650, releaseTag: '인기', note: '에너지 아크 카본 + 고쿠션, 장거리 템포·마라톤 페이스주' },
     { id: 'nb-rebel-v5', brand: '뉴발란스', model: '퓨얼셀 레벨 v5', category: '템포', defaultLife: 600, releaseTag: '2026 NEW', note: '초경량 210g대 경쾌한 바운스, 데일리와 스피드를 한 번에' },
     { id: 'nb-rebel-v4', brand: '뉴발란스', model: '퓨얼셀 레벨 v4', category: '템포', defaultLife: 600, releaseTag: '인기', note: '넓은 베이스와 말랑한 반발력의 가성비 스피드 데일리화' },
     { id: 'nb-1080-v15', brand: '뉴발란스', model: '프레시폼 1080 v15', category: '맥스쿠션', defaultLife: 750, releaseTag: '2026 NEW', note: '인피니온 폼으로 새로워진 뉴발란스 간판 프리미엄 쿠션화' },
     { id: 'nb-1080-v14', brand: '뉴발란스', model: '프레시폼 1080 v14', category: '맥스쿠션', defaultLife: 750, releaseTag: '인기', note: '폭신하고 안정적인 착화감, 데일리·장거리 모두 무난' },
+    { id: 'nb-880-v15', brand: '뉴발란스', model: '프레시폼 880 v15', category: '데일리', defaultLife: 750, releaseTag: '2026 NEW', note: '두툼해진 프레시폼X 미드솔, 호불호 없는 클래식 데일리 트레이너' },
     { id: 'nb-more-v6', brand: '뉴발란스', model: '프레시폼 모어 v6', category: '맥스쿠션', defaultLife: 800, releaseTag: '2026 NEW', note: '극강의 두꺼운 쿠션, 회복 조깅과 과체중 러너 강력 추천' },
     { id: 'nb-balos', brand: '뉴발란스', model: '프레시폼 발로스', category: '템포', defaultLife: 650, releaseTag: '인기', note: 'PEBA 블렌드 로커 지오메트리, 부드럽고 빠른 장거리 크루저' },
 
     { id: 'saucony-endorphin-elite-2', brand: '써코니', model: '엔돌핀 엘리트 2', category: '레이싱(카본)', defaultLife: 350, releaseTag: '2026 NEW', note: '인크레디런 신소재 폼의 미친 트램펄린 반발력, 최상위 레이서' },
+    { id: 'saucony-endorphin-pro-5', brand: '써코니', model: '엔돌핀 프로 5', category: '레이싱(카본)', defaultLife: 400, releaseTag: '2026 NEW', note: '듀얼 밀도 PWRRUN 폼 + 스피드롤, 5K~풀코스 올라운드 카본 레이서' },
     { id: 'saucony-endorphin-pro-4', brand: '써코니', model: '엔돌핀 프로 4', category: '레이싱(카본)', defaultLife: 400, releaseTag: '인기', note: '누구나 편하게 적응하는 가장 균형 잡힌 풀코스 카본화' },
-    { id: 'saucony-endorphin-speed-5', brand: '써코니', model: '엔돌핀 스피드 5', category: '템포', defaultLife: 650, releaseTag: '2026 NEW', note: '나일론 플레이트 + 스피드롤, 인터벌·템포·레이스 만능 명작' },
+    { id: 'saucony-endorphin-speed-6', brand: '써코니', model: '엔돌핀 스피드 6', category: '템포', defaultLife: 650, releaseTag: '2026 NEW', note: '진화한 나일론 플레이트와 경쾌한 반발력, 국민 포인트 훈련화' },
+    { id: 'saucony-endorphin-speed-5', brand: '써코니', model: '엔돌핀 스피드 5', category: '템포', defaultLife: 650, releaseTag: '인기', note: '나일론 플레이트 + 스피드롤, 인터벌·템포·레이스 만능 명작' },
     { id: 'saucony-endorphin-trainer', brand: '써코니', model: '엔돌핀 트레이너', category: '템포', defaultLife: 650, releaseTag: '2026 NEW', note: '인크레디런 폼과 카본 플레이트 조합의 고스택 슈퍼트레이너' },
     { id: 'saucony-triumph-23', brand: '써코니', model: '트라이엄프 23', category: '맥스쿠션', defaultLife: 800, releaseTag: '2026 NEW', note: '더 부드러워진 PWRRUN PB 폼, 내구성 뛰어난 데일리 맥스쿠션' },
+    { id: 'saucony-ride-19', brand: '써코니', model: '라이드 19', category: '데일리', defaultLife: 750, releaseTag: '2026 NEW', note: 'PWRRUN+ 업그레이드, 가볍고 균형 잡힌 데일리 조깅화' },
     { id: 'saucony-ride-18', brand: '써코니', model: '라이드 18', category: '데일리', defaultLife: 750, releaseTag: '인기', note: '군더더기 없는 가볍고 탄탄한 매일의 기준점 데일리화' },
     { id: 'saucony-hurricane-25', brand: '써코니', model: '허리케인 25', category: '맥스쿠션', defaultLife: 800, releaseTag: '2026 NEW', note: '이중 쿠셔닝과 넓은 지지력으로 발목이 편안한 맥스 안정화' },
     { id: 'saucony-tempus-2', brand: '써코니', model: '템퍼스 2', category: '데일리', defaultLife: 700, releaseTag: '인기', note: '스피드와 안정성을 동시에 잡은 경량 스테빌리티 트레이너' },
 
+    { id: 'on-cloudboom-strike-ls', brand: '온(On)', model: '클라우드붐 스트라이크 LS', category: '레이싱(카본)', defaultLife: 300, releaseTag: '2026 NEW', note: '라이트스프레이 초경량 일체형 어퍼 적용 최상위 마라톤 레이서' },
     { id: 'on-cloudboom-strike', brand: '온(On)', model: '클라우드붐 스트라이크', category: '레이싱(카본)', defaultLife: 350, releaseTag: '2026 NEW', note: '바운스보드 착탈 인솔 + 헬리온 HF, 온의 최상위 마라톤 레이서' },
     { id: 'on-cloudboom-max', brand: '온(On)', model: '클라우드붐 맥스', category: '레이싱(카본)', defaultLife: 450, releaseTag: '2026 NEW', note: '4시간대 러너를 위한 고쿠션·안정감 중심의 카본 레이싱화' },
+    { id: 'on-cloudmonster-3-hyper', brand: '온(On)', model: '클라우드몬스터 3 하이퍼', category: '템포', defaultLife: 650, releaseTag: '2026 NEW', note: '헬리온 HF 폼 강화, 노플레이트로 장거리 템포와 LSD를 지배' },
     { id: 'on-cloudmonster-hyper', brand: '온(On)', model: '클라우드몬스터 하이퍼', category: '템포', defaultLife: 650, releaseTag: '인기', note: '노플레이트 PEBA 듀얼 폼, 장거리 템포와 LSD의 쾌적한 추진력' },
     { id: 'on-cloudmonster-3', brand: '온(On)', model: '클라우드몬스터 3', category: '데일리', defaultLife: 700, releaseTag: '2026 NEW', note: '3중 클라우드텍 쿠션, 스타일과 데일리 러닝 퍼포먼스 겸비' },
     { id: 'on-cloudsurfer-2', brand: '온(On)', model: '클라우드서퍼 2', category: '데일리', defaultLife: 700, releaseTag: '2026 NEW', note: '클라우드텍 페이즈의 매끄러운 도미노 착지, 부드러운 조깅화' },
@@ -93,34 +115,41 @@
     { id: 'on-cloudrunner-3', brand: '온(On)', model: '클라우드러너 3', category: '데일리', defaultLife: 750, releaseTag: '2026 NEW', note: '입문 러너에게 발목을 탄탄히 받쳐주는 깔끔한 데일리 안정화' },
 
     { id: 'puma-fast-r-3', brand: '푸마', model: '패스트-R 나이트로 엘리트 3', category: '레이싱(카본)', defaultLife: 320, releaseTag: '2026 NEW', note: '170g 초경량·분리형 카본 파워플레이트, 극강의 러닝 효율' },
+    { id: 'puma-deviate-nitro-elite-4', brand: '푸마', model: '디비에이트 나이트로 엘리트 4', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: '듀얼 나이트로 엘리트 폼 + 강화 카본 파워플레이트 & 최강 푸마그립' },
     { id: 'puma-deviate-nitro-elite-3', brand: '푸마', model: '디비에이트 나이트로 엘리트 3', category: '레이싱(카본)', defaultLife: 380, releaseTag: '인기', note: '빗길 최강 푸마그립 + 초경량 폼, 올라운드 마라톤 카본화' },
     { id: 'puma-deviate-nitro-4', brand: '푸마', model: '디비에이트 나이트로 4', category: '템포', defaultLife: 650, releaseTag: '2026 NEW', note: '더 경쾌해진 나이트로 폼과 카본 플레이트, 만능 데일리 템포화' },
     { id: 'puma-deviate-nitro-3', brand: '푸마', model: '디비에이트 나이트로 3', category: '템포', defaultLife: 650, releaseTag: '인기', note: '탄탄한 반발력과 찰떡 접지력의 가성비 카본 트레이너' },
     { id: 'puma-velocity-nitro-4', brand: '푸마', model: '벨로시티 나이트로 4', category: '데일리', defaultLife: 750, releaseTag: '2026 NEW', note: '풀 나이트로 폼으로 업그레이드된 전천후 데일리 조깅화' },
+    { id: 'puma-magmax-nitro-2', brand: '푸마', model: '매그맥스 나이트로 2', category: '맥스쿠션', defaultLife: 750, releaseTag: '2026 NEW', note: '46mm 초고스택 나이트로 폼 업그레이드, 극강 바운스 회복 쿠션화' },
     { id: 'puma-magmax-nitro', brand: '푸마', model: '매그맥스 나이트로', category: '맥스쿠션', defaultLife: 750, releaseTag: '인기', note: '46mm 초고스택 나이트로 폼, 탱글탱글한 바운스의 회복 쿠션화' },
     { id: 'puma-foreverrun-nitro-2', brand: '푸마', model: '포에버런 나이트로 2', category: '데일리', defaultLife: 750, releaseTag: '2026 NEW', note: '런가이드 림이 발을 감싸주는 쫀득한 쿠션형 안정화' },
 
+    { id: 'brooks-hyperion-elite-5', brand: '브룩스', model: '하이페리온 엘리트 5', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: '100% PEBA DNA 골드 폼과 카본 스피드볼트 플레이트 플래그십' },
     { id: 'brooks-hyperion-elite-4-pb', brand: '브룩스', model: '하이페리온 엘리트 4 PB', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: 'DNA 골드 100% PEBA 폼으로 확 달라진 브룩스 최상위 레이서' },
     { id: 'brooks-hyperion-max-3', brand: '브룩스', model: '하이페리온 맥스 3', category: '템포', defaultLife: 650, releaseTag: '2026 NEW', note: 'DNA 골드+플래시 이중 폼과 플레이트, 장거리 빠른 페이스 특화' },
     { id: 'brooks-hyperion-3', brand: '브룩스', model: '하이페리온 3', category: '템포', defaultLife: 600, releaseTag: '2026 NEW', note: '가볍고 민첩한 접지감, 인터벌과 빠른 조깅에 최적화' },
+    { id: 'brooks-glycerin-max-2', brand: '브룩스', model: '글리세린 맥스 2', category: '맥스쿠션', defaultLife: 800, releaseTag: '2026 NEW', note: '45mm DNA 튠드 이중 셀 폼 + 글라이드롤 로커, 충격 흡수 최강자' },
     { id: 'brooks-glycerin-max', brand: '브룩스', model: '글리세린 맥스', category: '맥스쿠션', defaultLife: 800, releaseTag: '인기', note: 'DNA 튠드 이중 셀 폼, 뒤꿈치 보호와 앞발 탄력을 동시에' },
     { id: 'brooks-glycerin-22', brand: '브룩스', model: '글리세린 22', category: '맥스쿠션', defaultLife: 800, releaseTag: '2026 NEW', note: '호불호 없는 극강의 발볼 편안함과 내구성의 프리미엄 쿠션화' },
     { id: 'brooks-ghost-17', brand: '브룩스', model: '고스트 17', category: '데일리', defaultLife: 800, releaseTag: '2026 NEW', note: 'DNA 로프트 v3, 초보 러너부터 베테랑까지 가장 무난한 데일리화' },
     { id: 'brooks-ghost-max-3', brand: '브룩스', model: '고스트 맥스 3', category: '맥스쿠션', defaultLife: 800, releaseTag: '2026 NEW', note: '낮은 드롭과 글라이드롤 로커로 발바닥·무릎 부담 최소화' },
+    { id: 'brooks-adrenaline-gts-25', brand: '브룩스', model: '아드레날린 GTS 25', category: '데일리', defaultLife: 800, releaseTag: '2026 NEW', note: '부드러워진 DNA 로프트 v3 + 가이드레일 무릎 보호 안정화' },
     { id: 'brooks-adrenaline-gts-24', brand: '브룩스', model: '아드레날린 GTS 24', category: '데일리', defaultLife: 800, releaseTag: '인기', note: '가이드레일이 무릎 흔들림을 자연스럽게 잡아주는 베스트 안정화' },
 
-    { id: 'mizuno-wave-rebellion-pro-3', brand: '미즈노', model: '웨이브 리벨리온 프로 3', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: '에너자이 XP 폼과 독창적 스무스 스피드 어시스트, 폭발적 추진력' },
+    { id: 'mizuno-wave-rebellion-pro-4', brand: '미즈노', model: '웨이브 리벨리온 프로 4', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: '차세대 에너자이 XP 폼 + 스무스 스피드 어시스트 풀코스 레이서' },
+    { id: 'mizuno-wave-rebellion-pro-3', brand: '미즈노', model: '웨이브 리벨리온 프로 3', category: '레이싱(카본)', defaultLife: 380, releaseTag: '인기', note: '에너자이 XP 폼과 독창적 스무스 스피드 어시스트, 폭발적 추진력' },
     { id: 'mizuno-wave-rebellion-pro-low', brand: '미즈노', model: '웨이브 리벨리온 프로 로우', category: '레이싱(카본)', defaultLife: 380, releaseTag: '2026 NEW', note: '리벨리온 프로의 완만한 각도 버전, 안정적인 힐~미드풋 레이서' },
     { id: 'mizuno-wave-rebellion-flash-3', brand: '미즈노', model: '웨이브 리벨리온 플래시 3', category: '템포', defaultLife: 600, releaseTag: '2026 NEW', note: '글래스파이버 웨이브 플레이트, 경쾌한 템포·하프마라톤용' },
     { id: 'mizuno-neo-vista-2', brand: '미즈노', model: '네오 비스타 2', category: '맥스쿠션', defaultLife: 700, releaseTag: '2026 NEW', note: '질소주입 에너자이 NXT 폼, 부드럽고 탱글한 슈퍼트레이너' },
-    { id: 'mizuno-neo-zen', brand: '미즈노', model: '네오 젠', category: '데일리', defaultLife: 700, releaseTag: '2026 NEW', note: '플레이트 없이 초경량·고탄력, 매일 신기 좋은 미즈노 신작' },
+    { id: 'mizuno-neo-zen-2', brand: '미즈노', model: '네오 젠 2', category: '데일리', defaultLife: 700, releaseTag: '2026 NEW', note: '질소주입 에너자이 NXT 초경량·고반발 데일리 트레이너' },
+    { id: 'mizuno-neo-zen', brand: '미즈노', model: '네오 젠', category: '데일리', defaultLife: 700, releaseTag: '인기', note: '플레이트 없이 초경량·고탄력, 매일 신기 좋은 미즈노 신작' },
     { id: 'mizuno-wave-rider-29', brand: '미즈노', model: '웨이브 라이더 29', category: '데일리', defaultLife: 800, releaseTag: '2026 NEW', note: '에너자이 NXT로 한층 부드러워진 클래식 데일리 트레이너' },
     { id: 'mizuno-wave-sky-9', brand: '미즈노', model: '웨이브 스카이 9', category: '맥스쿠션', defaultLife: 800, releaseTag: '2026 NEW', note: '둥둥 떠가는 듯한 푹신한 감각, 장거리 조깅·회복주 특화' }
   ];
 
   // 모듈 내부 UI 상태
   var catalog = [];
-  var catalogMeta = { updatedAt: '2026-12-04', version: '2026.12.1', syncedAt: null };
+  var catalogMeta = { updatedAt: '2026-12-07', version: '2026.12.2', syncedAt: null };
   var uiState = {
     view: 'closet', // 'closet' | 'catalog'
     expandedShoeIds: {},
@@ -795,8 +824,41 @@
     return out.join('');
   }
 
-  function renderCatalogView(weightAdj) {
-    var q = uiState.catalogQuery.trim().toLowerCase();
+  function normalizeShoeSearch(str) {
+    return String(str || '')
+      .toLowerCase()
+      .replace(/[\s\-_·]/g, '')
+      .replace(/부스터/g, '부스트')
+      .replace(/hyperboost/g, '하이퍼부스트')
+      .replace(/adidas/g, '아디다스')
+      .replace(/nike/g, '나이키')
+      .replace(/asics/g, '아식스')
+      .replace(/hoka/g, '호카')
+      .replace(/newbalance/g, '뉴발란스')
+      .replace(/saucony/g, '써코니')
+      .replace(/brooks/g, '브룩스')
+      .replace(/puma/g, '푸마')
+      .replace(/mizuno/g, '미즈노')
+      .replace(/edge/g, '엣지')
+      .replace(/슈블/g, '슈퍼블라스트')
+      .replace(/노블/g, '노바블라스트')
+      .replace(/에보/g, 'evo');
+  }
+
+  function matchesShoeQuery(item, rawQuery) {
+    var q = String(rawQuery || '').trim();
+    if (!q) return true;
+    var normHay = normalizeShoeSearch(item.brand + ' ' + item.model + ' ' + item.category + ' ' + (item.note || ''));
+    // 공백으로 여러 단어 입력 시 모두 포함되는지 검사 (띄어쓰기 무관)
+    var tokens = q.split(/\s+/).filter(Boolean);
+    for (var i = 0; i < tokens.length; i++) {
+      var nt = normalizeShoeSearch(tokens[i]);
+      if (nt && normHay.indexOf(nt) === -1) return false;
+    }
+    return true;
+  }
+
+  function renderCatalogResultsHtml(weightAdj) {
     var filtered = catalog.filter(function (item) {
       if (uiState.catalogBrand !== '전체' && item.brand !== uiState.catalogBrand) return false;
       if (uiState.catalogCategory === '2026 NEW') {
@@ -804,34 +866,10 @@
       } else if (uiState.catalogCategory !== '전체' && item.category !== uiState.catalogCategory) {
         return false;
       }
-      if (q) {
-        var hay = (item.brand + ' ' + item.model + ' ' + item.category + ' ' + item.note).toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
-      return true;
+      return matchesShoeQuery(item, uiState.catalogQuery);
     });
 
     var out = [];
-    out.push('<input type="search" class="rg-sh-search" id="rg-sh-cat-search" placeholder="브랜드·모델명 검색 (예: 알파플라이, 에보 SL, 슈퍼블라스트)" value="' + esc(uiState.catalogQuery) + '">');
-
-    // 브랜드 칩
-    out.push('<div class="rg-sh-chips">');
-    var brandOptions = ['전체'].concat(BRANDS);
-    for (var b = 0; b < brandOptions.length; b++) {
-      var br = brandOptions[b];
-      out.push('<button type="button" class="rg-sh-chip ' + (uiState.catalogBrand === br ? 'active' : '') + '" data-sh-action="filter-brand" data-val="' + esc(br) + '">' + esc(br) + '</button>');
-    }
-    out.push('</div>');
-
-    // 카테고리 칩
-    out.push('<div class="rg-sh-chips">');
-    var catOptions = ['전체', '2026 NEW'].concat(CATEGORIES);
-    for (var c = 0; c < catOptions.length; c++) {
-      var ct = catOptions[c];
-      out.push('<button type="button" class="rg-sh-chip ' + (uiState.catalogCategory === ct ? 'active' : '') + '" data-sh-action="filter-cat" data-val="' + esc(ct) + '">' + esc(ct) + '</button>');
-    }
-    out.push('</div>');
-
     out.push('<div class="rg-sh-db-footer">');
     out.push('  <span>검색 결과 <strong>' + filtered.length + '</strong>종 / 전체 ' + catalog.length + '종</span>');
     out.push('  <span>' + (catalogMeta.syncedAt ? '동기화 ' + catalogMeta.syncedAt : 'DB ' + catalogMeta.updatedAt) + '</span>');
@@ -863,19 +901,47 @@
     return out.join('');
   }
 
+  function renderCatalogView(weightAdj) {
+    var out = [];
+    out.push('<input type="search" class="rg-sh-search" id="rg-sh-cat-search" placeholder="브랜드·모델명 검색 (예: 하이퍼부스트, 알파플라이, 슈퍼블라스트)" value="' + esc(uiState.catalogQuery) + '">');
+
+    // 브랜드 칩
+    out.push('<div class="rg-sh-chips">');
+    var brandOptions = ['전체'].concat(BRANDS);
+    for (var b = 0; b < brandOptions.length; b++) {
+      var br = brandOptions[b];
+      out.push('<button type="button" class="rg-sh-chip ' + (uiState.catalogBrand === br ? 'active' : '') + '" data-sh-action="filter-brand" data-val="' + esc(br) + '">' + esc(br) + '</button>');
+    }
+    out.push('</div>');
+
+    // 카테고리 칩
+    out.push('<div class="rg-sh-chips">');
+    var catOptions = ['전체', '2026 NEW'].concat(CATEGORIES);
+    for (var c = 0; c < catOptions.length; c++) {
+      var ct = catOptions[c];
+      out.push('<button type="button" class="rg-sh-chip ' + (uiState.catalogCategory === ct ? 'active' : '') + '" data-sh-action="filter-cat" data-val="' + esc(ct) + '">' + esc(ct) + '</button>');
+    }
+    out.push('</div>');
+
+    // 검색 결과만 부분 갱신하는 전용 컨테이너 (한글 조합 IME 깨짐 원천 방지!)
+    out.push('<div id="rg-sh-cat-results">');
+    out.push(renderCatalogResultsHtml(weightAdj));
+    out.push('</div>');
+    return out.join('');
+  }
+
   function bindSlotEvents(slot) {
     var searchEl = slot.querySelector('#rg-sh-cat-search');
     if (searchEl) {
-      searchEl.addEventListener('input', function (e) {
-        uiState.catalogQuery = e.target.value || '';
-        var pos = e.target.selectionStart;
-        render();
-        var next = document.getElementById('rg-sh-cat-search');
-        if (next) {
-          next.focus();
-          try { next.setSelectionRange(pos, pos); } catch (_) {}
+      var updateCatalogResults = function () {
+        uiState.catalogQuery = searchEl.value || '';
+        var resBox = slot.querySelector('#rg-sh-cat-results');
+        if (resBox) {
+          resBox.innerHTML = renderCatalogResultsHtml(getWeightAdjustment());
         }
-      });
+      };
+      searchEl.addEventListener('input', updateCatalogResults);
+      searchEl.addEventListener('compositionend', updateCatalogResults);
     }
 
     slot.onclick = function (e) {
@@ -1055,16 +1121,31 @@
     var modalQuery = '';
     var weightAdj = getWeightAdjustment();
 
-    function renderModalBody() {
+    function buildModalListHtml() {
       var filtered = catalog.filter(function (item) {
         if (modalBrand !== '전체' && item.brand !== modalBrand) return false;
-        if (modalQuery) {
-          var h = (item.brand + ' ' + item.model + ' ' + item.category).toLowerCase();
-          if (h.indexOf(modalQuery.toLowerCase()) === -1) return false;
-        }
-        return true;
-      }).slice(0, 40);
+        return matchesShoeQuery(item, modalQuery);
+      }).slice(0, 50);
 
+      if (!filtered.length) {
+        return '<div style="font-size:12px;color:var(--text-muted,#64748B);text-align:center;padding:12px;">검색 결과 없음 — 직접 입력 탭을 이용하세요.</div>';
+      }
+      var listHtml = [];
+      for (var i = 0; i < filtered.length; i++) {
+        var it = filtered[i];
+        var active = selectedItem && selectedItem.id === it.id;
+        listHtml.push('    <button type="button" class="rg-sh-catalog-opt ' + (active ? 'selected' : '') + '" data-m-cat-id="' + esc(it.id) + '">');
+        listHtml.push('      <div style="min-width:0;">');
+        listHtml.push('        <div style="font-size:13px;font-weight:800;color:var(--text,#111827);">' + esc(it.brand + ' ' + it.model) + (it.releaseTag === '2026 NEW' ? ' <span style="color:#FC4C02;font-size:10px;">NEW</span>' : '') + '</div>');
+        listHtml.push('        <div style="font-size:11px;color:var(--text-muted,#64748B);">' + esc(it.category) + ' · 권장 ' + getCatalogEffectiveLife(it) + 'km</div>');
+        listHtml.push('      </div>');
+        listHtml.push('      <span style="font-size:12px;font-weight:800;color:' + (active ? '#FC4C02' : 'var(--text-muted,#94A3B8)') + ';">' + (active ? '선택됨' : '선택') + '</span>');
+        listHtml.push('    </button>');
+      }
+      return listHtml.join('');
+    }
+
+    function renderModalBody() {
       var defaultAdjusted = selectedItem ? getCatalogEffectiveLife(selectedItem) : Math.round(650 * weightAdj.factor);
 
       var html = [];
@@ -1083,7 +1164,7 @@
       html.push('  </div>');
 
       if (!isCustom) {
-        html.push('  <input type="search" class="rg-sh-input" id="rg-sh-m-search" placeholder="모델명 검색 (예: 알파플라이 4, 보스턴 13)" value="' + esc(modalQuery) + '">');
+        html.push('  <input type="search" class="rg-sh-input" id="rg-sh-m-search" placeholder="모델명 검색 (예: 하이퍼부스트, 알파플라이 4, 보스턴 13)" value="' + esc(modalQuery) + '">');
         html.push('  <div class="rg-sh-chips" id="rg-sh-m-brands">');
         var brList = ['전체'].concat(BRANDS);
         for (var b = 0; b < brList.length; b++) {
@@ -1092,20 +1173,7 @@
         html.push('  </div>');
 
         html.push('  <div class="rg-sh-catalog-mini" id="rg-sh-m-list">');
-        for (var i = 0; i < filtered.length; i++) {
-          var it = filtered[i];
-          var active = selectedItem && selectedItem.id === it.id;
-          html.push('    <button type="button" class="rg-sh-catalog-opt ' + (active ? 'selected' : '') + '" data-m-cat-id="' + esc(it.id) + '">');
-          html.push('      <div style="min-width:0;">');
-          html.push('        <div style="font-size:13px;font-weight:800;color:var(--text,#111827);">' + esc(it.brand + ' ' + it.model) + (it.releaseTag === '2026 NEW' ? ' <span style="color:#FC4C02;font-size:10px;">NEW</span>' : '') + '</div>');
-          html.push('        <div style="font-size:11px;color:var(--text-muted,#64748B);">' + esc(it.category) + ' · 권장 ' + getCatalogEffectiveLife(it) + 'km</div>');
-          html.push('      </div>');
-          html.push('      <span style="font-size:12px;font-weight:800;color:' + (active ? '#FC4C02' : 'var(--text-muted,#94A3B8)') + ';">' + (active ? '선택됨' : '선택') + '</span>');
-          html.push('    </button>');
-        }
-        if (!filtered.length) {
-          html.push('<div style="font-size:12px;color:var(--text-muted,#64748B);text-align:center;padding:12px;">검색 결과 없음 — 직접 입력 탭을 이용하세요.</div>');
-        }
+        html.push(buildModalListHtml());
         html.push('  </div>');
       } else {
         html.push('  <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;">');
@@ -1151,16 +1219,13 @@
 
       var mSearch = document.getElementById('rg-sh-m-search');
       if (mSearch) {
-        mSearch.oninput = function (e) {
-          modalQuery = e.target.value || '';
-          var pos = e.target.selectionStart;
-          renderModalBody();
-          var next = document.getElementById('rg-sh-m-search');
-          if (next) {
-            next.focus();
-            try { next.setSelectionRange(pos, pos); } catch (_) {}
-          }
+        var updateModalList = function () {
+          modalQuery = mSearch.value || '';
+          var listBox = document.getElementById('rg-sh-m-list');
+          if (listBox) listBox.innerHTML = buildModalListHtml();
         };
+        mSearch.addEventListener('input', updateModalList);
+        mSearch.addEventListener('compositionend', updateModalList);
       }
 
       var mBrands = document.getElementById('rg-sh-m-brands');
