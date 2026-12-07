@@ -1,11 +1,14 @@
 package com.runnergizer.app
 
 import android.annotation.SuppressLint
+import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.webkit.PermissionRequest
@@ -21,10 +24,13 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.contracts.ExerciseRouteRequestContract
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ExerciseRoute
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
@@ -53,9 +59,33 @@ class MainActivity : AppCompatActivity() {
     private lateinit var otaDir: File
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var pendingSyncPlatform: String? = null
+    private var pendingRouteSessionId: String? = null
     private var pendingBackupJson: String? = null
     private var pendingMediaBytes: ByteArray? = null
     private var runningOtaVersionCode: Int = 0
+
+    // Health Connect 개별 운동 GPS 경로 동의 팝업 런처 (ExerciseRouteResult.ConsentRequired 대응)
+    private val exerciseRouteLauncher = registerForActivityResult(
+        ExerciseRouteRequestContract()
+    ) { route: ExerciseRoute? ->
+        val sessionId = pendingRouteSessionId
+        pendingRouteSessionId = null
+        if (sessionId.isNullOrBlank()) return@registerForActivityResult
+        if (route == null) {
+            val err = JSONObject().apply {
+                put("ok", false)
+                put("error", "GPS 경로 접근 동의가 취소되었거나 경로 데이터가 없습니다.")
+            }.toString()
+            dispatchJsCallback("window.onRunnergizerRouteLoaded", err)
+            return@registerForActivityResult
+        }
+        lifecycleScope.launch {
+            val payload = withContext(Dispatchers.IO) {
+                healthHelper.buildRoutePayloadForSession(sessionId, route)
+            }
+            dispatchJsCallback("window.onRunnergizerRouteLoaded", payload)
+        }
+    }
 
     // Google Health Connect 공식 권한 요청 런처 (삼성헬스·가민·NRC·스트라바 직접 연결)
     private val healthConnectPermissionLauncher = registerForActivityResult(
@@ -454,6 +484,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    fun requestExerciseRouteForSession(sessionId: String) {
+        if (!healthHelper.isHealthConnectAvailable()) {
+            Toast.makeText(this, "Health Connect를 사용할 수 없습니다.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingRouteSessionId = sessionId
+        try {
+            exerciseRouteLauncher.launch(sessionId)
+        } catch (e: Exception) {
+            pendingRouteSessionId = null
+            Toast.makeText(this, "GPS 경로 동의 창을 열지 못했어요: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     fun launchWorkoutFilePicker() {
         try {
             workoutFilePickerLauncher.launch(arrayOf("*/*"))
@@ -486,11 +530,95 @@ class MainActivity : AppCompatActivity() {
             } else {
                 base64OrDataUrl
             }
-            pendingMediaBytes = Base64.decode(pureBase64, Base64.DEFAULT)
-            exportMediaLauncher.launch(fileName.ifBlank { "runnergizer_reel.png" })
+            val bytes = Base64.decode(pureBase64, Base64.DEFAULT)
+            val safeName = fileName.ifBlank { "runnergizer_reel.png" }
+            val lower = safeName.lowercase()
+            val isVideo = lower.endsWith(".mp4") || lower.endsWith(".webm")
+            val mime = when {
+                lower.endsWith(".mp4") -> "video/mp4"
+                lower.endsWith(".webm") -> "video/webm"
+                lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
+                else -> "image/png"
+            }
+
+            // Android 10+ (API 29+): 갤러리(사진/동영상)에 원탭 즉시 저장
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val collection = if (isVideo) {
+                    MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                } else {
+                    MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                }
+                val relDir = if (isVideo) {
+                    "${Environment.DIRECTORY_MOVIES}/Runnergizer"
+                } else {
+                    "${Environment.DIRECTORY_PICTURES}/Runnergizer"
+                }
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, relDir)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(collection, values)
+                if (uri != null) {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(bytes)
+                    }
+                    values.clear()
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    contentResolver.update(uri, values, null, null)
+                    Toast.makeText(
+                        this,
+                        if (isVideo) "🎬 갤러리(Movies/Runnergizer)에 동영상이 저장되었어요!"
+                        else "📸 갤러리(Pictures/Runnergizer)에 이미지가 저장되었어요!",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return
+                }
+            }
+
+            pendingMediaBytes = bytes
+            exportMediaLauncher.launch(safeName)
         } catch (e: Exception) {
             pendingMediaBytes = null
-            Toast.makeText(this, "미디어 변환/저장 실패: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "미디어 저장 실패: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun shareMediaBase64(fileName: String, mimeType: String, base64OrDataUrl: String, caption: String) {
+        try {
+            val pureBase64 = if (base64OrDataUrl.contains(",")) {
+                base64OrDataUrl.substringAfter(",")
+            } else {
+                base64OrDataUrl
+            }
+            val bytes = Base64.decode(pureBase64, Base64.DEFAULT)
+            val safeName = fileName.ifBlank { "runnergizer_share.png" }.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val shareDir = File(cacheDir, "shared_media").apply { mkdirs() }
+            val outFile = File(shareDir, safeName)
+            outFile.writeBytes(bytes)
+
+            val uri = FileProvider.getUriForFile(
+                this,
+                "${BuildConfig.APPLICATION_ID}.fileprovider",
+                outFile
+            )
+            val resolvedMime = mimeType.ifBlank {
+                if (safeName.endsWith(".mp4")) "video/mp4"
+                else if (safeName.endsWith(".webm")) "video/webm"
+                else "image/png"
+            }
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = resolvedMime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                if (caption.isNotBlank()) {
+                    putExtra(Intent.EXTRA_TEXT, caption)
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(shareIntent, "SNS에 러닝 기록 공유"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "SNS 공유 준비 실패: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 

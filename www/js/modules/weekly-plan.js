@@ -702,16 +702,144 @@
     }
   }
 
-  function makeGoalSignature(goal, stage, freq) {
-    return [goal.id, goal.name, goal.date, goal.distKm, goal.targetTime, stage.id, freq].join('|');
+  function makeGoalSignature(goal, stage, freq, mode) {
+    return [goal.id, goal.name, goal.date, goal.distKm, goal.targetTime, stage.id, freq, mode || 'single'].join('|');
   }
 
-  function generateWeeklyPlan(freqOverride) {
+  function buildDaySessions(role, plannedKm, paces, zones, stage, goal, trainingMode) {
+    var mainSession = buildSessionFromRole(role, plannedKm, paces, zones, stage, goal);
+    if (role === 'rest' || role === 'race') {
+      return [Object.assign({ slot: 'single', slotLabel: role === 'race' ? '🏁 레이스' : '휴식', completed: false, completedKm: 0, manualUnchecked: false }, mainSession)];
+    }
+
+    // 2부 훈련(오전·오후 병행) 모드:
+    // 장거리(LSD)·레이스위크·회복기는 부상 방지를 위해 1회 유지,
+    // 포인트 훈련일(인터벌·템포·RP)과 7km 이상 볼륨 데이는 오전(가벼운 유산소) + 오후(본훈련) 2부 자동 구성
+    var isDoubleEligible =
+      trainingMode === 'double' &&
+      stage.id !== 'raceweek' &&
+      stage.id !== 'recovery' &&
+      role !== 'lsd' &&
+      role !== 'lsd_rp' &&
+      role !== 'lsd_cap15' &&
+      role !== 'easy_rec' &&
+      role !== 'shakeout' &&
+      role !== 'shakeout_pre' &&
+      plannedKm >= 6.5;
+
+    if (!isDoubleEligible) {
+      return [Object.assign({ slot: 'single', slotLabel: '1회 훈련', completed: false, completedKm: 0, manualUnchecked: false }, mainSession)];
+    }
+
+    return splitSessionIntoAmPm(mainSession, paces, zones, stage, goal);
+  }
+
+  function splitSessionIntoAmPm(mainSession, paces, zones, stage, goal) {
+    var totalKm = Math.max(6, Number(mainSession.distanceKm) || 8);
+    // 오전 35% (최소 3km, 최대 6km) + 오후 65% (최소 4km)
+    var amKm = roundHalf(Math.max(3, Math.min(6, totalKm * 0.35)));
+    var pmKm = roundHalf(Math.max(3.5, totalKm - amKm));
+
+    var isQuality = (mainSession.type === 'interval' || mainSession.type === 'tempo' || mainSession.type === 'rp');
+    var amSession = {
+      slot: 'am',
+      slotLabel: '☀️ 오전',
+      type: 'easy',
+      badge: '오전 조깅',
+      title: isQuality ? '오전 셰이크아웃 조깅 (컨디션 깨우기)' : '오전 Zone 2 유산소 조깅',
+      distanceKm: amKm,
+      paceText: isQuality ? paces.shakeout : paces.easy,
+      hrZone: isQuality ? 'Z1' : 'Z2',
+      hrRange: hrText(zones, isQuality ? 'Z1' : 'Z2'),
+      guide: {
+        warmup: '기상 후 물 1컵 + 발목·고관절 가볍게 풀기 5분',
+        main: amKm + 'km 편안한 호흡으로 혈류 순환 (오후 훈련을 위해 힘 아끼기)',
+        cooldown: '가볍게 걷기 3분 + 수분·탄수화물 보충'
+      },
+      completed: false,
+      completedKm: 0,
+      manualUnchecked: false
+    };
+
+    var pmSession = {
+      slot: 'pm',
+      slotLabel: '🌙 오후',
+      type: mainSession.type,
+      badge: mainSession.badge,
+      title: mainSession.title,
+      distanceKm: pmKm,
+      paceText: mainSession.paceText,
+      hrZone: mainSession.hrZone,
+      hrRange: mainSession.hrRange,
+      guide: mainSession.guide,
+      completed: false,
+      completedKm: 0,
+      manualUnchecked: false
+    };
+
+    return [amSession, pmSession];
+  }
+
+  function syncDaySummaryFromSessions(day) {
+    if (!day) return;
+    if (!Array.isArray(day.sessions) || day.sessions.length === 0) {
+      day.sessions = [{
+        slot: 'single',
+        slotLabel: day.type === 'rest' ? '휴식' : '1회 훈련',
+        type: day.type || 'easy',
+        badge: day.badge || '조깅',
+        title: day.title || '러닝',
+        distanceKm: Number(day.distanceKm) || 0,
+        paceText: day.paceText || '휴식',
+        hrZone: day.hrZone || 'Z2',
+        hrRange: day.hrRange || '',
+        guide: day.guide || { warmup: '', main: '', cooldown: '' },
+        completed: Boolean(day.completed),
+        completedKm: Number(day.completedKm) || 0,
+        manualUnchecked: Boolean(day.manualUnchecked)
+      }];
+    }
+    var totalKm = 0;
+    var doneKm = 0;
+    var activeCount = 0;
+    var doneCount = 0;
+    for (var i = 0; i < day.sessions.length; i++) {
+      var s = day.sessions[i];
+      totalKm += Number(s.distanceKm) || 0;
+      if (s.type !== 'rest') {
+        activeCount++;
+        if (s.completed) {
+          doneCount++;
+          doneKm += Number(s.completedKm || s.distanceKm) || 0;
+        }
+      } else if (s.completed) {
+        doneCount++;
+      }
+    }
+    var primary = day.sessions.length > 1 ? day.sessions[1] : day.sessions[0];
+    day.distanceKm = roundHalf(totalKm);
+    day.completedKm = Math.round(doneKm * 100) / 100;
+    day.completed = activeCount > 0 ? (doneCount >= activeCount) : (doneCount > 0);
+    day.type = primary.type;
+    day.badge = day.sessions.length > 1 ? ('2부 · ' + primary.badge) : primary.badge;
+    day.title = day.sessions.length > 1 ? ('오전·오후 2부 (' + primary.title + ')') : primary.title;
+    day.paceText = primary.paceText;
+    day.hrZone = primary.hrZone;
+    day.hrRange = primary.hrRange;
+    day.guide = primary.guide;
+  }
+
+  function generateWeeklyPlan(freqOverride, modeOverride) {
     var state = (window.RG && window.RG.state) || {};
     var prev = state.weeklyPlan || {};
     var defaultFreq = (state.profile && state.profile.runDaysPerWeek) || 4;
     var freq = Number(freqOverride || prev.frequency || defaultFreq);
     if (!isFinite(freq) || freq < 3 || freq > 6) freq = 4;
+
+    var defaultMode = (state.profile && state.profile.trainingMode) || 'single';
+    var trainingMode = modeOverride || prev.trainingMode || defaultMode;
+    if (trainingMode !== 'double') trainingMode = 'single';
+    if (state.profile) state.profile.trainingMode = trainingMode;
 
     var goal = getNormalizedGoal();
     var stage = getPeriodizationStage(goal.dDay);
@@ -723,7 +851,9 @@
     var weekStartStr = toDateStr(monday);
 
     var baseKm = getBaseWeeklyKm(goal.distKm, freq);
-    var targetWeeklyKm = roundHalf(baseKm * stage.volumeRatio);
+    // 2부 병행 모드는 하루에 나눠 뛰므로 총 주간 볼륨을 15% 효율 증량
+    var modeScale = trainingMode === 'double' ? 1.15 : 1.0;
+    var targetWeeklyKm = roundHalf(baseKm * stage.volumeRatio * modeScale);
 
     var roles = getWeeklySlotsPattern(stage.id, freq);
 
@@ -770,32 +900,44 @@
         plannedKm = targetWeeklyKm * (getRoleWeight(role) / totalWeight);
       }
 
-      var session = buildSessionFromRole(role, plannedKm, paces, zones, stage, goal);
-      var syncedDist = workoutsMap[dateStr] ? workoutsMap[dateStr].km : 0;
-      var wasCompleted = !!(completedDates[dateStr] || syncedDist > 0);
+      var sessions = buildDaySessions(role, plannedKm, paces, zones, stage, goal, trainingMode);
+      var daySync = workoutsMap[dateStr] || null;
+      if (daySync) {
+        if (sessions.length > 1) {
+          if (daySync.amKm > 0) {
+            sessions[0].completed = true;
+            sessions[0].completedKm = daySync.amKm;
+          }
+          if (daySync.pmKm > 0) {
+            sessions[1].completed = true;
+            sessions[1].completedKm = daySync.pmKm;
+          }
+        } else if (daySync.km > 0) {
+          sessions[0].completed = true;
+          sessions[0].completedKm = daySync.km;
+        }
+      } else if (completedDates[dateStr]) {
+        sessions.forEach(function (s) {
+          s.completed = true;
+          s.completedKm = s.distanceKm;
+        });
+      }
 
-      days.push({
+      var dayObj = {
         dayIdx: dIdx,
         date: dateStr,
-        type: session.type,
-        badge: session.badge,
-        title: session.title,
-        distanceKm: session.distanceKm,
-        paceText: session.paceText,
-        hrZone: session.hrZone,
-        hrRange: session.hrRange,
-        guide: session.guide,
-        completed: wasCompleted,
-        completedKm: syncedDist > 0 ? syncedDist : (wasCompleted ? session.distanceKm : 0)
-      });
-
-      sumTargetKm += session.distanceKm;
+        sessions: sessions
+      };
+      syncDaySummaryFromSessions(dayObj);
+      days.push(dayObj);
+      sumTargetKm += dayObj.distanceKm;
     }
 
     var plan = {
       frequency: freq,
+      trainingMode: trainingMode,
       weekStart: weekStartStr,
-      goalSignature: makeGoalSignature(goal, stage, freq),
+      goalSignature: makeGoalSignature(goal, stage, freq, trainingMode),
       stageId: stage.id,
       dDay: goal.dDay,
       targetKm: roundHalf(sumTargetKm),
@@ -819,6 +961,7 @@
     var goal = getNormalizedGoal();
     var stage = getPeriodizationStage(goal.dDay);
     var todayWeekStart = toDateStr(getWeekMonday(getTodayDate()));
+    var curMode = (plan && plan.trainingMode) || (state.profile && state.profile.trainingMode) || 'single';
 
     var needsRegen =
       forceRegenerate ||
@@ -826,12 +969,14 @@
       !Array.isArray(plan.days) ||
       plan.days.length !== 7 ||
       plan.weekStart !== todayWeekStart ||
-      plan.goalSignature !== makeGoalSignature(goal, stage, plan.frequency || 4);
+      plan.goalSignature !== makeGoalSignature(goal, stage, plan.frequency || 4, curMode);
 
     if (needsRegen) {
-      plan = generateWeeklyPlan(plan && plan.frequency);
+      plan = generateWeeklyPlan(plan && plan.frequency, curMode);
     } else {
-      // 실제 동기화된 운동 기록과 이번 주 완료 상태 동기화
+      for (var i = 0; i < plan.days.length; i++) {
+        syncDaySummaryFromSessions(plan.days[i]);
+      }
       syncPlanWithWorkouts(plan);
     }
     return plan;
@@ -854,6 +999,18 @@
     return isFinite(val) && val > 0 ? val : 0;
   }
 
+  function extractWorkoutHour(w) {
+    if (!w) return 12;
+    var t = String(w.startTime || w.time || '').trim();
+    var m = t.match(/^(\d{1,2}):(\d{2})/);
+    if (m) return parseInt(m[1], 10);
+    if (w.date && String(w.date).indexOf('T') !== -1) {
+      var d = new Date(w.date);
+      if (!isNaN(d.getTime())) return d.getHours();
+    }
+    return 12;
+  }
+
   function getWorkoutsByDateMap() {
     var map = {};
     var workouts = (window.RG && window.RG.state && Array.isArray(window.RG.state.workouts))
@@ -864,10 +1021,16 @@
       var ds = extractWorkoutDateStr(w);
       if (!ds) continue;
       var km = extractWorkoutKm(w);
+      var hr = extractWorkoutHour(w);
       if (!map[ds]) {
-        map[ds] = { km: 0, count: 0, title: w.title || w.name || '러닝 기록' };
+        map[ds] = { km: 0, amKm: 0, pmKm: 0, count: 0, title: w.title || w.name || '러닝 기록' };
       }
       map[ds].km = Math.round((map[ds].km + km) * 100) / 100;
+      if (hr < 12) {
+        map[ds].amKm = Math.round((map[ds].amKm + km) * 100) / 100;
+      } else {
+        map[ds].pmKm = Math.round((map[ds].pmKm + km) * 100) / 100;
+      }
       map[ds].count += 1;
     }
     return map;
@@ -881,14 +1044,34 @@
 
     for (var i = 0; i < plan.days.length; i++) {
       var day = plan.days[i];
-      if (day.manualUnchecked) continue;
-      if (wMap[day.date] && wMap[day.date].km > 0) {
-        if (!day.completed || day.completedKm !== wMap[day.date].km) {
-          day.completed = true;
-          day.completedKm = wMap[day.date].km;
-          plan.completedDates[day.date] = { km: wMap[day.date].km, title: day.title };
+      syncDaySummaryFromSessions(day);
+      var rec = wMap[day.date];
+      if (!rec || rec.km <= 0) continue;
+
+      if (day.sessions.length > 1) {
+        var am = day.sessions[0];
+        var pm = day.sessions[1];
+        if (!am.manualUnchecked && rec.amKm > 0 && (!am.completed || am.completedKm !== rec.amKm)) {
+          am.completed = true;
+          am.completedKm = rec.amKm;
           changed = true;
         }
+        if (!pm.manualUnchecked && rec.pmKm > 0 && (!pm.completed || pm.completedKm !== rec.pmKm)) {
+          pm.completed = true;
+          pm.completedKm = rec.pmKm;
+          changed = true;
+        }
+      } else {
+        var s = day.sessions[0];
+        if (!s.manualUnchecked && (!s.completed || s.completedKm !== rec.km)) {
+          s.completed = true;
+          s.completedKm = rec.km;
+          changed = true;
+        }
+      }
+      if (changed) {
+        syncDaySummaryFromSessions(day);
+        plan.completedDates[day.date] = { km: Math.max(rec.km, day.completedKm), title: day.title };
       }
     }
     if (changed && window.RG && typeof window.RG.save === 'function') {
@@ -905,16 +1088,29 @@
 
     for (var i = 0; i < plan.days.length; i++) {
       var d = plan.days[i];
-      targetKm += Number(d.distanceKm) || 0;
-      if (d.type !== 'rest') totalSessions += 1;
+      syncDaySummaryFromSessions(d);
+      var rec = wMap[d.date];
+      for (var j = 0; j < d.sessions.length; j++) {
+        var s = d.sessions[j];
+        targetKm += Number(s.distanceKm) || 0;
+        if (s.type !== 'rest') totalSessions += 1;
 
-      var realKm = (!d.manualUnchecked && wMap[d.date]) ? wMap[d.date].km : 0;
-      if (realKm > 0) {
-        completedKm += realKm;
-        if (d.type !== 'rest') doneSessions += 1;
-      } else if (d.completed) {
-        completedKm += Number(d.completedKm || d.distanceKm) || 0;
-        if (d.type !== 'rest') doneSessions += 1;
+        var slotRealKm = 0;
+        if (!s.manualUnchecked && rec) {
+          if (d.sessions.length > 1) {
+            slotRealKm = s.slot === 'am' ? rec.amKm : rec.pmKm;
+          } else {
+            slotRealKm = rec.km;
+          }
+        }
+
+        if (slotRealKm > 0) {
+          completedKm += slotRealKm;
+          if (s.type !== 'rest') doneSessions += 1;
+        } else if (s.completed) {
+          completedKm += Number(s.completedKm || s.distanceKm) || 0;
+          if (s.type !== 'rest') doneSessions += 1;
+        }
       }
     }
 
@@ -951,29 +1147,91 @@
     }
   }
 
-  function toggleDayComplete(dayIdx) {
+  function toggleDayComplete(dayIdx, sessionIdx) {
     var plan = ensureWeeklyPlan(false);
     var day = plan.days[dayIdx];
     if (!day) return;
-
-    day.completed = !day.completed;
-    day.manualUnchecked = !day.completed;
+    syncDaySummaryFromSessions(day);
     if (!plan.completedDates) plan.completedDates = {};
 
-    if (day.completed) {
-      day.completedKm = day.completedKm > 0 ? day.completedKm : day.distanceKm;
-      plan.completedDates[day.date] = { km: day.completedKm, title: day.title };
-      toast('⚡ ' + DAY_NAMES[dayIdx] + '요일 [' + day.title + '] 완료! 에너지 충전 중');
+    if (typeof sessionIdx === 'number' && !isNaN(sessionIdx) && day.sessions[sessionIdx]) {
+      var sess = day.sessions[sessionIdx];
+      sess.completed = !sess.completed;
+      sess.manualUnchecked = !sess.completed;
+      sess.completedKm = sess.completed ? (sess.completedKm > 0 ? sess.completedKm : sess.distanceKm) : 0;
+      syncDaySummaryFromSessions(day);
+      if (day.completedKm > 0 || day.completed) {
+        plan.completedDates[day.date] = { km: day.completedKm, title: day.title };
+      } else {
+        delete plan.completedDates[day.date];
+      }
+      toast(sess.completed
+        ? ('⚡ ' + DAY_NAMES[dayIdx] + '요일 ' + sess.slotLabel + ' 완료!')
+        : (DAY_NAMES[dayIdx] + '요일 ' + sess.slotLabel + ' 체크 해제'));
     } else {
-      day.completedKm = 0;
-      delete plan.completedDates[day.date];
-      toast(DAY_NAMES[dayIdx] + '요일 완료 체크 해제');
+      var nextDone = !day.completed;
+      day.sessions.forEach(function (s) {
+        s.completed = nextDone;
+        s.manualUnchecked = !nextDone;
+        s.completedKm = nextDone ? (s.completedKm > 0 ? s.completedKm : s.distanceKm) : 0;
+      });
+      syncDaySummaryFromSessions(day);
+      if (day.completed) {
+        plan.completedDates[day.date] = { km: day.completedKm, title: day.title };
+        toast('⚡ ' + DAY_NAMES[dayIdx] + '요일 [' + day.title + '] 완료!');
+      } else {
+        delete plan.completedDates[day.date];
+        toast(DAY_NAMES[dayIdx] + '요일 완료 체크 해제');
+      }
     }
 
     if (window.RG && typeof window.RG.save === 'function') {
       window.RG.save(true);
     }
     emitPlanUpdated('toggle-complete');
+    render();
+  }
+
+  function toggleDayDoubleSplit(dayIdx) {
+    var plan = ensureWeeklyPlan(false);
+    var day = plan.days[dayIdx];
+    if (!day) return;
+    syncDaySummaryFromSessions(day);
+    var goal = getNormalizedGoal();
+    var stage = getPeriodizationStage(goal.dDay);
+    var paces = computeTrainingPaces(goal);
+    var zones = computeHeartRateZones();
+
+    if (day.sessions.length > 1) {
+      // 2부(오전·오후) -> 1회 훈련으로 통합
+      var pm = day.sessions[1];
+      var mergedKm = roundHalf(day.distanceKm);
+      var merged = Object.assign({}, pm, {
+        slot: 'single',
+        slotLabel: '1회 훈련',
+        distanceKm: mergedKm,
+        completed: day.completed,
+        completedKm: day.completedKm
+      });
+      day.sessions = [merged];
+      syncDaySummaryFromSessions(day);
+      toast(DAY_NAMES[dayIdx] + '요일을 하루 1회 훈련(' + formatKm(mergedKm) + ')으로 합쳤어요');
+    } else {
+      var cur = day.sessions[0];
+      if (cur.type === 'rest') {
+        // 휴식일에 가벼운 2부 대신 1회 회복 조깅 추가 안내
+        toast('휴식일은 회복을 권장해요. 다른 요일과 ⇄ 맞교환 후 2부로 나눌 수 있어요!');
+        return;
+      }
+      day.sessions = splitSessionIntoAmPm(cur, paces, zones, stage, goal);
+      syncDaySummaryFromSessions(day);
+      toast('☀️/🌙 ' + DAY_NAMES[dayIdx] + '요일을 오전·오후 2부 훈련으로 나눴어요!');
+    }
+
+    if (window.RG && typeof window.RG.save === 'function') {
+      window.RG.save(true);
+    }
+    emitPlanUpdated('toggle-day-double');
     render();
   }
 
@@ -988,13 +1246,11 @@
     var b = plan.days[idxB];
     if (!a || !b) return;
 
-    var fields = ['type', 'badge', 'title', 'distanceKm', 'paceText', 'hrZone', 'hrRange', 'guide', 'completed', 'completedKm'];
-    for (var i = 0; i < fields.length; i++) {
-      var f = fields[i];
-      var tmp = a[f];
-      a[f] = b[f];
-      b[f] = tmp;
-    }
+    var tmpSessions = a.sessions;
+    a.sessions = b.sessions;
+    b.sessions = tmpSessions;
+    syncDaySummaryFromSessions(a);
+    syncDaySummaryFromSessions(b);
 
     uiState.swapSourceIdx = null;
     if (window.RG && typeof window.RG.save === 'function') {
@@ -1008,10 +1264,23 @@
   function setFrequency(freq) {
     var f = Number(freq);
     if (f < 3 || f > 6) return;
+    var plan = (window.RG && window.RG.state && window.RG.state.weeklyPlan) || {};
     uiState.swapSourceIdx = null;
-    generateWeeklyPlan(f);
+    generateWeeklyPlan(f, plan.trainingMode || 'single');
     emitPlanUpdated('frequency-change');
     toast('주 ' + f + '회 스케줄로 재구성했습니다');
+    render();
+  }
+
+  function setTrainingMode(mode) {
+    var m = mode === 'double' ? 'double' : 'single';
+    var plan = (window.RG && window.RG.state && window.RG.state.weeklyPlan) || {};
+    uiState.swapSourceIdx = null;
+    generateWeeklyPlan(plan.frequency || 4, m);
+    emitPlanUpdated('mode-change');
+    toast(m === 'double'
+      ? '☀️/🌙 오전·오후 2부 병행 플랜으로 구성했어요! (장거리·휴식일은 1회 유지)'
+      : '🏃 1일 1회 집중 훈련 플랜으로 전환했어요');
     render();
   }
 
@@ -1020,7 +1289,7 @@
     var goal = getNormalizedGoal();
     var stage = getPeriodizationStage(goal.dDay);
     uiState.swapSourceIdx = null;
-    generateWeeklyPlan(plan.frequency || 4);
+    generateWeeklyPlan(plan.frequency || 4, plan.trainingMode || 'single');
     emitPlanUpdated('ai-generate');
     var dLabel = goal.dDay >= 0 ? 'D-' + goal.dDay : 'D+' + Math.abs(goal.dDay);
     toast('⚡ ' + dLabel + ' ' + stage.name + ' AI 주간 플랜 생성 완료!');
@@ -1029,37 +1298,8 @@
 
   function handleWorkoutSynced(detail) {
     var plan = ensureWeeklyPlan(false);
-    var workouts = (window.RG && window.RG.state && Array.isArray(window.RG.state.workouts))
-      ? window.RG.state.workouts
-      : [];
-    var workout = (detail && detail.workout) ? detail.workout : (workouts[0] || null);
-    var wDateStr = extractWorkoutDateStr(workout) || toDateStr(getTodayDate());
-    var wKm = extractWorkoutKm(workout);
-    var todayIdx = getMondayDayIdx(getTodayDate());
-
-    // 오늘 또는 운동 날짜와 매칭되는 요일 찾기 (기본: 오늘 요일)
-    var targetIdx = todayIdx;
-    for (var i = 0; i < plan.days.length; i++) {
-      if (plan.days[i].date === wDateStr) {
-        targetIdx = i;
-        break;
-      }
-    }
-
-    var day = plan.days[targetIdx];
-    if (day) {
-      day.manualUnchecked = false;
-      day.completed = true;
-      var prevKm = Number(day.completedKm) || 0;
-      day.completedKm = wKm > 0 ? Math.round(Math.max(prevKm, wKm) * 100) / 100 : (day.distanceKm || prevKm);
-      if (!plan.completedDates) plan.completedDates = {};
-      plan.completedDates[day.date] = { km: day.completedKm, title: (workout && workout.title) || day.title };
-
-      if (window.RG && typeof window.RG.save === 'function') {
-        window.RG.save(true);
-      }
-      emitPlanUpdated('workout-synced');
-    }
+    syncPlanWithWorkouts(plan);
+    emitPlanUpdated('workout-synced');
     render();
   }
 
@@ -1068,7 +1308,7 @@
     uiState.swapSourceIdx = null;
     var goal = getNormalizedGoal();
     var stage = getPeriodizationStage(goal.dDay);
-    generateWeeklyPlan(prev.frequency || 4);
+    generateWeeklyPlan(prev.frequency || 4, prev.trainingMode || 'single');
     emitPlanUpdated('goal-changed');
     var dLabel = goal.dDay >= 0 ? 'D-' + goal.dDay : 'D+' + Math.abs(goal.dDay);
     toast('🎯 목표 반영: ' + dLabel + ' · ' + stage.name + ' 주간 플랜 갱신');
@@ -1231,6 +1471,18 @@
       '.rg-wp-legend-item { display: inline-flex; align-items: center; gap: 4px; }',
       '.rg-wp-cal-detail { margin-top: 10px; padding: 9px 11px; border-radius: 10px; background: var(--rg-bg, #F5F6F8); font-size: 12px; display: flex; align-items: center; justify-content: space-between; }',
 
+      /* 오전·오후 2부 세션 UI */
+      '.rg-wp-sessions-stack { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }',
+      '.rg-wp-sess-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border-radius: 12px; background: var(--rg-bg, #F5F6F8); border: 1px solid var(--rg-border-soft, rgba(17,24,39,0.06)); }',
+      '.rg-wp-sess-row.done { background: rgba(16,185,129,0.09); border-color: rgba(16,185,129,0.28); }',
+      '.rg-wp-sess-left { min-width: 0; flex: 1; }',
+      '.rg-wp-sess-top { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; flex-wrap: wrap; }',
+      '.rg-wp-slot-chip { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #FFFFFF; color: var(--rg-ink, #111827); border: 1px solid var(--rg-border, #E5E7EB); }',
+      '.rg-wp-sess-title { font-size: 13px; font-weight: 800; color: var(--rg-ink, #111827); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+      '.rg-wp-sess-meta { font-size: 11px; color: var(--rg-muted, #6B7280); margin-top: 2px; }',
+      '.rg-wp-split-btn { height: 30px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--rg-border, #E5E7EB); background: #FFFFFF; color: var(--rg-muted, #4B5563); font-size: 10.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }',
+      '.rg-wp-split-btn.is-double { border-color: rgba(252,76,2,0.35); background: rgba(252,76,2,0.08); color: #FC4C02; }',
+
       '@media (max-width: 390px) {',
       '  .rg-wp-zone-grid { grid-template-columns: repeat(3, 1fr); }',
       '  .rg-wp-carbo-grid { grid-template-columns: 1fr; }',
@@ -1266,6 +1518,41 @@
         ].join('')
       : '';
 
+    var isDoubleToday = Array.isArray(todaySession.sessions) && todaySession.sessions.length > 1;
+    var homeSessionsHtml = isDoubleToday
+      ? '<div class="rg-wp-sessions-stack" style="margin-bottom:14px;">' +
+          todaySession.sessions.map(function (s, sIdx) {
+            return [
+              '<div class="rg-wp-sess-row ' + (s.completed ? 'done' : '') + '">',
+              '  <div class="rg-wp-sess-left">',
+              '    <div class="rg-wp-sess-top">',
+              '      <span class="rg-wp-slot-chip">' + escHtml(s.slotLabel) + '</span>',
+              '      <span class="rg-wp-sess-title">' + escHtml(s.title) + '</span>',
+              '    </div>',
+              '    <div class="rg-wp-sess-meta rg-wp-num">' + escHtml(formatKm(s.distanceKm)) + ' · ' + escHtml(s.paceText) + ' · ' + escHtml(s.hrZone) + ' (' + escHtml(s.hrRange) + ')</div>',
+              '  </div>',
+              '  <button type="button" class="rg-wp-check-circle ' + (s.completed ? 'done' : '') + '" data-wp-action="toggle-session-complete" data-day-idx="' + todayIdx + '" data-sess-idx="' + sIdx + '" title="' + escHtml(s.slotLabel) + ' 완료 체크">✓</button>',
+              '</div>'
+            ].join('');
+          }).join('') +
+        '</div>'
+      : [
+          '    <div class="rg-wp-home-metrics">',
+          '      <div class="rg-wp-metric-box">',
+          '        <div class="rg-wp-metric-label">목표 거리</div>',
+          '        <div class="rg-wp-metric-val rg-wp-num">' + (todaySession.distanceKm > 0 ? escHtml(formatKm(todaySession.distanceKm)) : '휴식') + '</div>',
+          '      </div>',
+          '      <div class="rg-wp-metric-box">',
+          '        <div class="rg-wp-metric-label">목표 페이스</div>',
+          '        <div class="rg-wp-metric-val rg-wp-num">' + escHtml(todaySession.paceText) + '</div>',
+          '      </div>',
+          '      <div class="rg-wp-metric-box">',
+          '        <div class="rg-wp-metric-label">심박존 (' + escHtml(todaySession.hrZone) + ')</div>',
+          '        <div class="rg-wp-metric-val rg-wp-num" style="font-size:12.5px;">' + escHtml(todaySession.hrRange) + '</div>',
+          '      </div>',
+          '    </div>'
+        ].join('');
+
     slot.innerHTML = [
       '<div class="rg-wp-wrap">',
       '  <div class="rg-wp-home-card">',
@@ -1282,23 +1569,10 @@
       '    <div class="rg-wp-home-title-row">',
       '      <div>',
       '        <h3 class="rg-wp-home-title">' + escHtml(todaySession.title) + '</h3>',
-      '        <div class="rg-wp-home-sub">' + escHtml(stage.name) + ' · ' + escHtml(goal.name) + '</div>',
+      '        <div class="rg-wp-home-sub">' + escHtml(stage.name) + ' · ' + escHtml(goal.name) + (isDoubleToday ? ' · 총 ' + escHtml(formatKm(todaySession.distanceKm)) : '') + '</div>',
       '      </div>',
       '    </div>',
-      '    <div class="rg-wp-home-metrics">',
-      '      <div class="rg-wp-metric-box">',
-      '        <div class="rg-wp-metric-label">목표 거리</div>',
-      '        <div class="rg-wp-metric-val rg-wp-num">' + (todaySession.distanceKm > 0 ? escHtml(formatKm(todaySession.distanceKm)) : '휴식') + '</div>',
-      '      </div>',
-      '      <div class="rg-wp-metric-box">',
-      '        <div class="rg-wp-metric-label">목표 페이스</div>',
-      '        <div class="rg-wp-metric-val rg-wp-num">' + escHtml(todaySession.paceText) + '</div>',
-      '      </div>',
-      '      <div class="rg-wp-metric-box">',
-      '        <div class="rg-wp-metric-label">심박존 (' + escHtml(todaySession.hrZone) + ')</div>',
-      '        <div class="rg-wp-metric-val rg-wp-num" style="font-size:12.5px;">' + escHtml(todaySession.hrRange) + '</div>',
-      '      </div>',
-      '    </div>',
+      homeSessionsHtml,
       '    <div class="rg-wp-battery-wrap">',
       '      <div class="rg-wp-battery-head">',
       '        <span>⚡ 주간 에너지 충전율</span>',
@@ -1310,7 +1584,7 @@
       '    </div>',
       '    <div class="rg-wp-home-actions">',
       '      <button type="button" class="rg-wp-btn rg-wp-btn-check ' + (todaySession.completed ? 'done' : '') + '" data-wp-action="toggle-complete" data-day-idx="' + todayIdx + '">',
-      '        ' + (todaySession.completed ? '✓ 오늘 훈련 완료됨' : '✓ 오늘 훈련 완료 체크'),
+      '        ' + (todaySession.completed ? '✓ 오늘 훈련 모두 완료됨' : (isDoubleToday ? '✓ 오전·오후 모두 완료 체크' : '✓ 오늘 훈련 완료 체크')),
       '      </button>',
       '      <button type="button" class="rg-wp-btn rg-wp-btn-ghost" data-wp-action="toggle-home-guide">',
       '        ' + (uiState.homeGuideOpen ? '가이드 접기 ▴' : '3줄 가이드 ▾'),
@@ -1523,19 +1797,41 @@
         ].join('')
       : '';
 
-    // 6) 월~일 7일 카드
+    // 6) 월~일 7일 카드 (1회 및 오전·오후 2부 세션 지원)
     var daysHtml = plan.days.map(function (day, idx) {
+      syncDaySummaryFromSessions(day);
       var meta = TYPE_META[day.type] || TYPE_META.easy;
       var isToday = idx === todayIdx;
       var isExpanded = uiState.expandedDayIdx === idx;
       var isSwapSrc = uiState.swapSourceIdx === idx;
       var isSwapMode = uiState.swapSourceIdx !== null;
+      var isDouble = day.sessions.length > 1;
+      var canSplit = day.type !== 'rest' && day.type !== 'race';
 
       var cardCls = ['rg-wp-day-card'];
       if (isToday) cardCls.push('today');
       if (day.completed) cardCls.push('completed');
       if (isSwapSrc) cardCls.push('swap-source');
       else if (isSwapMode) cardCls.push('swap-target');
+
+      var subSessionsHtml = isDouble
+        ? '<div class="rg-wp-sessions-stack">' +
+            day.sessions.map(function (s, sIdx) {
+              return [
+                '<div class="rg-wp-sess-row ' + (s.completed ? 'done' : '') + '">',
+                '  <div class="rg-wp-sess-left">',
+                '    <div class="rg-wp-sess-top">',
+                '      <span class="rg-wp-slot-chip">' + escHtml(s.slotLabel) + '</span>',
+                '      <span class="rg-wp-sess-title">' + escHtml(s.title) + '</span>',
+                '    </div>',
+                '    <div class="rg-wp-sess-meta rg-wp-num">' + escHtml(formatKm(s.distanceKm)) + ' · ' + escHtml(s.paceText) + ' · ' + escHtml(s.hrZone) + ' (' + escHtml(s.hrRange) + ')</div>',
+                '  </div>',
+                '  <button type="button" class="rg-wp-check-circle ' + (s.completed ? 'done' : '') + '" data-wp-action="toggle-session-complete" data-day-idx="' + idx + '" data-sess-idx="' + sIdx + '" title="' + escHtml(s.slotLabel) + ' 완료 체크">✓</button>',
+                '</div>'
+              ].join('');
+            }).join('') +
+          '</div>'
+        : '';
 
       var guideBlock = isExpanded
         ? [
@@ -1563,15 +1859,19 @@
         '      <div class="rg-wp-day-title">' + escHtml(day.title) + '</div>',
         '      <div class="rg-wp-day-meta rg-wp-num">',
         day.distanceKm > 0
-          ? '<span>' + escHtml(formatKm(day.distanceKm)) + '</span><span>·</span><span>' + escHtml(day.paceText) + '</span><span>·</span><span>' + escHtml(day.hrZone) + ' (' + escHtml(day.hrRange) + ')</span>'
+          ? (isDouble
+              ? '<span>총 ' + escHtml(formatKm(day.distanceKm)) + '</span><span>·</span><span>☀️ 오전 ' + escHtml(formatKm(day.sessions[0].distanceKm)) + ' + 🌙 오후 ' + escHtml(formatKm(day.sessions[1].distanceKm)) + '</span>'
+              : '<span>' + escHtml(formatKm(day.distanceKm)) + '</span><span>·</span><span>' + escHtml(day.paceText) + '</span><span>·</span><span>' + escHtml(day.hrZone) + ' (' + escHtml(day.hrRange) + ')</span>')
           : '<span>회복 휴무 · 스트레칭 & 수분 보충</span>',
         '      </div>',
         '    </div>',
         '    <div class="rg-wp-day-actions">',
+        canSplit ? '      <button type="button" class="rg-wp-split-btn ' + (isDouble ? 'is-double' : '') + '" data-wp-action="toggle-day-double" data-day-idx="' + idx + '" title="오전·오후 2부 전환">' + (isDouble ? '1회로' : '+2부') + '</button>' : '',
         '      <button type="button" class="rg-wp-icon-btn ' + (isSwapSrc ? 'swap-active' : '') + '" data-wp-action="start-or-exec-swap" data-day-idx="' + idx + '" title="요일 맞교환">⇄</button>',
-        '      <button type="button" class="rg-wp-check-circle ' + (day.completed ? 'done' : '') + '" data-wp-action="toggle-complete" data-day-idx="' + idx + '" title="완료 체크">✓</button>',
+        !isDouble ? '      <button type="button" class="rg-wp-check-circle ' + (day.completed ? 'done' : '') + '" data-wp-action="toggle-complete" data-day-idx="' + idx + '" title="완료 체크">✓</button>' : '',
         '    </div>',
         '  </div>',
+        subSessionsHtml,
         guideBlock,
         '</div>'
       ].join('');
@@ -1616,6 +1916,13 @@
       '      <span style="font-size:12.5px;font-weight:800;">주간 훈련 빈도</span>',
       '      <div class="rg-wp-freq-group">' + freqBtns + '</div>',
       '    </div>',
+      '    <div class="rg-wp-ctrl-top">',
+      '      <span style="font-size:12.5px;font-weight:800;">하루 훈련 방식</span>',
+      '      <div class="rg-wp-freq-group">',
+      '        <button type="button" class="rg-wp-freq-btn ' + (plan.trainingMode !== 'double' ? 'active' : '') + '" data-wp-action="set-mode" data-mode="single">🏃 1일 1회</button>',
+      '        <button type="button" class="rg-wp-freq-btn ' + (plan.trainingMode === 'double' ? 'active' : '') + '" data-wp-action="set-mode" data-mode="double">☀️/🌙 오전·오후 2부</button>',
+      '      </div>',
+      '    </div>',
       '    <button type="button" class="rg-wp-ai-btn" data-wp-action="ai-generate">⚡ AI 주간 플랜 자동 생성</button>',
       '    <button type="button" class="rg-wp-zones-toggle" data-wp-action="toggle-zones">',
       '      <span>🎯 내 목표 페이스 · 나이별 심박존(Z1~Z5) 보기</span>',
@@ -1626,7 +1933,7 @@
 
       '  <div class="rg-wp-section-title">',
       '    <span>이번 주 훈련 스케줄 (월~일)</span>',
-      '    <span style="font-size:11.5px;color:var(--rg-muted,#6B7280);font-weight:600;">탭: 3줄 가이드 · ⇄ 요일 맞교환</span>',
+      '    <span style="font-size:11px;color:var(--rg-muted,#6B7280);font-weight:600;">+2부: 오전·오후 분할 · ⇄ 요일 교체</span>',
       '  </div>',
       swapBannerHtml,
       '  <div class="rg-wp-days-list">' + daysHtml + '</div>',
@@ -1657,6 +1964,20 @@
         case 'toggle-complete':
           e.stopPropagation();
           toggleDayComplete(dayIdx);
+          break;
+
+        case 'toggle-session-complete':
+          e.stopPropagation();
+          toggleDayComplete(dayIdx, parseInt(target.getAttribute('data-sess-idx'), 10));
+          break;
+
+        case 'toggle-day-double':
+          e.stopPropagation();
+          toggleDayDoubleSplit(dayIdx);
+          break;
+
+        case 'set-mode':
+          setTrainingMode(target.getAttribute('data-mode'));
           break;
 
         case 'toggle-home-guide':

@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import HealthKit
 import WebKit
@@ -118,13 +119,16 @@ final class HealthKitBridge: NSObject, WKScriptMessageHandler {
             return
         }
 
-        let predicate = HKQuery.predicateForWorkouts(with: .running)
+        let startWindow = Calendar.current.date(byAdding: .day, value: -30, to: Date()) ?? Date.distantPast
+        let datePred = HKQuery.predicateForSamples(withStart: startWindow, end: Date(), options: .strictStartDate)
+        let typePred = HKQuery.predicateForWorkouts(with: .running)
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [typePred, datePred])
         let sort = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
 
         let query = HKSampleQuery(
             sampleType: HKObjectType.workoutType(),
             predicate: predicate,
-            limit: 1,
+            limit: 20,
             sortDescriptors: [sort]
         ) { [weak self] _, samples, error in
             guard let self = self else { return }
@@ -132,81 +136,173 @@ final class HealthKitBridge: NSObject, WKScriptMessageHandler {
                 self.dispatchSyncError(error.localizedDescription)
                 return
             }
-            guard let workout = samples?.first as? HKWorkout else {
-                self.dispatchSyncError("최근 Apple 건강 러닝 기록이 없습니다. 먼저 야외 러닝을 기록해 주세요.")
+            let workouts = (samples as? [HKWorkout]) ?? []
+            if workouts.isEmpty {
+                self.dispatchSyncError("최근 30일간 Apple 건강 러닝 기록이 없습니다.")
                 return
             }
 
-            let distanceKm = (workout.totalDistance?.doubleValue(for: .meter()) ?? 0.0) / 1000.0
-            let durationSec = Int(workout.duration)
-            let calories = Int(workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? (distanceKm * 65.0))
-            let avgPaceSec = distanceKm > 0.05 ? Int(Double(durationSec) / distanceKm) : 330
+            let outerGroup = DispatchGroup()
+            var built: [(Date, [String: Any])] = []
+            let lock = NSLock()
 
-            self.fetchHeartRateAndRoute(for: workout) { avgHr, maxHr, gpsTrack in
-                let dfDate = DateFormatter()
-                dfDate.dateFormat = "yyyy-MM-dd"
-                let dfTime = DateFormatter()
-                dfTime.dateFormat = "HH:mm"
+            for workout in workouts {
+                outerGroup.enter()
+                self.buildWorkoutDictionary(workout: workout, platform: platform) { dict in
+                    lock.lock()
+                    built.append((workout.startDate, dict))
+                    lock.unlock()
+                    outerGroup.leave()
+                }
+            }
 
-                let payload: [String: Any] = [
+            outerGroup.notify(queue: .main) {
+                let sorted = built.sorted { $0.0 > $1.0 }.map { $0.1 }
+                var payload: [String: Any] = [
                     "ok": true,
                     "native": true,
-                    "workout": [
-                        "id": "hk_\(Int(workout.endDate.timeIntervalSince1970 * 1000))",
-                        "date": dfDate.string(from: workout.startDate),
-                        "time": dfTime.string(from: workout.startDate),
-                        "title": "Apple Watch 러닝",
-                        "location": "Apple HealthKit",
-                        "source": platform,
-                        "sourceName": "애플건강 (HealthKit)",
-                        "distance": round(distanceKm * 100) / 100,
-                        "durationSec": durationSec,
-                        "avgPaceSec": avgPaceSec,
-                        "avgHr": avgHr,
-                        "maxHr": maxHr,
-                        "cadence": 176,
-                        "elevationGain": 0,
-                        "calories": calories,
-                        "gpsTrack": gpsTrack
-                    ]
+                    "sessionCount": sorted.count,
+                    "workouts": sorted
                 ]
+                if let first = sorted.first {
+                    payload["workout"] = first
+                }
                 self.dispatchJsonCallback("window.onRunnergizerNativeSync", object: payload)
             }
         }
         healthStore.execute(query)
     }
 
-    private func fetchHeartRateAndRoute(
+    private func buildWorkoutDictionary(
+        workout: HKWorkout,
+        platform: String,
+        completion: @escaping ([String: Any]) -> Void
+    ) {
+        let distanceKm = (workout.totalDistance?.doubleValue(for: .meter()) ?? 0.0) / 1000.0
+        let durationSec = max(60, Int(workout.duration))
+        let calories = Int(workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? (distanceKm * 65.0))
+        let avgPaceSec = distanceKm > 0.05 ? Int(Double(durationSec) / distanceKm) : 330
+
+        fetchHeartRateSamplesAndRoute(for: workout) { hrSamples, locations in
+            let avgHr = hrSamples.isEmpty ? 0 : Int((hrSamples.map { $0.1 }.reduce(0, +) / Double(hrSamples.count)).rounded())
+            let maxHr = hrSamples.isEmpty ? 0 : Int((hrSamples.map { $0.1 }.max() ?? 0).rounded())
+
+            var eleGain = 0.0
+            var gpsTrack: [[String: Any]] = []
+            var splits: [[String: Any]] = []
+
+            if locations.count >= 2 {
+                var cumM = 0.0
+                var nextKm = 1
+                var splitStartTime = locations.first!.timestamp
+                var splitStartAlt = locations.first!.altitude
+                var lastAlt = locations.first!.altitude
+
+                for i in 1..<locations.count {
+                    let prev = locations[i - 1]
+                    let curr = locations[i]
+                    let segM = curr.distance(from: prev)
+                    if segM < 500.0 { cumM += segM }
+                    let diffAlt = curr.altitude - lastAlt
+                    if diffAlt > 0.6 && diffAlt < 25.0 { eleGain += diffAlt }
+                    lastAlt = curr.altitude
+
+                    while cumM >= Double(nextKm * 1000) && nextKm <= 60 {
+                        let dt = max(150, min(960, Int(curr.timestamp.timeIntervalSince(splitStartTime).rounded())))
+                        let hr = self.avgHrInRange(hrSamples, start: splitStartTime, end: curr.timestamp, fallback: avgHr)
+                        splits.append([
+                            "km": nextKm,
+                            "paceSec": dt,
+                            "hr": hr,
+                            "eleDiff": Int((curr.altitude - splitStartAlt).rounded())
+                        ])
+                        splitStartTime = curr.timestamp
+                        splitStartAlt = curr.altitude
+                        nextKm += 1
+                    }
+                }
+
+                let maxPts = 320
+                let step = locations.count > maxPts ? Double(locations.count - 1) / Double(maxPts - 1) : 1.0
+                let count = min(maxPts, locations.count)
+                for idx in 0..<count {
+                    let loc = locations[min(locations.count - 1, Int((Double(idx) * step).rounded()))]
+                    let hr = self.nearestHr(hrSamples, target: loc.timestamp, fallback: avgHr)
+                    var item: [String: Any] = [
+                        "lat": (loc.coordinate.latitude * 1_000_000).rounded() / 1_000_000,
+                        "lng": (loc.coordinate.longitude * 1_000_000).rounded() / 1_000_000,
+                        "ele": (loc.altitude * 10).rounded() / 10,
+                        "t": max(0, Int(loc.timestamp.timeIntervalSince(workout.startDate)))
+                    ]
+                    if hr > 0 { item["hr"] = hr }
+                    gpsTrack.append(item)
+                }
+            }
+
+            if splits.isEmpty && distanceKm >= 0.5 {
+                let fullKms = max(1, min(50, Int(distanceKm)))
+                let segSec = Double(durationSec) / Double(fullKms)
+                for km in 1...fullKms {
+                    let sT = workout.startDate.addingTimeInterval(Double(km - 1) * segSec)
+                    let eT = workout.startDate.addingTimeInterval(Double(km) * segSec)
+                    let hr = self.avgHrInRange(hrSamples, start: sT, end: eT, fallback: avgHr)
+                    splits.append(["km": km, "paceSec": avgPaceSec, "hr": hr, "eleDiff": 0])
+                }
+            }
+
+            let dfDate = DateFormatter()
+            dfDate.dateFormat = "yyyy-MM-dd"
+            let dfTime = DateFormatter()
+            dfTime.dateFormat = "HH:mm"
+            let hour = Calendar.current.component(.hour, from: workout.startDate)
+            let period = hour < 11 ? "오전" : (hour < 17 ? "오후" : "야간")
+
+            completion([
+                "id": "hk_\(Int(workout.endDate.timeIntervalSince1970 * 1000))",
+                "date": dfDate.string(from: workout.startDate),
+                "startTime": dfTime.string(from: workout.startDate),
+                "time": dfTime.string(from: workout.startDate),
+                "title": "\(period) 야외 러닝",
+                "location": gpsTrack.count >= 2 ? "GPS 야외 코스" : "Apple 건강",
+                "source": platform,
+                "sourceName": "애플건강",
+                "distance": (distanceKm * 100).rounded() / 100,
+                "distanceKm": (distanceKm * 100).rounded() / 100,
+                "durationSec": durationSec,
+                "avgPaceSec": avgPaceSec,
+                "avgHr": avgHr,
+                "maxHr": maxHr,
+                "cadence": 0,
+                "elevationGain": Int(eleGain.rounded()),
+                "calories": calories,
+                "splits": splits,
+                "gpsTrack": gpsTrack
+            ])
+        }
+    }
+
+    private func fetchHeartRateSamplesAndRoute(
         for workout: HKWorkout,
-        completion: @escaping (Int, Int, [[String: Any]]) -> Void
+        completion: @escaping ([(Date, Double)], [CLLocation]) -> Void
     ) {
         let group = DispatchGroup()
-        var avgHr = 150
-        var maxHr = 172
-        var track: [[String: Any]] = []
+        var hrSamples: [(Date, Double)] = []
+        var locationsList: [CLLocation] = []
 
-        // 1. 심박수 조회
         if let hrType = HKObjectType.quantityType(forIdentifier: .heartRate) {
             group.enter()
             let pred = HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate, options: .strictStartDate)
-            let hrQuery = HKStatisticsQuery(
-                quantityType: hrType,
-                quantitySamplePredicate: pred,
-                options: [.discreteAverage, .discreteMax]
-            ) { _, stats, _ in
+            let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
+            let hrQuery = HKSampleQuery(sampleType: hrType, predicate: pred, limit: HKObjectQueryNoLimit, sortDescriptors: [sort]) { _, samples, _ in
                 let unit = HKUnit.count().unitDivided(by: .minute())
-                if let avg = stats?.averageQuantity()?.doubleValue(for: unit) {
-                    avgHr = Int(avg.rounded())
-                }
-                if let maxVal = stats?.maximumQuantity()?.doubleValue(for: unit) {
-                    maxHr = Int(maxVal.rounded())
+                if let qSamples = samples as? [HKQuantitySample] {
+                    hrSamples = qSamples.map { ($0.startDate, $0.quantity.doubleValue(for: unit)) }
                 }
                 group.leave()
             }
             healthStore.execute(hrQuery)
         }
 
-        // 2. GPS 경로(HKWorkoutRoute) 조회
         group.enter()
         let routePred = HKQuery.predicateForObjects(from: workout)
         let routeSampleQuery = HKSampleQuery(
@@ -219,28 +315,40 @@ final class HealthKitBridge: NSObject, WKScriptMessageHandler {
                 group.leave()
                 return
             }
-            let routeQuery = HKWorkoutRouteQuery(route: route) { _, locations, done, _ in
-                if let locations = locations {
-                    for loc in locations {
-                        track.append([
-                            "lat": loc.coordinate.latitude,
-                            "lng": loc.coordinate.longitude,
-                            "ele": loc.altitude,
-                            "t": Int(loc.timestamp.timeIntervalSince(workout.startDate))
-                        ])
-                    }
-                }
-                if done {
-                    group.leave()
-                }
+            let routeQuery = HKWorkoutRouteQuery(route: route) { _, locs, done, _ in
+                if let locs = locs { locationsList.append(contentsOf: locs) }
+                if done { group.leave() }
             }
             self.healthStore.execute(routeQuery)
         }
         healthStore.execute(routeSampleQuery)
 
         group.notify(queue: .main) {
-            completion(avgHr, maxHr, track)
+            completion(hrSamples, locationsList)
         }
+    }
+
+    private func avgHrInRange(_ samples: [(Date, Double)], start: Date, end: Date, fallback: Int) -> Int {
+        let filtered = samples.filter { $0.0 >= start && $0.0 <= end }
+        if !filtered.isEmpty {
+            return Int((filtered.map { $0.1 }.reduce(0, +) / Double(filtered.count)).rounded())
+        }
+        let mid = Date(timeIntervalSince1970: (start.timeIntervalSince1970 + end.timeIntervalSince1970) / 2.0)
+        return nearestHr(samples, target: mid, fallback: fallback)
+    }
+
+    private func nearestHr(_ samples: [(Date, Double)], target: Date, fallback: Int) -> Int {
+        guard !samples.isEmpty else { return fallback }
+        var best = samples[0]
+        var bestDiff = abs(best.0.timeIntervalSince(target))
+        for s in samples {
+            let d = abs(s.0.timeIntervalSince(target))
+            if d < bestDiff {
+                best = s
+                bestDiff = d
+            }
+        }
+        return Int(best.1.rounded())
     }
 
     private func openPartnerApp(appId: String) {

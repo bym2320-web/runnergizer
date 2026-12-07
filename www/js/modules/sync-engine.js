@@ -12,174 +12,49 @@
 
   const PLATFORMS = [
     {
+      id: 'apple',
+      name: '애플건강',
+      sub: 'Apple Watch · HealthKit',
+      color: '#EF4444',
+      os: 'ios',
+      icon: '❤️',
+      guide: '아이폰 건강 앱 → 공유 → 앱 → 러너자이져 운동·심박·경로 읽기 허용'
+    },
+    {
       id: 'samsung',
       name: '삼성헬스',
-      sub: 'Health Connect 직접 연결',
+      sub: 'Galaxy Watch · Health Connect',
       color: '#10B981',
-      badge: '갤럭시 워치',
+      os: 'android',
       icon: '💚',
-      guide: '삼성헬스 앱 → 설정 → 헬스 커넥트 연동 켜기 (1회만 하면 자동 동기화!)'
+      guide: '삼성헬스 앱 → 설정 → 헬스 커넥트 켜기 후 러너자이져 권한 허용'
     },
     {
       id: 'garmin',
       name: '가민 커넥트',
-      sub: 'Health Connect · HealthKit',
+      sub: 'Forerunner · Fenix',
       color: '#007CC3',
-      badge: '포러너·피닉스',
+      os: 'both',
       icon: '⌚',
-      guide: '가민 커넥트 → 설정 → 연결된 앱 → 헬스 커넥트(또는 Apple 건강) 허용'
+      guide: '가민 커넥트 → 설정 → 연결된 앱 → 헬스 커넥트 또는 Apple 건강 허용'
     },
     {
       id: 'nrc',
       name: '나이키 런 클럽',
-      sub: 'Health Connect · HealthKit',
+      sub: 'Nike Run Club',
       color: '#111827',
-      badge: 'NRC 직접 연동',
+      os: 'both',
       icon: '✔️',
-      guide: 'NRC 앱 → 설정 → 파트너 / 헬스 커넥트(Apple 건강) 데이터 공유 켜기'
+      guide: 'NRC 앱 → 설정 → 파트너 → 헬스 커넥트 또는 Apple 건강 공유 켜기'
     },
     {
       id: 'strava',
       name: '스트라바',
-      sub: 'Health Connect · HealthKit',
+      sub: 'Strava',
       color: '#FC4C02',
-      badge: '자동 동기화',
+      os: 'both',
       icon: '🔥',
-      guide: '스트라바 → 설정 → 다른 서비스 연결 → 헬스 커넥트(Apple 건강) 활성화'
-    },
-    {
-      id: 'apple',
-      name: '애플건강',
-      sub: 'Apple HealthKit 직접 연결',
-      color: '#EF4444',
-      badge: '애플워치',
-      icon: '❤️',
-      guide: '아이폰 건강 앱 → 공유 → 앱 → 러너자이져 운동·심박·경로 읽기 허용'
-    }
-  ];
-
-  // 실제 한국 주요 러닝 코스 위경도 기반 체험 데이터 (웹 미리보기 원탭 동기화용)
-  const DEMO_COURSES = [
-    {
-      title: '대구 신천~수성못 모닝 템포런',
-      location: '대구 수성구 신천·수성못',
-      weather: '맑음 13°C',
-      distance: 10.12,
-      durationSec: 3098,
-      avgHr: 156,
-      maxHr: 175,
-      cadence: 179,
-      elevationGain: 44,
-      splitPaces: [318, 314, 310, 308, 306, 304, 302, 300, 298, 294],
-      splitHrs: [142, 147, 151, 154, 156, 159, 162, 165, 168, 173],
-      waypoints: [
-        [35.8278, 128.6175, 44],
-        [35.8289, 128.6132, 43],
-        [35.8335, 128.6098, 41],
-        [35.8412, 128.6079, 40],
-        [35.8495, 128.6064, 39],
-        [35.8568, 128.6062, 38],
-        [35.8512, 128.6085, 40],
-        [35.8424, 128.6104, 42],
-        [35.8342, 128.6126, 44],
-        [35.8281, 128.6172, 45]
-      ]
-    },
-    {
-      title: '한강 반포~잠원 리버사이드 러닝',
-      location: '서울 서초구 반포 한강공원',
-      weather: '쾌청 15°C',
-      distance: 8.45,
-      durationSec: 2636,
-      avgHr: 151,
-      maxHr: 169,
-      cadence: 176,
-      elevationGain: 28,
-      splitPaces: [322, 317, 314, 312, 310, 308, 305, 302],
-      splitHrs: [139, 144, 148, 151, 153, 156, 160, 165],
-      waypoints: [
-        [37.5098, 126.9951, 16],
-        [37.5122, 127.0005, 17],
-        [37.5156, 127.0068, 17],
-        [37.5194, 127.0124, 18],
-        [37.5231, 127.0185, 19],
-        [37.5205, 127.0142, 18],
-        [37.5162, 127.0079, 17],
-        [37.5128, 127.0014, 16],
-        [37.5101, 126.9956, 16]
-      ]
-    },
-    {
-      title: '올림픽공원 몽촌토성 업다운 런',
-      location: '서울 송파구 올림픽공원',
-      weather: '선선 12°C',
-      distance: 6.24,
-      durationSec: 1996,
-      avgHr: 153,
-      maxHr: 172,
-      cadence: 175,
-      elevationGain: 78,
-      splitPaces: [326, 322, 328, 316, 312, 308],
-      splitHrs: [141, 148, 158, 155, 159, 167],
-      waypoints: [
-        [37.5182, 127.1156, 22],
-        [37.5218, 127.1182, 31],
-        [37.5236, 127.1228, 39],
-        [37.5221, 127.1274, 35],
-        [37.5184, 127.1282, 27],
-        [37.5159, 127.1235, 25],
-        [37.5168, 127.1184, 24],
-        [37.5182, 127.1159, 22]
-      ]
-    },
-    {
-      title: '남산 북측순환로 힐 트레이닝',
-      location: '서울 중구 남산 북측순환로',
-      weather: '맑음 11°C',
-      distance: 7.52,
-      durationSec: 2496,
-      avgHr: 160,
-      maxHr: 180,
-      cadence: 174,
-      elevationGain: 162,
-      splitPaces: [348, 342, 336, 329, 322, 319, 316],
-      splitHrs: [148, 157, 165, 168, 162, 161, 166],
-      waypoints: [
-        [37.5582, 126.9998, 92],
-        [37.5564, 126.9954, 118],
-        [37.5542, 126.9906, 146],
-        [37.5522, 126.9862, 168],
-        [37.5515, 126.9835, 175],
-        [37.5536, 126.9885, 148],
-        [37.5561, 126.9942, 115],
-        [37.5581, 126.9995, 92]
-      ]
-    },
-    {
-      title: '부산 해운대~광안리 오션브리즈 런',
-      location: '부산 해운대·광안리 해변',
-      weather: '해풍 16°C',
-      distance: 12.15,
-      durationSec: 3827,
-      avgHr: 152,
-      maxHr: 171,
-      cadence: 177,
-      elevationGain: 54,
-      splitPaces: [326, 322, 319, 316, 315, 314, 312, 311, 310, 309, 307, 303],
-      splitHrs: [138, 142, 145, 148, 150, 152, 154, 156, 158, 161, 164, 169],
-      waypoints: [
-        [35.1587, 129.1604, 6],
-        [35.1574, 129.1528, 7],
-        [35.1562, 129.1446, 11],
-        [35.1598, 129.1382, 14],
-        [35.1592, 129.1310, 10],
-        [35.1544, 129.1228, 8],
-        [35.1531, 129.1186, 6],
-        [35.1560, 129.1265, 9],
-        [35.1591, 129.1392, 13],
-        [35.1578, 129.1518, 7],
-        [35.1586, 129.1601, 6]
-      ]
+      guide: '스트라바 → 설정 → 다른 서비스 연결 → 헬스 커넥트 또는 Apple 건강 활성화'
     }
   ];
 
@@ -187,12 +62,37 @@
   let nativeStatus = null;
   let otaStatus = null;
   let otaBannerData = null;
-  let selectedPlatform = 'samsung';
-  let demoCursor = 0;
+  let selectedPlatform = null;
   let fileDrawerOpen = false;
-  let securityGuideOpen = false;
+  let advancedDrawerOpen = false;
   let otaDrawerOpen = false;
   let openGuideId = null;
+
+  function detectClientOs() {
+    const bridge = getNativeBridge();
+    if (bridge && typeof bridge.getPlatform === 'function') {
+      const p = String(bridge.getPlatform() || '').toLowerCase();
+      if (p === 'ios' || p === 'android') return p;
+    }
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+    if (/Android/i.test(ua)) return 'android';
+    return 'web';
+  }
+
+  function getOrderedPlatforms() {
+    const os = detectClientOs();
+    if (os === 'android') {
+      // 안드로이드에서는 삼성헬스를 앞으로, 아이폰·웹에서는 애플건강과 삼성헬스를 나란히 배치
+      const order = ['samsung', 'apple', 'garmin', 'nrc', 'strava'];
+      return order.map((id) => PLATFORMS.find((p) => p.id === id)).filter(Boolean);
+    }
+    return PLATFORMS;
+  }
+
+  function getDefaultPlatformForOs() {
+    return detectClientOs() === 'ios' ? 'apple' : 'samsung';
+  }
 
   // ------------------------------------------------------------------------
   // Utilities
@@ -207,19 +107,27 @@
     if (!Array.isArray(RG.state.workouts)) RG.state.workouts = [];
     if (!RG.state.sync || typeof RG.state.sync !== 'object') {
       RG.state.sync = {
-        activePlatform: 'samsung',
-        connected: { samsung: true, garmin: false, nrc: false, strava: true, apple: false },
+        activePlatform: null,
+        connected: { samsung: false, apple: false, garmin: false, nrc: false, strava: false },
         lastSyncAt: null,
-        lastSource: null,
-        demoIndex: 0
+        lastSource: null
       };
     }
-    if (!PLATFORMS.some((p) => p.id === RG.state.sync.activePlatform)) {
-      RG.state.sync.activePlatform = 'samsung';
+    if (!RG.state.sync.connected || typeof RG.state.sync.connected !== 'object') {
+      RG.state.sync.connected = { samsung: false, apple: false, garmin: false, nrc: false, strava: false };
     }
-    selectedPlatform = RG.state.sync.activePlatform || 'samsung';
-    demoCursor = Number(RG.state.sync.demoIndex || 0);
+    if (RG.state.sync.activePlatform && PLATFORMS.some((p) => p.id === RG.state.sync.activePlatform)) {
+      selectedPlatform = RG.state.sync.activePlatform;
+    } else if (!selectedPlatform) {
+      selectedPlatform = getDefaultPlatformForOs();
+    }
     return RG.state.sync;
+  }
+
+  function hasAnyConnectedPlatform(syncState) {
+    if (nativeStatus && (nativeStatus.permissionsGranted || nativeStatus.authorized)) return true;
+    const conn = (syncState && syncState.connected) || {};
+    return Object.keys(conn).some((k) => Boolean(conn[k]));
   }
 
   function formatPace(secPerKm) {
@@ -374,76 +282,66 @@
     const avgPaceSec = Math.round(Number(raw.avgPaceSec || (durationSec / distance)));
     const avgPaceStr = formatPace(avgPaceSec);
     const durationStr = formatDuration(durationSec);
-    const avgHr = Math.round(Number(raw.avgHr || 152));
-    const maxHr = Math.max(avgHr + 6, Math.round(Number(raw.maxHr || (avgHr + 18))));
-    const cadence = Math.round(Number(raw.cadence || 176));
+    const avgHr = Number(raw.avgHr) > 30 ? Math.round(Number(raw.avgHr)) : 0;
+    const maxHr = Number(raw.maxHr) > 30 ? Math.max(avgHr, Math.round(Number(raw.maxHr))) : (avgHr ? avgHr + 12 : 0);
+    const cadence = Number(raw.cadence) > 30 ? Math.round(Number(raw.cadence)) : 0;
     const elevationGain = Math.max(0, Math.round(Number(raw.elevationGain || raw.elevation || 0)));
-    const calories = Math.round(Number(raw.calories || Math.round(distance * 66)));
-
-    let splits = Array.isArray(raw.splits) ? raw.splits : [];
-    if (!splits.length) {
-      const fullKms = Math.max(1, Math.floor(distance));
-      splits = [];
-      for (let km = 1; km <= fullKms; km++) {
-        const delta = Math.round((fullKms / 2 - km) * 2.5);
-        const pSec = Math.max(180, avgPaceSec + delta);
-        splits.push({
-          km,
-          paceSec: pSec,
-          pace: formatPace(pSec),
-          hr: Math.min(maxHr, Math.max(120, avgHr - 8 + Math.round((km / fullKms) * 16))),
-          eleDiff: km % 3 === 0 ? 6 : km % 2 === 0 ? 2 : -2
-        });
-      }
-    } else {
-      splits = splits.map((s, idx) => {
-        const pSec = Math.round(Number(s.paceSec || avgPaceSec));
-        return {
-          km: Number(s.km || idx + 1),
-          paceSec: pSec,
-          pace: s.pace || formatPace(pSec),
-          hr: Math.round(Number(s.hr || avgHr)),
-          eleDiff: Math.round(Number(s.eleDiff || 0))
-        };
-      });
-    }
+    const calories = Number(raw.calories) > 0 ? Math.round(Number(raw.calories)) : Math.round(distance * 65);
 
     let gpsTrack = Array.isArray(raw.gpsTrack) ? raw.gpsTrack : [];
-    if (gpsTrack.length < 2) {
-      const fallbackCourse = DEMO_COURSES[demoCursor % DEMO_COURSES.length];
-      gpsTrack = interpolateWaypoints(fallbackCourse.waypoints, 64, durationSec);
-    } else {
-      gpsTrack = downsampleTrack(gpsTrack, 220);
+    gpsTrack = gpsTrack
+      .map((pt) => {
+        if (!pt) return null;
+        const lat = Number(Array.isArray(pt) ? pt[0] : (pt.lat ?? pt.latitude));
+        const lng = Number(Array.isArray(pt) ? pt[1] : (pt.lng ?? pt.lon ?? pt.longitude));
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || (Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001)) {
+          return null;
+        }
+        return {
+          lat: Number(lat.toFixed(6)),
+          lng: Number(lng.toFixed(6)),
+          ele: Number(Number(Array.isArray(pt) ? (pt[2] ?? 0) : (pt.ele ?? pt.elevation ?? 0)).toFixed(1)),
+          t: Math.max(0, Math.round(Number(pt.t ?? 0))),
+          hr: pt.hr && Number(pt.hr) > 35 ? Math.round(Number(pt.hr)) : 0,
+          paceSec: pt.paceSec && Number(pt.paceSec) > 100 ? Math.round(Number(pt.paceSec)) : 0
+        };
+      })
+      .filter(Boolean);
+
+    if (gpsTrack.length > 360) {
+      gpsTrack = downsampleTrack(gpsTrack, 360);
     }
-    const trackLen = Math.max(1, gpsTrack.length - 1);
-    gpsTrack = gpsTrack.map((pt, i) => {
-      const ratio = i / trackLen;
-      const ptHr = pt.hr && pt.hr > 40
-        ? Math.round(pt.hr)
-        : Math.min(maxHr, Math.max(115, Math.round(avgHr - 10 + ratio * 18 + Math.sin(i * 0.45) * 3)));
-      const ptPace = pt.paceSec && pt.paceSec > 120
-        ? Math.round(pt.paceSec)
-        : Math.max(180, Math.round(avgPaceSec + (0.5 - ratio) * 14 + Math.cos(i * 0.5) * 4));
+
+    let splits = Array.isArray(raw.splits) ? raw.splits : [];
+    if (!splits.length && gpsTrack.length >= 2) {
+      splits = computeSplitsFromPoints(gpsTrack);
+    }
+    splits = splits.map((s, idx) => {
+      const pSec = Math.round(Number(s.paceSec || avgPaceSec));
       return {
-        lat: Number(Number(pt.lat).toFixed(6)),
-        lng: Number(Number(pt.lng).toFixed(6)),
-        ele: Number(Number(pt.ele != null ? pt.ele : 20).toFixed(1)),
-        t: Math.round(Number(pt.t != null ? pt.t : ratio * durationSec)),
-        hr: ptHr,
-        paceSec: ptPace
+        km: Number(s.km || idx + 1),
+        distKm: s.distKm != null ? Number(s.distKm) : 1,
+        paceSec: pSec,
+        pace: s.pace || formatPace(pSec),
+        hr: Number(s.hr) > 35 ? Math.round(Number(s.hr)) : avgHr,
+        eleDiff: Math.round(Number(s.eleDiff || 0))
       };
     });
 
     const startTimeVal = raw.startTime || raw.time || now.time;
+    const platId = raw.source || selectedPlatform || getDefaultPlatformForOs();
     return {
       id: raw.id || `sync_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      hcSessionId: raw.hcSessionId || null,
+      routeNeedsConsent: Boolean(raw.routeNeedsConsent),
+      hasGps: gpsTrack.length >= 2,
       date: raw.date || now.date,
       startTime: startTimeVal,
       time: startTimeVal,
-      title: raw.title || '오늘의 러닝',
-      location: raw.location || '대한민국 러닝 코스',
-      source: raw.source || selectedPlatform,
-      sourceName: raw.sourceName || getPlatformMeta(raw.source || selectedPlatform).name,
+      title: raw.title || '러닝 기록',
+      location: raw.location || (gpsTrack.length >= 2 ? 'GPS 기록' : '실내/위치 정보 없음'),
+      source: platId,
+      sourceName: raw.sourceName || getPlatformMeta(platId).name,
       distance,
       distanceKm: distance,
       durationSec,
@@ -458,7 +356,7 @@
       elevationGain,
       elevation: elevationGain,
       calories,
-      weather: raw.weather || '맑음 14°C',
+      weather: raw.weather || '',
       shoeId: raw.shoeId || null,
       memo: raw.memo || '',
       splits,
@@ -467,39 +365,89 @@
     };
   }
 
-  function commitSyncedWorkout(rawWorkout, askShoe) {
-    const RG = getRG();
-    if (!RG || !RG.state) return null;
-    const syncState = ensureSyncState();
-    const workout = normalizeWorkout(rawWorkout);
+  function sortWorkoutsDesc(list) {
+    list.sort((a, b) => {
+      const ka = `${a.date || '0000-00-00'} ${a.startTime || a.time || '00:00'}`;
+      const kb = `${b.date || '0000-00-00'} ${b.startTime || b.time || '00:00'}`;
+      return kb.localeCompare(ka);
+    });
+  }
 
-    RG.state.workouts.unshift(workout);
-    if (syncState) {
-      syncState.lastSyncAt = new Date().toISOString();
-      syncState.lastSource = workout.sourceName;
-      if (syncState.connected && workout.source in syncState.connected) {
+  function upsertSyncedWorkouts(rawList, askShoeForLatest) {
+    const RG = getRG();
+    if (!RG || !RG.state || !Array.isArray(rawList) || !rawList.length) return { added: 0, updated: 0, latest: null };
+    const syncState = ensureSyncState();
+
+    let added = 0;
+    let updated = 0;
+    let latestAdded = null;
+
+    rawList.forEach((raw) => {
+      const workout = normalizeWorkout(raw);
+      const idx = RG.state.workouts.findIndex((w) => w.id === workout.id);
+      if (idx === -1) {
+        RG.state.workouts.push(workout);
+        added++;
+        if (!latestAdded) latestAdded = workout;
+      } else {
+        // 기존에 사용자가 지정한 신발·메모·제목 커스텀을 보존하면서 최신 정밀 스플릿/GPS로 갱신
+        const prev = RG.state.workouts[idx];
+        workout.shoeId = prev.shoeId || workout.shoeId;
+        workout.memo = prev.memo || workout.memo;
+        if (prev.gpsTrack && prev.gpsTrack.length >= 2 && workout.gpsTrack.length < 2) {
+          workout.gpsTrack = prev.gpsTrack;
+          workout.route = prev.route;
+          workout.hasGps = true;
+          workout.routeNeedsConsent = false;
+        }
+        RG.state.workouts[idx] = workout;
+        updated++;
+      }
+
+      if (syncState && syncState.connected && workout.source in syncState.connected) {
         syncState.connected[workout.source] = true;
       }
+      if (RG.state.syncConfig && RG.state.syncConfig.connected && workout.source in RG.state.syncConfig.connected) {
+        RG.state.syncConfig.connected[workout.source] = true;
+      }
+    });
+
+    sortWorkoutsDesc(RG.state.workouts);
+    const topWorkout = latestAdded || RG.state.workouts[0] || null;
+    if (syncState && topWorkout) {
+      syncState.lastSyncAt = new Date().toISOString();
+      syncState.lastSource = topWorkout.sourceName;
+    }
+    if (RG.state.syncConfig) {
+      RG.state.syncConfig.lastSyncAt = new Date().toISOString();
     }
 
     if (typeof RG.save === 'function') RG.save();
 
-    window.dispatchEvent(
-      new CustomEvent('rg:workout-synced', {
-        detail: { workout, askShoe: askShoe !== false }
-      })
-    );
+    if (topWorkout) {
+      window.dispatchEvent(
+        new CustomEvent('rg:workout-synced', {
+          detail: { workout: topWorkout, addedCount: added, updatedCount: updated, askShoe: Boolean(askShoeForLatest && added > 0) }
+        })
+      );
+    }
     window.dispatchEvent(
       new CustomEvent('rg:state-changed', {
-        detail: { source: MODULE_NAME, workout }
+        detail: { source: MODULE_NAME, workout: topWorkout }
       })
     );
 
-    if (typeof RG.toast === 'function') {
-      RG.toast(`⚡ ${workout.sourceName} ${workout.distance.toFixed(2)}km 동기화 완료!`);
-    }
     render();
-    return workout;
+    return { added, updated, latest: topWorkout };
+  }
+
+  function commitSyncedWorkout(rawWorkout, askShoe) {
+    const res = upsertSyncedWorkouts([rawWorkout], askShoe !== false);
+    const RG = getRG();
+    if (res.latest && RG && typeof RG.toast === 'function') {
+      RG.toast(`⚡ ${res.latest.sourceName} ${res.latest.distance.toFixed(2)}km 불러오기 완료!`);
+    }
+    return res.latest;
   }
 
   // ------------------------------------------------------------------------
@@ -936,31 +884,33 @@
   }
 
   // ------------------------------------------------------------------------
-  // Sync Actions (Direct Native Health Connect / HealthKit / Web Preview)
+  // Sync Actions (Direct Native Health Connect / Apple HealthKit)
   // ------------------------------------------------------------------------
   function runRealtimeSync(platformId) {
     if (isSyncing) return;
-    const targetPlatform = platformId || selectedPlatform || 'samsung';
+    const targetPlatform = platformId || selectedPlatform || getDefaultPlatformForOs();
     selectedPlatform = targetPlatform;
 
     const syncState = ensureSyncState();
     if (syncState) syncState.activePlatform = targetPlatform;
 
     const bridge = getNativeBridge();
-    const meta = getPlatformMeta(targetPlatform);
-
-    isSyncing = true;
-    render();
+    const RG = getRG();
 
     if (bridge && typeof bridge.syncTodayRuns === 'function') {
+      isSyncing = true;
+      render();
       try {
         const resStr = bridge.syncTodayRuns(targetPlatform);
         const res = resStr ? JSON.parse(resStr) : null;
-        if (res && res.ok && res.workout && !res.async) {
-          setTimeout(() => {
-            isSyncing = false;
+        if (res && res.ok && !res.async) {
+          isSyncing = false;
+          if (Array.isArray(res.workouts) && res.workouts.length) {
+            const summary = upsertSyncedWorkouts(res.workouts, true);
+            if (RG && RG.toast) RG.toast(`⚡ 러닝 기록 ${summary.added}건 새로 불러옴!`);
+          } else if (res.workout) {
             commitSyncedWorkout(res.workout, true);
-          }, 350);
+          }
           return;
         }
         // Async Android Health Connect / iOS HealthKit response arrives via window.onRunnergizerNativeSync
@@ -969,57 +919,34 @@
             isSyncing = false;
             render();
           }
-        }, 12000);
+        }, 18000);
         return;
       } catch (e) {
-        console.warn('[sync-engine] Native sync error, falling back:', e);
+        isSyncing = false;
+        render();
+        if (RG && RG.toast) RG.toast('연동 중 오류가 발생했어요. 권한 설정을 확인해 주세요.');
+        return;
       }
     }
 
-    // Web preview mode: realistic live sync simulation with real Korean GPS tracks + 1km splits
-    setTimeout(() => {
-      const course = DEMO_COURSES[demoCursor % DEMO_COURSES.length];
-      demoCursor = (demoCursor + 1) % DEMO_COURSES.length;
-      if (syncState) syncState.demoIndex = demoCursor;
+    // 웹 브라우저 환경: 가짜 기록을 넣지 않고 실제 연동 방법 안내
+    fileDrawerOpen = true;
+    render();
+    if (RG && RG.toast) {
+      RG.toast('모바일 앱에서 헬스 커넥트/Apple 건강과 직접 연동하거나, GPX·TCX·CSV 파일을 불러와 보세요!');
+    }
+  }
 
-      const factor = 0.985 + Math.random() * 0.03;
-      const dist = Number((course.distance * factor).toFixed(2));
-      const dur = Math.round(course.durationSec * factor);
-      const now = formatToday();
-
-      const splits = course.splitPaces.map((pSec, i) => {
-        const adjusted = Math.round(pSec * (0.99 + Math.random() * 0.02));
-        return {
-          km: i + 1,
-          paceSec: adjusted,
-          pace: formatPace(adjusted),
-          hr: course.splitHrs[i] || course.avgHr,
-          eleDiff: i % 3 === 0 ? 7 : i % 2 === 0 ? 2 : -3
-        };
-      });
-
-      const workout = {
-        date: now.date,
-        time: now.time,
-        title: course.title,
-        location: course.location,
-        weather: course.weather,
-        source: targetPlatform,
-        sourceName: `${meta.name} (${meta.sub})`,
-        distance: dist,
-        durationSec: dur,
-        avgPaceSec: Math.round(dur / dist),
-        avgHr: course.avgHr,
-        maxHr: course.maxHr,
-        cadence: course.cadence,
-        elevationGain: course.elevationGain,
-        splits,
-        gpsTrack: interpolateWaypoints(course.waypoints, 76, dur)
-      };
-
-      isSyncing = false;
-      commitSyncedWorkout(workout, true);
-    }, 620);
+  function requestExerciseRoute(hcSessionId) {
+    const bridge = getNativeBridge();
+    const RG = getRG();
+    if (bridge && typeof bridge.requestExerciseRoute === 'function' && hcSessionId) {
+      bridge.requestExerciseRoute(String(hcSessionId));
+      if (RG && RG.toast) RG.toast('📍 GPS 경로 접근 동의를 요청하고 있어요...');
+      return true;
+    }
+    if (RG && RG.toast) RG.toast('모바일 앱에서 GPS 경로 동의를 진행할 수 있어요.');
+    return false;
   }
 
   function handleFileUpload(file) {
@@ -1040,31 +967,6 @@
     reader.readAsText(file, 'UTF-8');
   }
 
-  function runSampleGpxParserTest() {
-    const baseMs = Date.now() - 1800 * 1000;
-    const wps = DEMO_COURSES[1].waypoints;
-    const pts = interpolateWaypoints(wps, 60, 1780);
-    const trkptsXml = pts.map((p, i) => {
-      const iso = new Date(baseMs + p.t * 1000).toISOString();
-      const hr = Math.round(140 + (i / pts.length) * 26);
-      const cad = 89;
-      return `      <trkpt lat="${p.lat}" lon="${p.lng}"><ele>${p.ele}</ele><time>${iso}</time><extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>${hr}</gpxtpx:hr><gpxtpx:cad>${cad}</gpxtpx:cad></gpxtpx:TrackPointExtension></extensions></trkpt>`;
-    }).join('\n');
-
-    const sampleGpx = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Runnergizer" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">
-  <trk>
-    <name>한강 반포 GPX 실파싱 테스트 런</name>
-    <trkseg>
-${trkptsXml}
-    </trkseg>
-  </trk>
-</gpx>`;
-
-    const parsed = parseGPX(sampleGpx, 'banpo_hanriver_sample.gpx');
-    commitSyncedWorkout(parsed, true);
-  }
-
   // ------------------------------------------------------------------------
   // Global Native Bridge Callbacks (Android Health Connect / iOS HealthKit)
   // ------------------------------------------------------------------------
@@ -1079,24 +981,59 @@ ${trkptsXml}
     isSyncing = false;
     try {
       const data = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
-      if (data && data.ok && data.workout) {
-        const RG = getRG();
-        const exists = RG && RG.state && Array.isArray(RG.state.workouts) &&
-          RG.state.workouts.some((w) => w.id === data.workout.id);
-        if (!exists) {
-          commitSyncedWorkout(data.workout, true);
-        } else {
-          if (RG && RG.toast) RG.toast('이미 최신 삼성헬스(Health Connect) 기록이 반영되어 있어요 ✅');
-          render();
+      const RG = getRG();
+      if (data && data.ok) {
+        const list = Array.isArray(data.workouts) && data.workouts.length
+          ? data.workouts
+          : (data.workout ? [data.workout] : []);
+        if (list.length) {
+          const summary = upsertSyncedWorkouts(list, true);
+          if (RG && RG.toast) {
+            if (summary.added > 0) {
+              RG.toast(`⚡ 실제 러닝 기록 ${summary.added}건을 불러왔어요!`);
+            } else if (summary.updated > 0) {
+              RG.toast(`✅ 최신 러닝 기록 ${summary.updated}건을 정확하게 갱신했어요!`);
+            } else {
+              RG.toast('이미 최신 기록이 모두 반영되어 있어요 ✅');
+            }
+          }
+          return;
         }
-      } else if (data && data.error) {
-        const RG = getRG();
-        if (RG && RG.toast) RG.toast(data.error);
-        render();
       }
+      if (data && data.error) {
+        if (RG && RG.toast) RG.toast(data.error);
+      }
+      render();
     } catch (_) {
       render();
     }
+  };
+
+  window.onRunnergizerRouteLoaded = function (payloadJson) {
+    try {
+      const data = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
+      const RG = getRG();
+      if (data && data.ok && data.workoutId && Array.isArray(data.gpsTrack) && data.gpsTrack.length >= 2) {
+        const workouts = (RG && RG.state && Array.isArray(RG.state.workouts)) ? RG.state.workouts : [];
+        const target = workouts.find((w) => w.id === data.workoutId || w.hcSessionId === data.hcSessionId);
+        if (target) {
+          const normalized = normalizeWorkout(Object.assign({}, target, {
+            gpsTrack: data.gpsTrack,
+            splits: Array.isArray(data.splits) && data.splits.length ? data.splits : target.splits,
+            elevationGain: data.elevationGain != null ? data.elevationGain : target.elevationGain,
+            location: data.location || target.location,
+            routeNeedsConsent: false
+          }));
+          Object.assign(target, normalized);
+          if (typeof RG.save === 'function') RG.save();
+          window.dispatchEvent(new CustomEvent('rg:state-changed', { detail: { source: MODULE_NAME, workout: target } }));
+          if (RG.toast) RG.toast(`📍 GPS 경로(${target.gpsTrack.length}개 지점)를 불러왔어요!`);
+          render();
+          return;
+        }
+      }
+      if (data && data.error && RG && RG.toast) RG.toast(data.error);
+    } catch (_) {}
   };
 
   window.onRunnergizerNativeFileLoaded = function (fileName, content) {
@@ -1362,7 +1299,63 @@ ${trkptsXml}
         color: var(--rg-orange, #FC4C02);
       }
 
-      /* Gear Sync Hub — Samsung Health Direct Hero */
+      .rgsync-live-pill.is-idle {
+        color: #6B7280;
+        background: #F3F4F6;
+        border-color: #E5E7EB;
+      }
+      .rgsync-live-dot.is-idle {
+        background: #9CA3AF;
+        box-shadow: none;
+      }
+      .rgsync-hub-hero {
+        position: relative;
+        overflow: hidden;
+        padding: 18px;
+        border-radius: var(--rg-radius-lg, 24px);
+        background: linear-gradient(145deg, #111827 0%, #1F2937 100%);
+        color: #FFFFFF;
+        box-shadow: var(--rg-shadow-md, 0 10px 28px rgba(11,15,23,0.12));
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .rgsync-hub-hero::after {
+        content: '';
+        position: absolute;
+        top: -36px;
+        right: -28px;
+        width: 140px;
+        height: 140px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(252,76,2,0.28), rgba(252,76,2,0) 70%);
+        pointer-events: none;
+      }
+      .rgsync-hub-primary {
+        width: 100%;
+        height: 46px;
+        border: 0;
+        border-radius: 14px;
+        background: linear-gradient(135deg, #FC4C02 0%, #FF6E30 100%);
+        color: #FFFFFF;
+        font-size: 14px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        box-shadow: 0 8px 20px rgba(252, 76, 2, 0.3);
+      }
+      .rgsync-hub-primary:active { transform: scale(0.98); }
+      .rgsync-hub-primary:disabled { opacity: 0.7; cursor: wait; }
+      .rgsync-route-btn {
+        margin-top: 6px;
+        border: 1px solid rgba(252, 76, 2, 0.35);
+        background: #FFF3ED;
+        color: #FC4C02;
+        border-radius: 8px;
+        padding: 4px 8px;
+        font-size: 11px;
+        font-weight: 800;
+      }
       .rgsync-hub-stack { display: flex; flex-direction: column; gap: 14px; }
       .rgsync-samsung-hero {
         position: relative;
@@ -1727,30 +1720,32 @@ ${trkptsXml}
     if (!slot) return;
     const syncState = ensureSyncState();
     const native = isNativeEnv();
+    const ordered = getOrderedPlatforms();
     const meta = getPlatformMeta(selectedPlatform);
+    const connected = hasAnyConnectedPlatform(syncState);
     const lastText = syncState && syncState.lastSyncAt
       ? `${syncState.lastSource || meta.name} · ${formatRelativeTime(syncState.lastSyncAt)}`
-      : native
-        ? `${meta.name} Health Connect 직접 연결 준비 완료`
-        : '삼성헬스 직접 연동 지원 · 웹에서 원탭 미리보기 가능';
+      : connected
+        ? `${meta.name} 연결됨 · 기록을 불러올 수 있어요`
+        : '연동된 헬스 앱이 없어요 · 아래에서 연결해 보세요';
 
     slot.innerHTML = `
       <div class="rgsync-home-bar">
         <div class="rgsync-home-top">
           <div class="rgsync-home-info">
-            <span class="rgsync-live-pill">
-              <span class="rgsync-live-dot ${isSyncing ? 'is-syncing' : ''}"></span>
-              ${native ? '삼성헬스 Health Connect 직접 연결' : '삼성헬스 직접 연결 (APK 지원)'}
+            <span class="rgsync-live-pill ${connected ? '' : 'is-idle'}">
+              <span class="rgsync-live-dot ${isSyncing ? 'is-syncing' : (connected ? '' : 'is-idle')}"></span>
+              ${connected ? '실시간 연동됨' : '연동 대기'}
             </span>
             <p class="rgsync-home-meta">${escapeHtml(lastText)}</p>
           </div>
           <button type="button" class="rg-btn rg-btn-ghost rg-btn-sm" data-rgsync-action="goto-hub">
-            연동 설정
+            연동 관리
           </button>
         </div>
 
         <div class="rgsync-chip-row">
-          ${PLATFORMS.map((p) => `
+          ${ordered.map((p) => `
             <button type="button"
               class="rgsync-chip ${p.id === selectedPlatform ? 'is-active' : ''}"
               data-rgsync-select="${p.id}">
@@ -1764,8 +1759,8 @@ ${trkptsXml}
             ${isSyncing
               ? '⏳ 기록 불러오는 중...'
               : native
-                ? `⚡ ${escapeHtml(meta.name)} 기록 바로 가져오기`
-                : `⚡ ${escapeHtml(meta.name)} 오늘 러닝 동기화`}
+                ? `⚡ ${escapeHtml(meta.name)} 기록 불러오기`
+                : `⚡ ${escapeHtml(meta.name)} 연동하기`}
           </button>
           <button type="button" class="rgsync-hub-btn" data-rgsync-action="open-file" title="GPX/TCX/CSV 파일">
             📂 파일
@@ -1784,81 +1779,86 @@ ${trkptsXml}
     const RG = getRG();
     const syncState = ensureSyncState();
     const native = isNativeEnv();
+    const os = detectClientOs();
     const installedMap = (nativeStatus && nativeStatus.installedApps) || {};
-    const permGranted = Boolean(nativeStatus && nativeStatus.permissionsGranted);
+    const permGranted = Boolean(nativeStatus && (nativeStatus.permissionsGranted || nativeStatus.authorized));
+    const connected = hasAnyConnectedPlatform(syncState);
     const workouts = (RG && RG.state && Array.isArray(RG.state.workouts)) ? RG.state.workouts : [];
-    const otherPlatforms = PLATFORMS.filter((p) => p.id !== 'samsung');
+    const orderedPlatforms = getOrderedPlatforms();
+    const activeMeta = getPlatformMeta(selectedPlatform);
+
+    const statusBadgeText = connected
+      ? (syncState && syncState.lastSyncAt ? formatRelativeTime(syncState.lastSyncAt) : '연결됨')
+      : '미연동';
+
+    const heroSub = os === 'ios'
+      ? 'Apple 건강(HealthKit)과 연결하면 내 러닝 거리·페이스·심박·GPS 경로가 자동으로 동기화됩니다.'
+      : os === 'android'
+        ? 'Health Connect와 연결하면 내 러닝 거리·페이스·심박·GPS 경로가 자동으로 동기화됩니다.'
+        : '아이폰(Apple 건강) · 안드로이드(Health Connect) 워치 및 러닝 앱 기록을 한곳에서 연동합니다.';
 
     slot.innerHTML = `
       <div class="rgsync-hub-stack">
-        <!-- 1순위 메인 히어로: 삼성헬스 직접 연결 (구글 드라이브 불필요!) -->
-        <div class="rgsync-samsung-hero">
+        <!-- 멀티플랫폼 통합 연동 카드 (iOS · Android 중립) -->
+        <div class="rgsync-hub-hero">
           <div class="rgsync-hero-top-row">
-            <span class="rgsync-direct-badge">
-              <span>💚</span>
-              <span>${native && permGranted ? '직접 연결 완료' : '구글 드라이브 없이 직접 연결'}</span>
+            <span class="rgsync-direct-badge" style="${connected ? '' : 'background:rgba(255,255,255,0.12);color:#E5E7EB;border-color:rgba(255,255,255,0.2);'}">
+              <span>${connected ? '●' : '○'}</span>
+              <span>${escapeHtml(statusBadgeText)}</span>
             </span>
             <span class="rgsync-env-pill">
-              ${native ? 'ANDROID APK LIVE' : 'APK 설치 시 직접 연결'}
+              ${os === 'ios' ? 'Apple 건강' : os === 'android' ? 'Health Connect' : 'iOS · Android'}
             </span>
           </div>
 
-          <h3 class="rgsync-samsung-title">삼성헬스 직접 연결 (Health Connect)</h3>
-          <p class="rgsync-samsung-desc">
-            ${native
-              ? '구글 드라이브를 거치지 않고 Android Health Connect 공식 SDK로 삼성헬스 러닝 거리·시간·심박·케이던스·GPS 코스를 바로 가져옵니다.'
-              : '실제 안드로이드 APK를 설치하면 구글 드라이브 없이 삼성헬스(Health Connect)와 직접 연결됩니다. 지금 웹에서도 아래 버튼으로 바로 체험해 보세요!'}
-          </p>
+          <h3 class="rgsync-samsung-title">워치 · 헬스 앱 실시간 연동</h3>
+          <p class="rgsync-samsung-desc">${escapeHtml(heroSub)}</p>
 
           <div class="rgsync-samsung-actions">
-            <button type="button" class="rgsync-samsung-primary" data-rgsync-sync-plat="samsung" ${isSyncing ? 'disabled' : ''}>
-              ${isSyncing && selectedPlatform === 'samsung'
-                ? '⏳ 삼성헬스 기록 불러오는 중...'
+            <button type="button" class="rgsync-hub-primary" data-rgsync-sync-plat="${escapeHtml(activeMeta.id)}" ${isSyncing ? 'disabled' : ''}>
+              ${isSyncing
+                ? '⏳ 내 러닝 기록 불러오는 중...'
                 : native
-                  ? (permGranted ? '💚 삼성헬스 러닝 기록 바로 가져오기' : '💚 삼성헬스 권한 허용 & 직접 연결')
-                  : '⚡ 오늘의 러닝 동기화 미리보기 (삼성헬스)'}
+                  ? (permGranted ? `⚡ ${escapeHtml(activeMeta.name)} 최근 기록 불러오기` : `⚡ ${escapeHtml(activeMeta.name)} 권한 허용 & 연결`)
+                  : `⚡ ${escapeHtml(activeMeta.name)} 기록 연결`}
             </button>
 
             ${native ? `
               <div class="rgsync-samsung-sub-row">
-                <button type="button" class="rgsync-samsung-sec" data-rgsync-action="open-samsung-health">
-                  ⚙️ 삼성헬스 연동 켜기
-                </button>
                 <button type="button" class="rgsync-samsung-sec" data-rgsync-action="open-hc-settings">
-                  🛡️ 헬스 커넥트 설정
+                  🛡️ ${os === 'ios' ? 'Apple 건강 설정' : '헬스 커넥트 설정'}
+                </button>
+                <button type="button" class="rgsync-samsung-sec" data-rgsync-action="request-perms">
+                  🔑 읽기 권한 다시 확인
                 </button>
               </div>
             ` : ''}
           </div>
-
-          <div class="rgsync-steps-strip">
-            <b>10초 직접 연결 방법:</b> ① 삼성헬스 앱 → 설정 → <b>헬스 커넥트</b> 켜기 → ② 러너자이져에서 <b>권한 허용</b> 한 번만 누르면 끝!
-          </div>
         </div>
 
-        <!-- 가민 · 나이키(NRC) · 스트라바 · 애플건강 직접 자동 연동 -->
+        <!-- 5대 플랫폼 동등 선택 (애플건강 · 삼성헬스 · 가민 · NRC · 스트라바) -->
         <div class="rg-card">
           <div class="rg-section-head">
             <div>
-              <h3 class="rg-section-title">워치 · 러닝 앱 직접 자동 연동</h3>
-              <p class="rg-section-sub">Health Connect(안드로이드) · HealthKit(아이폰) 경유 원탭 연동</p>
+              <h3 class="rg-section-title">지원 워치 · 러닝 앱</h3>
+              <p class="rg-section-sub">사용 중인 앱을 선택해 기록을 가져오세요</p>
             </div>
-            <span class="rg-badge">직접연동</span>
+            <span class="rg-badge">5개 앱 지원</span>
           </div>
 
           <div class="rgsync-grid">
-            ${otherPlatforms.map((p) => {
-              const isConnected = Boolean(
-                (syncState && syncState.connected && syncState.connected[p.id]) || installedMap[p.id]
-              );
+            ${orderedPlatforms.map((p) => {
+              const isConnected = Boolean(syncState && syncState.connected && syncState.connected[p.id]);
+              const isInstalled = Boolean(installedMap[p.id]);
               const isSelected = p.id === selectedPlatform;
               const showGuide = openGuideId === p.id;
+              const tagLabel = isConnected ? '연동됨' : (isInstalled ? '설치됨' : '미연동');
               return `
                 <div class="rgsync-plat-card ${isSelected ? 'is-selected' : ''}" data-rgsync-card="${p.id}">
                   <div class="rgsync-plat-head">
                     <div class="rgsync-plat-icon" style="background:${p.color}15;color:${p.color};">${p.icon}</div>
                     <span class="rgsync-status-tag ${isConnected ? 'is-on' : ''}">
-                      ${installedMap[p.id] ? '설치됨' : isConnected ? '준비됨' : p.badge}
+                      ${tagLabel}
                     </span>
                   </div>
                   <div>
@@ -1868,9 +1868,9 @@ ${trkptsXml}
                   ${showGuide ? `<div class="rgsync-guide-box">${escapeHtml(p.guide)}</div>` : ''}
                   <div class="rgsync-plat-btn-row">
                     <button type="button" class="rgsync-plat-btn" data-rgsync-sync-plat="${p.id}" ${isSyncing ? 'disabled' : ''}>
-                      ${isSyncing && isSelected ? '동기화 중...' : '⚡ 직접 동기화'}
+                      ${isSyncing && isSelected ? '불러오는 중...' : (isConnected ? '⚡ 동기화' : '연결하기')}
                     </button>
-                    <button type="button" class="rgsync-guide-toggle" data-rgsync-guide="${p.id}" title="10초 연결 방법">
+                    <button type="button" class="rgsync-guide-toggle" data-rgsync-guide="${p.id}" title="연결 방법">
                       ${showGuide ? '▲' : '?'}
                     </button>
                   </div>
@@ -1880,26 +1880,23 @@ ${trkptsXml}
           </div>
         </div>
 
-        <!-- 보조 기능 (접이식): GPX / TCX / CSV 파일 직접 가져오기 -->
+        <!-- 보조: GPX / TCX / CSV 파일 가져오기 -->
         <div class="rg-card">
           <div class="rgsync-collapse-head" data-rgsync-action="toggle-file-drawer">
             <div>
-              <h3 class="rg-section-title" style="font-size:14.5px;">📂 GPX · TCX · CSV 파일 직접 가져오기 <span style="font-size:11px;font-weight:700;color:var(--rg-muted);">(보조)</span></h3>
-              <p class="rg-section-sub">워치나 스트라바에서 내보낸 코스 파일이 있을 때만 펼쳐서 사용하세요</p>
+              <h3 class="rg-section-title" style="font-size:14.5px;">📂 GPX · TCX · CSV 파일 가져오기</h3>
+              <p class="rg-section-sub">워치나 러닝 앱에서 내보낸 기록 파일을 직접 추가할 수 있어요</p>
             </div>
             <span class="rg-badge">${fileDrawerOpen ? '접기 ▲' : '열기 ▼'}</span>
           </div>
 
           ${fileDrawerOpen ? `
             <div class="rgsync-dropzone" id="rgsync-dropzone" data-rgsync-action="open-gear-file">
-              <p class="rgsync-drop-title">📂 GPX / TCX / CSV 파일 선택 또는 끌어놓기</p>
-              <p class="rgsync-drop-sub">거리 · 페이스 · 심박 · 케이던스 · 고도 · 1km 스플릿 · GPS 경로 자동 분석</p>
+              <p class="rgsync-drop-title">📂 GPX / TCX / CSV 파일 선택</p>
+              <p class="rgsync-drop-sub">거리 · 구간 페이스 · 심박 · 케이던스 · 고도 · GPS 경로 자동 분석</p>
               <div class="rgsync-row-gap" style="justify-content:center;">
                 <button type="button" class="rg-btn rg-btn-primary rg-btn-sm" data-rgsync-action="open-gear-file">
-                  파일 선택
-                </button>
-                <button type="button" class="rg-btn rg-btn-secondary rg-btn-sm" data-rgsync-action="sample-gpx">
-                  샘플 GPX 테스트
+                  파일 선택하기
                 </button>
               </div>
             </div>
@@ -1907,126 +1904,84 @@ ${trkptsXml}
           ` : ''}
         </div>
 
-        <!-- 최근 동기화 기록 -->
+        <!-- 불러온 내 러닝 기록 -->
         <div class="rg-card">
           <div class="rg-section-head">
             <div>
-              <h3 class="rg-section-title">최근 동기화된 러닝</h3>
-              <p class="rg-section-sub">동기화 즉시 신발 마일리지 · AI 코치 · SNS 릴스에 반영됩니다</p>
+              <h3 class="rg-section-title">동기화된 내 러닝 기록</h3>
+              <p class="rg-section-sub">불러온 기록은 주간 플랜 · AI 코치 · SNS 릴스에 바로 반영돼요</p>
             </div>
             <span class="rg-badge">${workouts.length}건</span>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;">
-            ${workouts.slice(0, 4).map((w) => `
+            ${workouts.slice(0, 8).map((w) => `
               <div class="rgsync-recent-item">
                 <div class="rgsync-recent-left">
                   <div class="rgsync-recent-title">${escapeHtml(w.title || '러닝 기록')}</div>
                   <div class="rgsync-recent-meta">
-                    ${escapeHtml(w.date || '')} · ${escapeHtml(w.sourceName || w.source || '동기화')}
-                    ${w.gpsTrack && w.gpsTrack.length ? ` · GPS ${w.gpsTrack.length}pt` : ''}
+                    ${escapeHtml(w.date || '')}${w.startTime ? ' ' + escapeHtml(w.startTime) : ''} · ${escapeHtml(w.sourceName || w.source || '동기화')}
+                    ${w.gpsTrack && w.gpsTrack.length >= 2 ? ` · 📍GPS ${w.gpsTrack.length}pt` : ''}
                   </div>
+                  ${w.routeNeedsConsent && w.hcSessionId && native ? `
+                    <button type="button" class="rgsync-route-btn" data-rgsync-route-id="${escapeHtml(w.hcSessionId)}">
+                      📍 GPS 경로 가져오기 (1회 동의)
+                    </button>
+                  ` : ''}
                 </div>
                 <div>
                   <div class="rgsync-recent-dist">${Number(w.distance || w.distanceKm || 0).toFixed(2)} km</div>
-                  <div class="rgsync-recent-pace">${escapeHtml(w.avgPace || w.pace || formatPace(w.avgPaceSec))}/km · ❤${w.avgHr || '-'}</div>
+                  <div class="rgsync-recent-pace">${escapeHtml(w.avgPace || w.pace || formatPace(w.avgPaceSec))}/km${w.avgHr ? ` · ❤${w.avgHr}` : ''}</div>
                 </div>
               </div>
-            `).join('') || `<p class="rg-section-sub" style="text-align:center;padding:12px 0;">아직 동기화된 기록이 없습니다. 위 버튼으로 첫 기록을 불러와 보세요!</p>`}
+            `).join('') || `<p class="rg-section-sub" style="text-align:center;padding:14px 0;">아직 불러온 러닝 기록이 없어요.<br>위에서 사용 중인 헬스 앱을 연결해 첫 기록을 가져와 보세요!</p>`}
           </div>
         </div>
 
-        <!-- 자동 OTA 업데이트 상태 카드 -->
+        <!-- 접이식: 백업 · 업데이트 · 앱 관리 -->
         <div class="rg-card">
-          <div class="rg-section-head">
+          <div class="rgsync-collapse-head" data-rgsync-action="toggle-advanced-drawer">
             <div>
-              <h3 class="rg-section-title">🔄 자동 업데이트 상태</h3>
-              <p class="rg-section-sub">
-                현재 버전 v${escapeHtml((otaStatus && otaStatus.appliedVersionName) || '2.1.0')}
-                ${otaStatus && otaStatus.otaActive ? ' (자동 OTA 적용됨)' : ' (내장 기본)'}
-              </p>
+              <h3 class="rg-section-title" style="font-size:14.5px;">⚙️ 데이터 백업 · 앱 업데이트</h3>
+              <p class="rg-section-sub">기록 JSON 백업/복원 및 버전 관리 (v${escapeHtml((otaStatus && otaStatus.appliedVersionName) || '2.2.0')})</p>
             </div>
-            <span class="rgsync-sec-ok">자동 업데이트 ON</span>
+            <span class="rg-badge">${advancedDrawerOpen ? '접기 ▲' : '열기 ▼'}</span>
           </div>
-          <div class="rgsync-btn-pair">
-            <button type="button" class="rg-btn rg-btn-primary rg-btn-sm" data-rgsync-action="check-ota-now" style="height:40px;">
-              ⚡ 지금 업데이트 확인
-            </button>
-            <button type="button" class="rg-btn rg-btn-ghost rg-btn-sm" data-rgsync-action="rollback-ota" style="height:40px;">
-              ↩️ 초기 내장 버전 복구
-            </button>
-          </div>
-          ${otaStatus && otaStatus.lastResult ? `<p class="rg-section-sub" style="margin-top:8px;">상태: ${escapeHtml(otaStatus.lastResult)}</p>` : ''}
 
-          <div style="margin-top:11px;padding-top:10px;border-top:1px solid var(--rg-border-soft, rgba(17,24,39,0.06));">
-            <div class="rgsync-collapse-head" data-rgsync-action="toggle-ota-drawer">
-              <span style="font-size:11.5px;font-weight:700;color:var(--rg-muted);">⚙️ 고급 설정 (자동 연결 주소 변경)</span>
-              <span style="font-size:11px;font-weight:700;color:var(--rg-orange);">${otaDrawerOpen ? '접기 ▲' : '열기 ▼'}</span>
-            </div>
-            ${otaDrawerOpen ? `
-              <p class="rg-section-sub" style="margin:6px 0 8px;">APK 설치 시 내 GitHub 저장소가 자동 연결됩니다. 다른 주소를 쓸 때만 입력하세요.</p>
-              <div class="rgsync-row-gap">
-                <input type="url" class="rg-input" id="rgsync-ota-url" placeholder="https://아이디.github.io/runnergizer/ota-manifest.json" value="${escapeHtml((otaStatus && otaStatus.manifestOverride) || '')}" style="height:38px;font-size:12px;" />
-                <button type="button" class="rg-btn rg-btn-primary rg-btn-sm" data-rgsync-action="save-ota-url" style="height:38px;flex-shrink:0;">적용</button>
+          ${advancedDrawerOpen ? `
+            <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px;">
+              <div class="rgsync-btn-pair">
+                <button type="button" class="rg-btn rg-btn-primary rg-btn-sm" data-rgsync-action="export-backup" style="height:40px;">
+                  💾 백업 저장
+                </button>
+                <button type="button" class="rg-btn rg-btn-secondary rg-btn-sm" data-rgsync-action="import-backup" style="height:40px;">
+                  📥 백업 복원
+                </button>
               </div>
-            ` : ''}
-          </div>
-        </div>
+              <input type="file" id="rgsync-backup-file-input" accept=".json,application/json" style="display:none" />
 
-        <!-- 앱 데이터 JSON 백업 / 복원 -->
-        <div class="rg-card">
-          <div class="rg-section-head">
-            <div>
-              <h3 class="rg-section-title">💾 앱 데이터 JSON 백업 / 복원</h3>
-              <p class="rg-section-sub">기기 변경·재설치 때도 내 러닝 기록·신발·목표를 1초 만에 복원</p>
-            </div>
-            <span class="rg-badge">안전보관</span>
-          </div>
-          <div class="rgsync-btn-pair">
-            <button type="button" class="rg-btn rg-btn-primary rg-btn-sm" data-rgsync-action="export-backup" style="height:40px;">
-              💾 지금 백업 저장
-            </button>
-            <button type="button" class="rg-btn rg-btn-secondary rg-btn-sm" data-rgsync-action="import-backup" style="height:40px;">
-              📥 백업 파일 복원
-            </button>
-          </div>
-          <input type="file" id="rgsync-backup-file-input" accept=".json,application/json" style="display:none" />
-        </div>
-
-        <!-- 최신폰(Android 14/15/16 · 갤럭시 One UI) 설치·보안 체크리스트 -->
-        <div class="rg-card">
-          <div class="rg-section-head">
-            <div>
-              <h3 class="rg-section-title">🛡️ 최신폰 설치 · 보안 체크리스트</h3>
-              <p class="rg-section-sub">Android 14/15/16 · 갤럭시 One UI 보안 규격 완벽 대응</p>
-            </div>
-            <button type="button" class="rg-btn rg-btn-ghost rg-btn-sm" data-rgsync-action="toggle-sec-guide">
-              ${securityGuideOpen ? '닫기 ▲' : '설치 도움말'}
-            </button>
-          </div>
-          <div class="rgsync-sec-list">
-            <div class="rgsync-sec-item">
-              <span>🔒 HTTPS 전용 통신 (평문 HTTP 차단)</span>
-              <span class="rgsync-sec-ok">적용됨</span>
-            </div>
-            <div class="rgsync-sec-item">
-              <span>🚫 민감 위험 권한 0개 (SMS·접근성 미요구)</span>
-              <span class="rgsync-sec-ok">안전</span>
-            </div>
-            <div class="rgsync-sec-item">
-              <span>💚 Android 14+ Health Connect 공식 규격</span>
-              <span class="rgsync-sec-ok">준수</span>
-            </div>
-            <div class="rgsync-sec-item">
-              <span>🔁 고정 서명 + 자동 버전 증가 (덮어쓰기 업데이트)</span>
-              <span class="rgsync-sec-ok">지원</span>
-            </div>
-          </div>
-          ${securityGuideOpen ? `
-            <div class="rgsync-tip-box">
-              <b>갤럭시 최신폰 설치가 막힐 때 (10초 해결):</b><br>
-              1. <b>설정 → 보안 및 개인정보 보호 → 보안 위험 자동 차단</b> 잠시 끄기 → APK 설치 → 다시 켜기<br>
-              2. Google Play Protect 팝업이 뜨면 <b>[세부정보 더보기] → [무시하고 설치]</b> 선택<br>
-              3. GitHub 고정 서명키를 1회 등록하면 다음 업데이트부터는 지우지 않고 바로 덮어쓰기 됩니다!
+              ${native ? `
+                <div class="rgsync-btn-pair">
+                  <button type="button" class="rg-btn rg-btn-secondary rg-btn-sm" data-rgsync-action="check-ota-now" style="height:38px;">
+                    🔄 업데이트 확인
+                  </button>
+                  <button type="button" class="rg-btn rg-btn-ghost rg-btn-sm" data-rgsync-action="rollback-ota" style="height:38px;">
+                    ↩️ 기본 버전 복구
+                  </button>
+                </div>
+                ${otaStatus && otaStatus.lastResult ? `<p class="rg-section-sub">${escapeHtml(otaStatus.lastResult)}</p>` : ''}
+                <div>
+                  <div class="rgsync-collapse-head" data-rgsync-action="toggle-ota-drawer">
+                    <span style="font-size:11.5px;font-weight:700;color:var(--rg-muted);">고급: 업데이트 주소 변경</span>
+                    <span style="font-size:11px;font-weight:700;color:var(--rg-orange);">${otaDrawerOpen ? '접기 ▲' : '열기 ▼'}</span>
+                  </div>
+                  ${otaDrawerOpen ? `
+                    <div class="rgsync-row-gap" style="margin-top:6px;">
+                      <input type="url" class="rg-input" id="rgsync-ota-url" placeholder="https://.../ota-manifest.json" value="${escapeHtml((otaStatus && otaStatus.manifestOverride) || '')}" style="height:38px;font-size:12px;" />
+                      <button type="button" class="rg-btn rg-btn-primary rg-btn-sm" data-rgsync-action="save-ota-url" style="height:38px;flex-shrink:0;">적용</button>
+                    </div>
+                  ` : ''}
+                </div>
+              ` : ''}
             </div>
           ` : ''}
         </div>
@@ -2072,6 +2027,13 @@ ${trkptsXml}
       });
     });
 
+    root.querySelectorAll('[data-rgsync-route-id]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        requestExerciseRoute(btn.getAttribute('data-rgsync-route-id'));
+      });
+    });
+
     root.querySelectorAll('[data-rgsync-action]').forEach((el) => {
       el.addEventListener('click', (e) => {
         const action = el.getAttribute('data-rgsync-action');
@@ -2086,11 +2048,12 @@ ${trkptsXml}
         } else if (action === 'toggle-file-drawer') {
           fileDrawerOpen = !fileDrawerOpen;
           renderGearSync();
-        } else if (action === 'open-samsung-health') {
-          if (bridge && typeof bridge.openSamsungHealthSyncSettings === 'function') {
-            bridge.openSamsungHealthSyncSettings();
-          } else if (bridge && typeof bridge.openPartnerApp === 'function') {
-            bridge.openPartnerApp('samsung');
+        } else if (action === 'toggle-advanced-drawer') {
+          advancedDrawerOpen = !advancedDrawerOpen;
+          renderGearSync();
+        } else if (action === 'request-perms') {
+          if (bridge && typeof bridge.requestHealthPermissions === 'function') {
+            bridge.requestHealthPermissions();
           }
         } else if (action === 'open-hc-settings') {
           if (bridge && typeof bridge.openHealthConnectSettings === 'function') {
@@ -2111,9 +2074,6 @@ ${trkptsXml}
             const inp = root.querySelector('#rgsync-gear-file-input');
             if (inp) inp.click();
           }
-        } else if (action === 'sample-gpx') {
-          e.stopPropagation();
-          runSampleGpxParserTest();
         } else if (action === 'export-backup') {
           exportAppBackup();
         } else if (action === 'import-backup') {
@@ -2123,9 +2083,6 @@ ${trkptsXml}
             const bInp = root.querySelector('#rgsync-backup-file-input');
             if (bInp) bInp.click();
           }
-        } else if (action === 'toggle-sec-guide') {
-          securityGuideOpen = !securityGuideOpen;
-          renderGearSync();
         } else if (action === 'toggle-ota-drawer') {
           otaDrawerOpen = !otaDrawerOpen;
           renderGearSync();
@@ -2135,7 +2092,7 @@ ${trkptsXml}
             bridge.checkOtaUpdateNow();
             if (RG && RG.toast) RG.toast('⚡ 최신 자동 업데이트를 확인하고 있어요...');
           } else {
-            if (RG && RG.toast) RG.toast('웹 미리보기에서는 이미 최신 버전입니다 (APK에서 자동 OTA 동작) ✅');
+            if (RG && RG.toast) RG.toast('이미 최신 버전입니다 ✅');
           }
         } else if (action === 'rollback-ota') {
           const RG = getRG();
@@ -2152,10 +2109,8 @@ ${trkptsXml}
           if (urlEl && bridge && typeof bridge.setOtaUrl === 'function') {
             const ok = bridge.setOtaUrl(urlEl.value.trim());
             if (RG && RG.toast) {
-              RG.toast(ok ? '⚡ OTA 주소를 저장하고 업데이트를 확인했어요!' : 'https:// 로 시작하는 보안 주소만 입력할 수 있어요.');
+              RG.toast(ok ? '⚡ 업데이트 주소를 저장했어요!' : 'https:// 로 시작하는 주소만 입력할 수 있어요.');
             }
-          } else if (RG && RG.toast) {
-            RG.toast('안드로이드 APK에서 적용되는 고급 설정입니다.');
           }
         }
       });
@@ -2231,7 +2186,7 @@ ${trkptsXml}
     parseCSV,
     parseWorkoutFileContent,
     runRealtimeSync,
-    runSampleGpxParserTest
+    requestExerciseRoute
   };
 
   function register() {

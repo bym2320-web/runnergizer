@@ -46,6 +46,7 @@
     },
     // Reel studio options
     mapMode: 'satellite', // 'satellite' | 'dark'
+    reelTheme: 'pace', // 'pace' (삼성헬스/영상 스타일 페이스 컬러) | 'energy' (러너자이져 오렌지)
     speed: 1, // 1 | 1.5 | 2
     progress: 0.72, // 0..1 preview position
     isPlaying: false,
@@ -289,9 +290,9 @@
     }
     if (raw.shoeName) return raw.shoeName;
     if (raw.shoe && typeof raw.shoe === 'string') return raw.shoe;
-    if (raw.shoe && typeof raw.shoe === 'object') return raw.shoe.model || raw.shoe.name || '노바블라스트 5';
+    if (raw.shoe && typeof raw.shoe === 'object') return raw.shoe.model || raw.shoe.name || '';
     const def = Array.isArray(shoes) ? shoes.find((s) => s.isDefault) || shoes[0] : null;
-    return def ? def.model || def.name || '노바블라스트 5' : '노바블라스트 5';
+    return def ? (def.model || def.name || '') : '미지정';
   }
 
   function isValidCoord(lat, lng) {
@@ -302,7 +303,7 @@
     return true;
   }
 
-  function normalizeTrackWithMeta(rawTrack, distanceKm, seedIdx) {
+  function normalizeTrackWithMeta(rawTrack) {
     if (Array.isArray(rawTrack) && rawTrack.length >= 2) {
       const mapped = rawTrack
         .map((p, idx) => {
@@ -311,7 +312,7 @@
             const lat = Number(p[0]);
             const lng = Number(p[1]);
             if (!isValidCoord(lat, lng)) return null;
-            return { lat, lng, ele: Number(p[2] || 30), t: idx };
+            return { lat, lng, ele: Number(p[2] || 0), t: idx, hr: 0, paceSec: 0 };
           }
           if (typeof p === 'object') {
             const lat = Number(p.lat ?? p.latitude);
@@ -320,9 +321,10 @@
             return {
               lat,
               lng,
-              ele: Number(p.ele ?? p.elevation ?? 30),
+              ele: Number(p.ele ?? p.elevation ?? 0),
               t: Number(p.t ?? idx),
-              hr: Number(p.hr ?? p.heartRate ?? 0) || null
+              hr: Number(p.hr ?? p.heartRate ?? 0) || 0,
+              paceSec: Number(p.paceSec ?? 0) || 0
             };
           }
           return null;
@@ -332,7 +334,7 @@
         return { track: mapped, isReal: true };
       }
     }
-    return { track: synthesizeTrack(distanceKm, seedIdx), isReal: false };
+    return { track: [], isReal: false };
   }
 
   function synthesizeTrackAround(centerLat, centerLng, distanceKm) {
@@ -409,86 +411,64 @@
   function getWorkouts() {
     const RG = getRG();
     const rawList = RG?.state?.workouts;
-    if (Array.isArray(rawList) && rawList.length > 0) {
-      return rawList.map((w, idx) => {
-        const distance = Number(w.distance ?? w.distanceKm ?? w.km ?? 7.01) || 7.01;
-        const avgPaceSec = w.avgPaceSec
-          ? Number(w.avgPaceSec)
-          : w.avgPace || w.pace
-          ? parsePaceToSec(w.avgPace || w.pace)
-          : w.durationSec || w.duration
-          ? Math.round(parseDurationToSec(w.durationSec ?? w.duration, distance, 332) / Math.max(0.1, distance))
-          : 332;
-        const durationSec = parseDurationToSec(w.durationSec ?? w.duration ?? w.movingTime, distance, avgPaceSec);
-        const avgHr = Number(w.avgHr ?? w.avgHeartRate ?? w.heartRate ?? w.hr ?? 144) || 144;
-        const cadence = Number(w.cadence ?? w.avgCadence ?? w.spm ?? 174) || 174;
-        const elevationGain = Number(w.elevationGain ?? w.elevation ?? w.elevGain ?? w.ascent ?? 12);
-        const calories = Number(w.calories ?? w.kcal ?? Math.round(distance * 68)) || Math.round(distance * 68);
-        const splits = normalizeSplits(w.splits, distance, avgPaceSec, avgHr);
-        const rawGps = w.gpsTrack || w.route || w.routePoints || w.gps || w.track || w.coords;
-        const trackMeta = normalizeTrackWithMeta(rawGps, distance, idx);
-        const gpsTrack = trackMeta.track;
-        const gpsSource = trackMeta.isReal ? 'real' : 'sample';
-        const aiScore = Number(w.aiScore ?? w.score ?? 0) || computeAiScore({ avgHr, cadence }, splits);
-
-        const dateObj = parseDateWithTime(w.date, w.startTime);
-        const hour = dateObj.getHours();
-        const timeOfDay =
-          w.timeOfDay || (hour < 11 ? '오전 러닝' : hour < 17 ? '오후 러닝' : '야간 러닝');
-
-        return {
-          id: w.id || `w-${idx}`,
-          title: w.title || w.name || `${distance.toFixed(2)}km 러닝`,
-          date: dateObj.toISOString(),
-          timeLabel: w.timeLabel || null,
-          timeOfDay,
-          distance,
-          durationSec,
-          avgPaceSec,
-          avgHr,
-          cadence,
-          elevationGain: Number.isFinite(elevationGain) ? Math.round(elevationGain) : 6,
-          calories,
-          location: w.location || w.place || w.city || 'Buk-gu, Daegu',
-          weather: w.weather || '대체로 맑음 11°C',
-          shoeName: resolveShoeName(w),
-          aiScore,
-          splits,
-          gpsTrack,
-          gpsSource
-        };
-      });
+    if (!Array.isArray(rawList) || rawList.length === 0) {
+      return [];
     }
+    return rawList.map((w, idx) => {
+      const distance = Number(w.distance ?? w.distanceKm ?? w.km ?? 0) || 0;
+      const avgPaceSec = w.avgPaceSec
+        ? Number(w.avgPaceSec)
+        : w.avgPace || w.pace
+        ? parsePaceToSec(w.avgPace || w.pace)
+        : w.durationSec || w.duration
+        ? Math.round(parseDurationToSec(w.durationSec ?? w.duration, distance || 1, 330) / Math.max(0.1, distance || 1))
+        : 330;
+      const durationSec = parseDurationToSec(w.durationSec ?? w.duration ?? w.movingTime, distance || 1, avgPaceSec);
+      const avgHr = Number(w.avgHr ?? w.avgHeartRate ?? w.heartRate ?? w.hr ?? 0) || 0;
+      const cadence = Number(w.cadence ?? w.avgCadence ?? w.spm ?? 0) || 0;
+      const elevationGain = Number(w.elevationGain ?? w.elevation ?? w.elevGain ?? w.ascent ?? 0);
+      const calories = Number(w.calories ?? w.kcal ?? Math.round(distance * 65)) || Math.round(distance * 65);
+      const splits = normalizeSplits(w.splits, distance || 1, avgPaceSec, avgHr);
+      const rawGps = w.gpsTrack || w.route || w.routePoints || w.gps || w.track || w.coords;
+      const trackMeta = normalizeTrackWithMeta(rawGps);
+      const gpsTrack = trackMeta.track;
+      const gpsSource = trackMeta.isReal ? 'real' : 'none';
+      const aiScore = Number(w.aiScore ?? w.score ?? 0) || computeAiScore({ avgHr: avgHr || 150, cadence: cadence || 174 }, splits);
 
-    // Standalone rich fallback workout if core.js hasn't populated workouts yet
-    const fallbackDist = 10.01;
-    const fallbackPace = 325;
-    return [
-      {
-        id: 'sample-sns-1',
-        title: '대구 신천 10K 빌드업',
-        date: '2026-12-04T11:20:00',
-        timeLabel: '오전 11:20',
-        timeOfDay: '오전 러닝',
-        distance: fallbackDist,
-        durationSec: 3255,
-        avgPaceSec: fallbackPace,
-        avgHr: 147,
-        cadence: 176,
-        elevationGain: 18,
-        calories: 720,
-        location: 'Buk-gu, Daegu',
-        weather: '대체로 맑음 11°C',
-        shoeName: '노바블라스트 5',
-        aiScore: 98,
-        splits: synthesizeSplits(fallbackDist, fallbackPace, 147),
-        gpsTrack: synthesizeTrack(fallbackDist, 0)
-      }
-    ];
+      const dateObj = parseDateWithTime(w.date, w.startTime || w.time);
+      const hour = dateObj.getHours();
+      const timeOfDay =
+        w.timeOfDay || (hour < 11 ? '오전 러닝' : hour < 17 ? '오후 러닝' : '야간 러닝');
+
+      return {
+        id: w.id || `w-${idx}`,
+        hcSessionId: w.hcSessionId || null,
+        routeNeedsConsent: Boolean(w.routeNeedsConsent),
+        title: w.title || w.name || `${distance.toFixed(2)}km 러닝`,
+        date: dateObj.toISOString(),
+        timeLabel: w.timeLabel || null,
+        timeOfDay,
+        distance,
+        durationSec,
+        avgPaceSec,
+        avgHr,
+        cadence,
+        elevationGain: Number.isFinite(elevationGain) ? Math.round(elevationGain) : 0,
+        calories,
+        location: w.location || w.place || w.city || (trackMeta.isReal ? 'GPS 야외 코스' : (w.sourceName || '러닝 기록')),
+        weather: w.weather || '',
+        shoeName: resolveShoeName(w),
+        aiScore,
+        splits,
+        gpsTrack,
+        gpsSource
+      };
+    });
   }
 
   function getSelectedWorkout() {
     const list = getWorkouts();
+    if (!list.length) return null;
     if (ui.selectedWorkoutIdx >= list.length) ui.selectedWorkoutIdx = 0;
     const base = list[ui.selectedWorkoutIdx] || list[0];
     if (ui.subMode === 'reel' && ui.customTrack && Array.isArray(ui.customTrack.track) && ui.customTrack.track.length >= 2) {
@@ -505,22 +485,22 @@
   function getPrimaryGoal() {
     const RG = getRG();
     const g = RG?.state?.primaryGoal || RG?.state?.goals?.[0];
-    if (g) {
-      const name = g.name || g.title || '2027 대구마라톤';
-      const dist = g.distance || g.dist || 'Full';
-      const date = g.date || '2027-02-28';
+    if (g && (g.name || g.title)) {
+      const name = g.name || g.title;
+      const dist = g.distance || g.dist || '';
+      const date = g.date || '';
       return {
         name,
         dist,
         date,
-        dDay: computeDDay(date)
+        dDay: date ? computeDDay(date) : ''
       };
     }
     return {
-      name: '2027 대구마라톤',
-      dist: 'Full',
-      date: '2027-02-28',
-      dDay: computeDDay('2027-02-28')
+      name: 'RUNNERGIZER',
+      dist: '',
+      date: '',
+      dDay: ''
     };
   }
 
@@ -569,111 +549,43 @@
   // ---------------------------------------------------------------------------
   function ensureFeedData() {
     const RG = getRG();
-    const defaults = [
-      {
-        id: 'crew-1',
-        author: '한강번개러너',
-        avatarColor: '#FC4C02',
-        timeAgo: '24분 전',
-        location: '서울 반포한강공원',
-        distance: 12.4,
-        pace: "4'58\"",
-        duration: '1:01:35',
-        shoe: '슈퍼블라스트 2',
-        aiScore: 96,
-        tag: '#완충러닝',
-        comment: '초반 참고 후반 네거티브 스플릿 성공! 오늘 다리 엄청 가볍네요 ⚡',
-        cheers: 18,
-        energies: 11,
-        likedFire: false,
-        likedBolt: false,
-        routeSeed: 1,
-        comments: [
-          { author: '대구질주남', text: '4분대 네거티브 미쳤다 🔥🔥', time: '12분 전' },
-          { author: '마라톤입문', text: '슈퍼블라스트2 후기 궁금해요!', time: '5분 전' }
-        ]
-      },
-      {
-        id: 'crew-2',
-        author: '부산브릿지완주러',
-        avatarColor: '#F59E0B',
-        timeAgo: '2시간 전',
-        location: '부산 광안리 해변',
-        distance: 7.01,
-        pace: "5'32\"",
-        duration: '38:51',
-        shoe: '노바블라스트 5',
-        aiScore: 100,
-        tag: '#대회준비',
-        comment: 'D-5 테이퍼링 셰이크아웃 런! 심박 141로 완벽 제어 완료 🔋',
-        cheers: 31,
-        energies: 24,
-        likedFire: true,
-        likedBolt: false,
-        routeSeed: 2,
-        comments: [{ author: '러너코치킴', text: '컨디션 최상이네요! 대회 화이팅 🙌', time: '1시간 전' }]
-      },
-      {
-        id: 'crew-3',
-        author: '신천새벽러너',
-        avatarColor: '#0EA5E9',
-        timeAgo: '어제',
-        location: '대구 북구 신천대로',
-        distance: 15.2,
-        pace: "5'18\"",
-        duration: '1:20:33',
-        shoe: '아디오스 프로 4',
-        aiScore: 93,
-        tag: '#LSD',
-        comment: '일요일 아침 장거리 LSD 클리어! 다음 주엔 20K 도전합니다 💪',
-        cheers: 22,
-        energies: 15,
-        likedFire: false,
-        likedBolt: false,
-        routeSeed: 3,
-        comments: []
-      }
-    ];
-
-    if (!RG || !RG.state) return defaults;
-    if (!Array.isArray(RG.state.feed) || RG.state.feed.length === 0) {
-      RG.state.feed = defaults;
-    } else {
-      const palette = ['#FC4C02', '#F59E0B', '#0EA5E9', '#10B981', '#8B5CF6'];
-      // Normalize pre-existing core.js feed items cleanly while preserving properties
-      RG.state.feed = RG.state.feed.map((p, idx) => {
-        const paceSec = p.avgPaceSec || (p.avgPace ? parsePaceToSec(p.avgPace) : p.pace ? parsePaceToSec(p.pace) : 330);
-        const dist = Number(p.distance ?? p.distanceKm ?? 5.0) || 5.0;
-        const durSec = p.durationSec || Math.round(dist * paceSec);
-        return {
-          id: p.id || `feed-${idx}`,
-          author: p.author || p.user || p.nickname || '러너',
-          avatarColor: p.avatarColor || palette[idx % palette.length],
-          timeAgo: p.timeAgo || p.time || (p.date ? formatDateDot(p.date) : '방금 전'),
-          location: p.location || '대한민국',
-          distance: dist,
-          pace: p.pace || formatPace(paceSec),
-          duration: p.duration || formatDuration(durSec),
-          shoe: p.shoe || p.shoeName || '러닝화',
-          aiScore: Number(p.aiScore ?? p.score ?? 92) || 92,
-          tag: p.tag || (p.badge ? `#${String(p.badge).replace(/^#/, '')}` : '#오운완'),
-          comment: p.comment || p.text || p.caption || '오늘도 완충 러닝 완료!',
-          cheers: Number(p.cheers ?? p.likes ?? 0) || 0,
-          energies: Number(p.energies ?? p.bolts ?? 0) || 0,
-          likedFire: Boolean(p.likedFire ?? p.cheered),
-          likedBolt: Boolean(p.likedBolt ?? p.bolted),
-          routeSeed: p.routeSeed ?? idx + 1,
-          gpsTrack: Array.isArray(p.gpsTrack) ? p.gpsTrack : null,
-          comments: Array.isArray(p.comments)
-            ? p.comments.map((c) => ({
-                author: c.author || '러너',
-                text: c.text || '',
-                time: c.time || ''
-              }))
-            : []
-        };
-      });
+    if (!RG || !RG.state) return [];
+    if (!Array.isArray(RG.state.feed)) {
+      RG.state.feed = [];
     }
+    const palette = ['#FC4C02', '#F59E0B', '#0EA5E9', '#10B981', '#8B5CF6'];
+    RG.state.feed = RG.state.feed.map((p, idx) => {
+      const paceSec = p.avgPaceSec || (p.avgPace ? parsePaceToSec(p.avgPace) : p.pace ? parsePaceToSec(p.pace) : 330);
+      const dist = Number(p.distance ?? p.distanceKm ?? 5.0) || 5.0;
+      const durSec = p.durationSec || Math.round(dist * paceSec);
+      return {
+        id: p.id || `feed-${idx}`,
+        author: p.author || p.user || p.nickname || '러너',
+        avatarColor: p.avatarColor || palette[idx % palette.length],
+        timeAgo: p.timeAgo || p.time || (p.date ? formatDateDot(p.date) : '방금 전'),
+        location: p.location || '대한민국',
+        distance: dist,
+        pace: p.pace || formatPace(paceSec),
+        duration: p.duration || formatDuration(durSec),
+        shoe: p.shoe || p.shoeName || '미지정',
+        aiScore: Number(p.aiScore ?? p.score ?? 92) || 92,
+        tag: p.tag || (p.badge ? `#${String(p.badge).replace(/^#/, '')}` : '#오운완'),
+        comment: p.comment || p.text || p.caption || '오늘도 완충 러닝 완료!',
+        cheers: Number(p.cheers ?? p.likes ?? 0) || 0,
+        energies: Number(p.energies ?? p.bolts ?? 0) || 0,
+        likedFire: Boolean(p.likedFire ?? p.cheered),
+        likedBolt: Boolean(p.likedBolt ?? p.bolted),
+        routeSeed: p.routeSeed ?? idx + 1,
+        gpsTrack: Array.isArray(p.gpsTrack) ? p.gpsTrack : null,
+        comments: Array.isArray(p.comments)
+          ? p.comments.map((c) => ({
+              author: c.author || '러너',
+              text: c.text || '',
+              time: c.time || ''
+            }))
+          : []
+      };
+    });
     return RG.state.feed;
   }
 
@@ -832,10 +744,10 @@
       { label: '평균 페이스', value: formatPace(workout.avgPaceSec), unit: '/km' }
     ];
     if (ui.toggles.hr) {
-      items.push({ label: '평균 심박수', value: String(workout.avgHr), unit: 'bpm' });
+      items.push({ label: '평균 심박수', value: workout.avgHr ? String(workout.avgHr) : '-', unit: workout.avgHr ? 'bpm' : '' });
     }
     if (ui.toggles.cadence) {
-      items.push({ label: '케이던스', value: String(workout.cadence), unit: 'spm' });
+      items.push({ label: '케이던스', value: workout.cadence ? String(workout.cadence) : '-', unit: workout.cadence ? 'spm' : '' });
     }
     items.push({ label: '누적 상승고도', value: `+${workout.elevationGain}`, unit: 'm' });
     if (ui.toggles.shoe) {
@@ -849,6 +761,7 @@
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const workout = getSelectedWorkout();
+    if (!workout) return;
     const goal = getPrimaryGoal();
     const mascotImg = ui.toggles.mascot ? loadMascotImage('sns', () => renderCardCanvas()) : null;
 
@@ -1940,53 +1853,92 @@
     }
   }
 
+  // 페이스 속도 정규화(0=느림, 1=빠름) -> 삼성헬스·동영상 스타일 컬러 스펙트럼 (파랑 -> 청록 -> 연두 -> 노랑 -> 주황)
+  function paceNormToColor(norm) {
+    const t = clamp(norm, 0, 1);
+    if (ui.reelTheme === 'energy') {
+      const hue = 16 + t * 30;
+      return `hsl(${hue.toFixed(0)}, 96%, ${(50 + t * 14).toFixed(0)}%)`;
+    }
+    // Pace Spectrum: 222deg(Deep Blue) -> 185deg(Cyan) -> 130deg(Green) -> 76deg(Lime-Yellow) -> 24deg(Warm Orange)
+    const hue = 224 - t * 144;
+    const sat = 88;
+    const light = 52 + t * 14;
+    return `hsl(${hue.toFixed(0)}, ${sat}%, ${light.toFixed(0)}%)`;
+  }
+
   function renderReelFrame(progressRaw) {
     const canvas = document.getElementById('rg-sns-reel-canvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const w = getSelectedWorkout();
+    if (!w) return;
     const goal = getPrimaryGoal();
     const p = clamp(progressRaw, 0, 1);
+    const hasTrack = Array.isArray(w.gpsTrack) && w.gpsTrack.length >= 2;
 
-    const proj = computeMapProjection(w.gpsTrack);
-    const pts = proj.screenPts;
+    if (hasTrack) {
+      const proj = computeMapProjection(w.gpsTrack);
+      // 1. Satellite / Dark Map Background
+      drawMapTiles(ctx, proj, ui.mapMode);
 
-    // 1. Satellite / Dark Map Background
-    drawMapTiles(ctx, proj, ui.mapMode);
+      // 2. Top & Bottom Cinematic Vignettes
+      const topVig = ctx.createLinearGradient(0, 0, 0, 390);
+      topVig.addColorStop(0, 'rgba(6, 10, 18, 0.94)');
+      topVig.addColorStop(0.68, 'rgba(6, 10, 18, 0.72)');
+      topVig.addColorStop(1, 'rgba(6, 10, 18, 0)');
+      ctx.fillStyle = topVig;
+      ctx.fillRect(0, 0, REEL_W, 390);
 
-    // 2. Top & Bottom Cinematic Vignettes (keeps center satellite map crystal clear!)
-    const topVig = ctx.createLinearGradient(0, 0, 0, 390);
-    topVig.addColorStop(0, 'rgba(6, 10, 18, 0.94)');
-    topVig.addColorStop(0.68, 'rgba(6, 10, 18, 0.72)');
-    topVig.addColorStop(1, 'rgba(6, 10, 18, 0)');
-    ctx.fillStyle = topVig;
-    ctx.fillRect(0, 0, REEL_W, 390);
+      const botVig = ctx.createLinearGradient(0, 770, 0, REEL_H);
+      botVig.addColorStop(0, 'rgba(6, 10, 18, 0)');
+      botVig.addColorStop(0.26, 'rgba(6, 10, 18, 0.76)');
+      botVig.addColorStop(0.55, 'rgba(6, 10, 18, 0.94)');
+      botVig.addColorStop(1, 'rgba(5, 8, 16, 0.98)');
+      ctx.fillStyle = botVig;
+      ctx.fillRect(0, 770, REEL_W, REEL_H - 770);
 
-    const botVig = ctx.createLinearGradient(0, 770, 0, REEL_H);
-    botVig.addColorStop(0, 'rgba(6, 10, 18, 0)');
-    botVig.addColorStop(0.26, 'rgba(6, 10, 18, 0.76)');
-    botVig.addColorStop(0.55, 'rgba(6, 10, 18, 0.94)');
-    botVig.addColorStop(1, 'rgba(5, 8, 16, 0.98)');
-    ctx.fillStyle = botVig;
-    ctx.fillRect(0, 770, REEL_W, REEL_H - 770);
+      // 3. Center GPS Route Animation on Map (pace-colored segments + 1km markers)
+      drawReelAnimatedRoute(ctx, proj.screenPts, proj.totalTrackKm, p, w);
+    } else {
+      ctx.drawImage(getProceduralFallbackMap('dark'), 0, 0);
+      ctx.fillStyle = 'rgba(6, 10, 18, 0.78)';
+      ctx.fillRect(0, 0, REEL_W, REEL_H);
 
-    // 3. Top Header: Date & Weather
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.92)';
+      ctx.font = '800 28px "Pretendard", sans-serif';
+      ctx.fillText('GPS 경로 데이터가 없는 기록이에요', REEL_W / 2, 560);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.88)';
+      ctx.font = '600 20px "Pretendard", sans-serif';
+      ctx.fillText(
+        w.routeNeedsConsent
+          ? '위 [GPS 경로 가져오기] 버튼으로 경로를 허용해 주세요'
+          : '야외 GPS 기록을 선택하거나 GPX 파일을 불러와 보세요',
+        REEL_W / 2,
+        604
+      );
+      ctx.restore();
+    }
+
+    // 4. Top Header: Date & Weather
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
     ctx.font = '600 22px "Pretendard", sans-serif';
     ctx.fillText(formatDateKoreanLong(w.date, w.timeLabel), 42, 54);
 
-    ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
-    ctx.fillText(w.weather, REEL_W - 42, 54);
+    if (w.weather) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+      ctx.fillText(w.weather, REEL_W - 42, 54);
+    }
 
-    // 4. Top 1km Split Pace Bar Chart (rises dynamically as each km is crossed!)
+    // 5. Top 1km Split Pace Bar Chart
     const currentDist = w.distance * p;
     drawReelSplitBars(ctx, w.splits, currentDist, w.distance);
-
-    // 5. Center GPS Route Animation on Satellite Map
-    drawReelAnimatedRoute(ctx, pts, proj.totalTrackKm, p, w.distance);
 
     // 6. Bottom Giant Count-Up Distance + Race D-Day + 4 Metrics + Dual Line Chart
     drawReelBottomOverlay(ctx, w, goal, p, currentDist);
@@ -1997,7 +1949,7 @@
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
     ctx.font = '600 20px "Pretendard", sans-serif';
-    ctx.fillText('구간 페이스 /km', 42, 106);
+    ctx.fillText('구간 페이스/km', 42, 106);
 
     if (!splits || splits.length === 0) return;
     const count = Math.min(splits.length, 15);
@@ -2013,7 +1965,7 @@
       }
       if (s.paceSec > maxPace) maxPace = s.paceSec;
     });
-    const paceSpread = Math.max(20, maxPace - minPace);
+    const paceSpread = Math.max(15, maxPace - minPace);
 
     const chartX = 42;
     const chartW = REEL_W - 84;
@@ -2024,26 +1976,31 @@
 
     displaySplits.forEach((sp, i) => {
       const kmThreshold = i + 1;
-      // Bar starts rising once runner reaches kmThreshold - 0.35 and finishes spring by kmThreshold + 0.15
       const appearT = clamp((currentDist - (kmThreshold - 0.5)) / 0.55, 0, 1);
       if (appearT <= 0.01) return;
 
       const spring = easeOutCubic(appearT);
-      // Faster pace = taller bar!
       const speedNorm = 1 - (sp.paceSec - minPace) / paceSpread;
       const targetH = (32 + speedNorm * (maxBarH - 32)) * spring;
       const bx = chartX + i * (barW + gap);
       const by = baseY - targetH;
 
-      // Color spectrum: Strava orange → vibrant amber → electric gold for fastest
       const barGrad = ctx.createLinearGradient(bx, by, bx, baseY);
-      if (i === fastestIdx) {
-        barGrad.addColorStop(0, '#FFD166');
-        barGrad.addColorStop(1, '#FC4C02');
+      if (ui.reelTheme === 'energy') {
+        if (i === fastestIdx) {
+          barGrad.addColorStop(0, '#FFD166');
+          barGrad.addColorStop(1, '#FC4C02');
+        } else {
+          const hue = 16 + speedNorm * 28;
+          barGrad.addColorStop(0, `hsl(${hue}, 96%, ${52 + speedNorm * 14}%)`);
+          barGrad.addColorStop(1, `hsl(${hue - 8}, 90%, 38%)`);
+        }
       } else {
-        const hue = 16 + speedNorm * 28; // rich orange to bright gold
-        barGrad.addColorStop(0, `hsl(${hue}, 96%, ${52 + speedNorm * 14}%)`);
-        barGrad.addColorStop(1, `hsl(${hue - 8}, 90%, 38%)`);
+        // 동영상 스타일: 느림(블루) -> 중간(시안/민트) -> 빠름(라임그린)
+        const topCol = paceNormToColor(speedNorm);
+        const botCol = paceNormToColor(Math.max(0, speedNorm - 0.25));
+        barGrad.addColorStop(0, topCol);
+        barGrad.addColorStop(1, botCol);
       }
 
       roundRectPath(ctx, bx, by, barW, targetH, Math.min(8, barW / 3));
@@ -2054,7 +2011,7 @@
       if (i === fastestIdx && appearT > 0.75) {
         ctx.save();
         ctx.globalAlpha = clamp((appearT - 0.75) / 0.25, 0, 1);
-        ctx.fillStyle = '#FFD166';
+        ctx.fillStyle = ui.reelTheme === 'energy' ? '#FFD166' : '#BEF264';
         ctx.textAlign = 'center';
         ctx.font = '800 22px "Montserrat", "Pretendard", sans-serif';
         ctx.fillText(formatPace(sp.paceSec), bx + barW / 2, by - 16);
@@ -2071,8 +2028,37 @@
     });
   }
 
-  function drawReelAnimatedRoute(ctx, pts, totalTrackKm, p, workoutDist) {
+  function drawReelAnimatedRoute(ctx, pts, totalTrackKm, p, workout) {
     if (!pts || pts.length < 2) return;
+    const workoutDist = workout.distance || totalTrackKm || 1;
+    const splits = Array.isArray(workout.splits) ? workout.splits : [];
+    const track = Array.isArray(workout.gpsTrack) ? workout.gpsTrack : [];
+
+    // 페이스 범위 계산 (느림=0, 빠름=1)
+    let minPace = Infinity;
+    let maxPace = -Infinity;
+    splits.forEach((s) => {
+      if (s && s.paceSec > 0) {
+        if (s.paceSec < minPace) minPace = s.paceSec;
+        if (s.paceSec > maxPace) maxPace = s.paceSec;
+      }
+    });
+    if (!Number.isFinite(minPace)) {
+      minPace = (workout.avgPaceSec || 320) - 20;
+      maxPace = (workout.avgPaceSec || 320) + 20;
+    }
+    const spread = Math.max(15, maxPace - minPace);
+
+    function speedNormAtIndex(ptIdx, cumKmVal) {
+      const tp = track[ptIdx];
+      let paceSec = tp && tp.paceSec > 100 ? tp.paceSec : 0;
+      if (!paceSec && splits.length > 0) {
+        const kmIdx = clamp(Math.floor((cumKmVal / Math.max(0.01, totalTrackKm)) * splits.length), 0, splits.length - 1);
+        paceSec = splits[kmIdx] ? splits[kmIdx].paceSec : workout.avgPaceSec;
+      }
+      if (!paceSec) paceSec = workout.avgPaceSec || 320;
+      return clamp(1 - (paceSec - minPace) / spread, 0, 1);
+    }
 
     ctx.save();
     ctx.lineCap = 'round';
@@ -2081,57 +2067,56 @@
     // 1. Faint ghost full route silhouette
     ctx.beginPath();
     pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
     ctx.lineWidth = 6;
     ctx.stroke();
 
     // Compute exact interpolated active polyline up to progress p
     const targetKm = totalTrackKm * p;
-    const activePts = [pts[0]];
-    let headPt = pts[0];
+    const activePts = [{ x: pts[0].x, y: pts[0].y, cumKm: pts[0].cumKm, norm: speedNormAtIndex(0, 0) }];
+    let headPt = activePts[0];
 
     for (let i = 1; i < pts.length; i++) {
       const prev = pts[i - 1];
       const curr = pts[i];
       if (curr.cumKm <= targetKm) {
-        activePts.push(curr);
-        headPt = curr;
+        headPt = { x: curr.x, y: curr.y, cumKm: curr.cumKm, norm: speedNormAtIndex(i, curr.cumKm) };
+        activePts.push(headPt);
       } else {
         const segLen = Math.max(0.00001, curr.cumKm - prev.cumKm);
         const frac = clamp((targetKm - prev.cumKm) / segLen, 0, 1);
         headPt = {
           x: prev.x + (curr.x - prev.x) * frac,
           y: prev.y + (curr.y - prev.y) * frac,
-          cumKm: targetKm
+          cumKm: targetKm,
+          norm: speedNormAtIndex(i, targetKm)
         };
         activePts.push(headPt);
         break;
       }
     }
 
-    // 2. Active route neon bloom + orange-to-gold gradient stroke
+    // 2. Pace-colored segments with soft glow (삼성헬스 지도 + 보낸 동영상 스타일)
     if (activePts.length >= 2) {
-      // Outer orange glow
+      // Soft outer glow
       ctx.beginPath();
       activePts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      ctx.strokeStyle = 'rgba(252, 76, 2, 0.34)';
-      ctx.lineWidth = 22;
+      ctx.strokeStyle = ui.reelTheme === 'energy' ? 'rgba(252, 76, 2, 0.32)' : 'rgba(56, 189, 248, 0.28)';
+      ctx.lineWidth = 18;
       ctx.stroke();
 
-      // Inner warm glow
-      ctx.strokeStyle = 'rgba(255, 138, 0, 0.55)';
-      ctx.lineWidth = 13;
-      ctx.stroke();
-
-      // Crisp core neon orange -> gold gradient
-      const startPt = activePts[0];
-      const grad = ctx.createLinearGradient(startPt.x, startPt.y, headPt.x, headPt.y);
-      grad.addColorStop(0, '#FC4C02');
-      grad.addColorStop(0.55, '#FF8A00');
-      grad.addColorStop(1, '#FFD166');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 7.5;
-      ctx.stroke();
+      // Draw each segment with its actual pace color
+      for (let i = 1; i < activePts.length; i++) {
+        const a = activePts[i - 1];
+        const b = activePts[i];
+        const segCol = paceNormToColor((a.norm + b.norm) * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = segCol;
+        ctx.lineWidth = 8;
+        ctx.stroke();
+      }
     }
 
     // 3. 1km, 2km, 3km... Milestone Markers popping in with bounce!
@@ -2168,28 +2153,47 @@
     }
 
     // 4. Moving Runner Glowing Head Point
-    const pulse = 1 + Math.sin(Date.now() * 0.01) * 0.18;
-    const halo = ctx.createRadialGradient(headPt.x, headPt.y, 4, headPt.x, headPt.y, 32 * pulse);
-    halo.addColorStop(0, 'rgba(255, 209, 102, 0.9)');
-    halo.addColorStop(0.45, 'rgba(252, 76, 2, 0.48)');
-    halo.addColorStop(1, 'rgba(252, 76, 2, 0)');
+    const headCol = ui.reelTheme === 'energy' ? '#FC4C02' : '#3B82F6';
+    const pulse = 1 + Math.sin(Date.now() * 0.01) * 0.16;
+    const halo = ctx.createRadialGradient(headPt.x, headPt.y, 4, headPt.x, headPt.y, 30 * pulse);
+    halo.addColorStop(0, ui.reelTheme === 'energy' ? 'rgba(255, 209, 102, 0.9)' : 'rgba(125, 211, 252, 0.9)');
+    halo.addColorStop(0.5, ui.reelTheme === 'energy' ? 'rgba(252, 76, 2, 0.45)' : 'rgba(59, 130, 246, 0.45)');
+    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(headPt.x, headPt.y, 32 * pulse, 0, Math.PI * 2);
+    ctx.arc(headPt.x, headPt.y, 30 * pulse, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.beginPath();
     ctx.arc(headPt.x, headPt.y, 11, 0, Math.PI * 2);
-    ctx.fillStyle = '#FC4C02';
+    ctx.fillStyle = headCol;
     ctx.fill();
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 4;
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(headPt.x, headPt.y, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
+    // 5. Pace color mini legend (느림 -> 빠름)
+    if (ui.reelTheme === 'pace') {
+      const lx = REEL_W - 216;
+      const ly = 796;
+      roundRectPath(ctx, lx, ly, 174, 30, 15);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fill();
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 13px "Pretendard", sans-serif';
+      ctx.fillStyle = '#E2E8F0';
+      ctx.textAlign = 'left';
+      ctx.fillText('느림', lx + 12, ly + 15);
+      for (let d = 0; d < 6; d++) {
+        ctx.beginPath();
+        ctx.arc(lx + 54 + d * 13, ly + 15, 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = paceNormToColor(d / 5);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#E2E8F0';
+      ctx.textAlign = 'right';
+      ctx.fillText('빠름', lx + 162, ly + 15);
+    }
 
     ctx.restore();
   }
@@ -2233,19 +2237,24 @@
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 22px "Pretendard", sans-serif';
-    const locLine = `📍 ${w.location}  ·  ${goal.name} ${goal.dist}  ·  `;
-    ctx.fillText(locLine, 44, 968);
-    const locW = ctx.measureText(locLine).width;
-    ctx.fillStyle = '#FF7A26';
-    ctx.font = '800 22px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText(goal.dDay, 44 + locW, 968);
+    const hasGoalDday = Boolean(goal && goal.dDay);
+    const locLine = hasGoalDday
+      ? `📍 ${w.location}  ·  ${goal.name}${goal.dist ? ' ' + goal.dist : ''}  ·  `
+      : `📍 ${w.location}  ·  ${w.title}`;
+    ctx.fillText(fitTextToWidth(ctx, locLine, hasGoalDday ? 540 : 630), 44, 968);
+    if (hasGoalDday) {
+      const locW = Math.min(540, ctx.measureText(locLine).width);
+      ctx.fillStyle = '#FF7A26';
+      ctx.font = '800 22px "Montserrat", "Pretendard", sans-serif';
+      ctx.fillText(goal.dDay, 44 + locW, 968);
+    }
 
     // 3. 4 Key Metrics Row (Pace / Time / HR / Calories)
     const rowY = 1036;
     const stats = [
       { v: formatPace(w.avgPaceSec), u: '', l: '페이스 /km' },
       { v: formatDuration(w.durationSec), u: '', l: '시간' },
-      { v: String(w.avgHr), u: ' bpm', l: '심박' },
+      { v: w.avgHr ? String(w.avgHr) : '-', u: w.avgHr ? ' bpm' : '', l: '심박' },
       { v: String(w.calories), u: ' kcal', l: '칼로리' }
     ];
     const colW = (REEL_W - 84) / 4;
@@ -2282,7 +2291,7 @@
     const gw = REEL_W - 88;
     const gh = 86;
 
-    // Build smooth series of 36 points from splits
+    // Build series directly from real splits (no fake sine noise)
     const N = 36;
     const paceArr = [];
     const hrArr = [];
@@ -2292,11 +2301,10 @@
       const lo = Math.floor(idxF);
       const hi = Math.min(splits.length - 1, lo + 1);
       const f = idxF - lo;
-      const spLo = splits[lo] || { paceSec: 330, hr: 145 };
+      const spLo = splits[lo] || { paceSec: 330, hr: 0 };
       const spHi = splits[hi] || spLo;
-      const wave = Math.sin(i * 0.9) * 3.5;
-      paceArr.push(spLo.paceSec + (spHi.paceSec - spLo.paceSec) * f + wave);
-      hrArr.push(spLo.hr + (spHi.hr - spLo.hr) * f + Math.cos(i * 0.7) * 1.8);
+      paceArr.push(spLo.paceSec + (spHi.paceSec - spLo.paceSec) * f);
+      hrArr.push((spLo.hr || 0) + ((spHi.hr || 0) - (spLo.hr || 0)) * f);
     }
 
     const currIdxF = p * N;
@@ -2586,7 +2594,7 @@
     if (recBtn) {
       recBtn.innerHTML = ui.isRecording
         ? '⏹ 녹화 중단'
-        : '🔴 동영상 녹화 & 저장 (WebM)';
+        : '🔴 코스 릴스 동영상 녹화 & 저장';
       recBtn.classList.toggle('is-recording', ui.isRecording);
     }
     if (recBadge) {
@@ -2600,9 +2608,28 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Export & Share Actions
+  // Export & Share Actions (Android Native Gallery / FileProvider SNS Share + Web)
   // ---------------------------------------------------------------------------
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result || ''));
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
   function triggerDownload(blob, filename) {
+    // 안드로이드 APK(WebView)에서는 네이티브 갤러리(MediaStore)로 직접 저장!
+    if (window.RunnergizerNative && typeof window.RunnergizerNative.saveMediaDataUrl === 'function') {
+      blobToDataUrl(blob)
+        .then((dataUrl) => {
+          window.RunnergizerNative.saveMediaDataUrl(filename, dataUrl);
+        })
+        .catch(() => toast('파일 변환에 실패했어요.'));
+      return;
+    }
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -2619,6 +2646,7 @@
     const canvas = document.getElementById('rg-sns-card-canvas');
     if (!canvas) return;
     const w = getSelectedWorkout();
+    if (!w) return;
     const filename = `runnergizer-card-${formatDateDot(w.date).replace(/\./g, '')}.png`;
     const shareText = `${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}/km · ${formatDuration(w.durationSec)}\n${ui.comment} #러너자이져 #RUNNERGIZER`;
 
@@ -2626,6 +2654,13 @@
       if (!blob) {
         toast('이미지 생성에 실패했어요.');
         return;
+      }
+      if (mode === 'share' && window.RunnergizerNative && typeof window.RunnergizerNative.shareMediaDataUrl === 'function') {
+        try {
+          const dataUrl = await blobToDataUrl(blob);
+          window.RunnergizerNative.shareMediaDataUrl(filename, 'image/png', dataUrl, shareText);
+          return;
+        } catch (_) {}
       }
       if (mode === 'share' && navigator.share) {
         try {
@@ -2650,7 +2685,7 @@
       if (mode === 'share' && navigator.clipboard) {
         navigator.clipboard.writeText(shareText).catch(() => {});
         toast('PNG 저장 + 공유 문구 복사 완료! 인스타/카톡에 바로 올려보세요 📸');
-      } else {
+      } else if (!(window.RunnergizerNative && typeof window.RunnergizerNative.saveMediaDataUrl === 'function')) {
         toast('📸 고화질 PNG(1080×1350) 저장 완료!');
       }
     };
@@ -2658,7 +2693,7 @@
     try {
       canvas.toBlob((blob) => handleBlob(blob), 'image/png', 1.0);
     } catch (err) {
-      toast('브라우저 보안 정책으로 PNG 추출이 제한됐습니다. 로컬 서버(http)에서 실행해 주세요.');
+      toast('이미지 추출 중 오류가 발생했어요.');
     }
   }
 
@@ -2668,14 +2703,26 @@
       return;
     }
     const w = getSelectedWorkout();
-    const file = new File([ui.lastRecordedBlob], ui.lastRecordedFilename, {
-      type: ui.lastRecordedBlob.type || 'video/webm'
-    });
+    if (!w) return;
+    const caption = `${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}/km 완주! #러너자이져 #RUNNERGIZER`;
+    const mime = ui.lastRecordedBlob.type || 'video/mp4';
+
+    // 안드로이드 APK: FileProvider 네이티브 공유 시트로 인스타 릴스·스토리·카톡 바로 공유!
+    if (window.RunnergizerNative && typeof window.RunnergizerNative.shareMediaDataUrl === 'function') {
+      try {
+        toast('📤 SNS 공유 준비 중...');
+        const dataUrl = await blobToDataUrl(ui.lastRecordedBlob);
+        window.RunnergizerNative.shareMediaDataUrl(ui.lastRecordedFilename, mime, dataUrl, caption);
+        return;
+      } catch (_) {}
+    }
+
+    const file = new File([ui.lastRecordedBlob], ui.lastRecordedFilename, { type: mime });
     if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({
-          title: 'RUNNERGIZER 위성 코스 릴스',
-          text: `${w.distance.toFixed(2)}km 코스 완주! #러너자이져 #RUNNERGIZER`,
+          title: 'RUNNERGIZER 코스 릴스',
+          text: caption,
           files: [file]
         });
         toast('릴스 동영상 공유 완료! 🎬');
@@ -2685,7 +2732,7 @@
       }
     }
     triggerDownload(ui.lastRecordedBlob, ui.lastRecordedFilename);
-    toast('동영상 파일을 다시 저장했어요! 릴스/스토리에서 불러오세요 🎬');
+    toast('동영상 파일을 저장했어요! 인스타 릴스/스토리에서 불러오세요 🎬');
   }
 
   // ---------------------------------------------------------------------------
@@ -3414,21 +3461,26 @@
 
   function buildReelModeHtml() {
     const w = getSelectedWorkout();
+    const hasTrack = Array.isArray(w.gpsTrack) && w.gpsTrack.length >= 2;
     const gpsLabel =
       w.gpsSource === 'gpx'
-        ? `📂 GPX 실측 (${w.gpsTrack.length}pt)`
+        ? `📂 GPX 경로 (${w.gpsTrack.length}pt)`
         : w.gpsSource === 'geo'
-        ? `📍 내 위치 위성 (${w.gpsTrack.length}pt)`
+        ? `📍 내 위치 (${w.gpsTrack.length}pt)`
         : w.gpsSource === 'real'
-        ? `📡 GPS 실측 (${w.gpsTrack.length}pt)`
-        : `🗺️ 샘플 코스`;
+        ? `📡 실측 GPS (${w.gpsTrack.length}pt)`
+        : `📍 GPS 없음`;
 
     return `
       <div class="rg-sns-panel">
         <div class="rg-sns-reel-toolbar">
           <div class="rg-sns-pill-switch">
-            <button type="button" data-mapmode="satellite" class="${ui.mapMode === 'satellite' ? 'active' : ''}">🛰️ 위성사진</button>
-            <button type="button" data-mapmode="dark" class="${ui.mapMode === 'dark' ? 'active' : ''}">🗺️ 다크맵</button>
+            <button type="button" data-mapmode="satellite" class="${ui.mapMode === 'satellite' ? 'active' : ''}">🛰️ 위성</button>
+            <button type="button" data-mapmode="dark" class="${ui.mapMode === 'dark' ? 'active' : ''}">🗺️ 다크</button>
+          </div>
+          <div class="rg-sns-pill-switch">
+            <button type="button" data-reeltheme="pace" class="${ui.reelTheme === 'pace' ? 'active' : ''}">🌈 페이스컬러</button>
+            <button type="button" data-reeltheme="energy" class="${ui.reelTheme === 'energy' ? 'active' : ''}">⚡ 오렌지</button>
           </div>
           <div class="rg-sns-pill-switch">
             ${[1, 1.5, 2]
@@ -3443,11 +3495,15 @@
         <div class="rg-sns-reel-toolbar" style="font-size:11px;">
           <span class="rg-sns-badge-live">${escapeHtml(gpsLabel)}</span>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            ${
+              w.routeNeedsConsent && w.hcSessionId
+                ? `<button type="button" id="rg-sns-reel-consent" class="rg-sns-mini-btn active" data-hc-id="${escapeHtml(w.hcSessionId)}">📍 GPS 경로 가져오기</button>`
+                : ''
+            }
             <label class="rg-sns-mini-btn" style="cursor:pointer;">
               📂 GPX 불러오기
               <input id="rg-sns-reel-gpx" type="file" accept=".gpx,application/gpx+xml,text/xml" style="display:none;" />
             </label>
-            <button type="button" id="rg-sns-reel-geo" class="rg-sns-mini-btn">${ui.geoLoading ? '📍 확인 중…' : '📍 내 위치'}</button>
             ${
               ui.customTrack
                 ? `<button type="button" id="rg-sns-reel-clear-custom" class="rg-sns-mini-btn">↺ 원래 코스</button>`
@@ -3459,7 +3515,7 @@
         <div class="rg-sns-stage reel-ratio">
           <canvas id="rg-sns-reel-canvas" width="${REEL_W}" height="${REEL_H}"></canvas>
           <div class="rg-sns-stage-overlay">
-            <span id="rg-sns-tile-badge" class="rg-sns-pill-dark">🛰️ 위성사진 준비 중</span>
+            <span id="rg-sns-tile-badge" class="rg-sns-pill-dark">${hasTrack ? '🛰️ 지도 준비 중' : '📍 GPS 미포함'}</span>
             <span id="rg-sns-rec-badge" class="rg-sns-rec-pill"><span id="rg-sns-rec-timer">● REC 00:00</span></span>
           </div>
         </div>
@@ -3475,13 +3531,13 @@
             ${ui.isPlaying ? '⏸ 일시정지' : '▶ 미리보기 재생'}
           </button>
           <button type="button" id="rg-sns-reel-snap" class="rg-sns-btn rg-sns-btn-outline">
-            📸 위성 스냅샷 PNG
+            📸 스냅샷 저장
           </button>
           <button type="button" id="rg-sns-reel-rec" class="rg-sns-btn rg-sns-btn-record ${ui.isRecording ? 'is-recording' : ''}">
-            ${ui.isRecording ? '⏹ 녹화 중단' : '🔴 동영상 녹화 & 저장'}
+            ${ui.isRecording ? '⏹ 녹화 중단' : '🔴 코스 릴스 동영상 녹화 & 저장'}
           </button>
           <button type="button" id="rg-sns-reel-share" class="rg-sns-btn rg-sns-btn-primary" style="grid-column:1/-1;display:${ui.lastRecordedBlob ? 'inline-flex' : 'none'};">
-            📤 녹화한 동영상 SNS 공유
+            📤 녹화한 동영상 SNS 바로 공유
           </button>
         </div>
       </div>
@@ -3516,7 +3572,11 @@
         </button>
       </div>
 
-      ${feed
+      ${feed.length === 0
+        ? `<div class="rg-sns-panel" style="text-align:center;padding:24px 16px;color:var(--rg-muted,#6B7280);font-size:13px;">
+            아직 올라온 피드 기록이 없어요.<br>위에서 첫 러닝 기록을 공유해 보세요!
+          </div>`
+        : feed
         .map((post) => {
           const commentsOpen = ui.openCommentPostIds.has(post.id);
           return `
@@ -3604,6 +3664,38 @@
     }
 
     const workouts = getWorkouts();
+    if (!workouts.length) {
+      slot.innerHTML = `
+        <div class="rg-sns-wrap">
+          <div class="rg-sns-header">
+            <div class="rg-sns-title-group">
+              <h2 class="rg-sns-title">SNS 스튜디오</h2>
+              <span class="rg-sns-badge-live">⚡ HD · 릴스</span>
+            </div>
+          </div>
+          <div class="rg-sns-panel" style="text-align:center;padding:30px 18px;align-items:center;">
+            <img src="${escapeHtml(getMascotPath('sns'))}" alt="SNS 스튜디오" style="width:76px;height:76px;object-fit:contain;" onerror="this.style.display='none'" />
+            <h3 style="margin:6px 0 0;font-size:17px;font-weight:800;">아직 공유할 러닝 기록이 없어요</h3>
+            <p style="margin:0;font-size:13px;line-height:1.55;color:var(--rg-muted,#6B7280);">
+              헬스 앱을 연동해 내 러닝 기록과 GPS 경로를 불러오면<br>
+              고화질 기록 카드와 코스 릴스 동영상을 바로 만들 수 있어요!
+            </p>
+            <button type="button" id="rg-sns-goto-sync" class="rg-sns-btn rg-sns-btn-primary" style="margin-top:8px;">
+              🔄 헬스 앱 연동하러 가기
+            </button>
+          </div>
+        </div>
+      `;
+      const goSync = slot.querySelector('#rg-sns-goto-sync');
+      if (goSync) {
+        goSync.addEventListener('click', () => {
+          const RG = getRG();
+          if (RG && typeof RG.navigate === 'function') RG.navigate('gear', 'sync');
+        });
+      }
+      return;
+    }
+
     if (ui.selectedWorkoutIdx >= workouts.length) ui.selectedWorkoutIdx = 0;
 
     slot.innerHTML = `
@@ -3769,6 +3861,24 @@
           updateTileStatusBadge();
         });
       });
+
+      slot.querySelectorAll('[data-reeltheme]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ui.reelTheme = btn.getAttribute('data-reeltheme') || 'pace';
+          slot.querySelectorAll('[data-reeltheme]').forEach((b) => b.classList.toggle('active', b === btn));
+          renderReelFrame(ui.progress);
+        });
+      });
+
+      const consentBtn = slot.querySelector('#rg-sns-reel-consent');
+      if (consentBtn) {
+        consentBtn.addEventListener('click', () => {
+          const hcId = consentBtn.getAttribute('data-hc-id');
+          if (window.RGSyncEngine && typeof window.RGSyncEngine.requestExerciseRoute === 'function') {
+            window.RGSyncEngine.requestExerciseRoute(hcId);
+          }
+        });
+      }
 
       slot.querySelectorAll('[data-speed]').forEach((btn) => {
         btn.addEventListener('click', () => {

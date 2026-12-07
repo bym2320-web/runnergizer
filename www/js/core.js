@@ -5,11 +5,12 @@
 (function () {
   'use strict';
 
-  var STORAGE_KEY = 'runnergizer_state_v2';
+  var STORAGE_KEY = 'runnergizer_state_v3';
+  var LEGACY_STORAGE_KEY = 'runnergizer_state_v2';
   var MASCOT_KEYS = ['run', 'welcome', 'coach', 'calendar', 'shoe', 'profile', 'community', 'sns', 'hero'];
 
   /* --------------------------------------------------------------------------
-     Date & Sample Data Helpers (실제 한국 러닝 코스 위경도 트랙 + 1km 스플릿)
+     Date & Format Helpers
      -------------------------------------------------------------------------- */
   function isoDateOffset(daysOffset) {
     var d = new Date();
@@ -57,296 +58,48 @@
     return 'D+' + Math.abs(diff);
   }
 
-  /**
-   * Generate realistic curved GPS track interpolating through real-world Korean waypoints
-   */
-  function buildTrack(waypoints, totalPoints, baseEle, totalSec, avgHr, avgPaceSec) {
-    var track = [];
-    var segCount = waypoints.length - 1;
-    for (var i = 0; i < totalPoints; i++) {
-      var u = i / Math.max(1, totalPoints - 1);
-      var scaled = u * segCount;
-      var idx = Math.min(segCount - 1, Math.floor(scaled));
-      var local = scaled - idx;
-      var p0 = waypoints[idx];
-      var p1 = waypoints[idx + 1];
-      var jitterLat = Math.sin(i * 0.85) * 0.00018;
-      var jitterLng = Math.cos(i * 0.72) * 0.00018;
-      var lat = p0[0] + (p1[0] - p0[0]) * local + jitterLat;
-      var lng = p0[1] + (p1[1] - p0[1]) * local + jitterLng;
-      var ele = Math.round((baseEle + Math.sin(u * Math.PI * 3) * 8 + u * 6) * 10) / 10;
-      var hr = Math.round(avgHr - 12 + u * 18 + Math.sin(i * 0.5) * 3);
-      var paceSec = Math.round(avgPaceSec + (0.5 - u) * 14 + Math.cos(i * 0.6) * 4);
-      track.push({
-        lat: Number(lat.toFixed(6)),
-        lng: Number(lng.toFixed(6)),
-        ele: ele,
-        t: Math.round(u * totalSec),
-        hr: hr,
-        paceSec: paceSec
-      });
-    }
-    return track;
-  }
-
-  function buildSplits(paceArray, hrArray, eleArray) {
-    var list = [];
-    for (var i = 0; i < paceArray.length; i++) {
-      list.push({
-        km: i + 1,
-        paceSec: paceArray[i],
-        pace: formatPace(paceArray[i]),
-        hr: hrArray[i] || 155,
-        eleDiff: eleArray[i] || 0
-      });
-    }
-    return list;
-  }
-
   function createDefaultState() {
-    var goalDate = '2027-02-28';
-    var primaryGoal = {
-      id: 'race-daegu-2027',
-      name: '2027 대구국제마라톤',
-      date: goalDate,
-      distance: '풀',
-      distanceKm: 42.195,
-      targetTime: '3:45:00',
-      region: '영남',
-      venue: '대구 스타디움'
-    };
-
-    /* 1) 대구 신천 수변 템포런 10.12km */
-    var sincheonPts = [
-      [35.8542, 128.6068], [35.8605, 128.6054], [35.8672, 128.6041],
-      [35.8745, 128.6022], [35.8818, 128.6009], [35.8884, 128.5998],
-      [35.8815, 128.6024], [35.8738, 128.6038], [35.8655, 128.6056],
-      [35.8551, 128.6071]
-    ];
-    var w1Paces = [318, 314, 310, 307, 305, 304, 302, 299, 297, 294];
-    var w1Hrs   = [143, 149, 153, 156, 158, 160, 162, 165, 168, 172];
-    var w1Eles  = [2, 4, 3, -1, 5, 4, -2, 3, 2, -1];
-
-    /* 2) 서울 여의도 한강공원 빌드업 16.05km */
-    var hangangPts = [
-      [37.5284, 126.9329], [37.5326, 126.9242], [37.5364, 126.9151],
-      [37.5398, 126.9058], [37.5361, 126.9168], [37.5318, 126.9278],
-      [37.5262, 126.9385], [37.5218, 126.9488], [37.5256, 126.9401],
-      [37.5286, 126.9332]
-    ];
-    var w2Paces = [334, 330, 328, 326, 324, 323, 322, 321, 320, 319, 318, 317, 316, 315, 314, 310];
-    var w2Hrs   = [138, 142, 145, 147, 148, 150, 151, 152, 153, 154, 156, 158, 159, 161, 164, 168];
-    var w2Eles  = [1, 2, 1, 0, -1, 3, 2, 1, -2, 0, 2, 3, 1, -1, 2, 1];
-
-    /* 3) 올림픽공원 몽촌토성 6.24km 스피드런 */
-    var olympicPts = [
-      [37.5209, 127.1214], [37.5236, 127.1248], [37.5228, 127.1286],
-      [37.5192, 127.1279], [37.5169, 127.1235], [37.5184, 127.1182],
-      [37.5212, 127.1208]
-    ];
-    var w3Paces = [298, 290, 286, 284, 282, 278];
-    var w3Hrs   = [152, 161, 166, 170, 174, 179];
-    var w3Eles  = [4, 7, -3, 5, -4, 3];
-
-    var d0 = isoDateOffset(0);
-    var d3 = isoDateOffset(-3);
-    var d5 = isoDateOffset(-5);
-
     return {
       profile: {
-        nickname: '러너자이져',
-        weight: 72,
-        height: 176,
+        nickname: '러너',
+        weight: 70,
+        height: 175,
         age: 34,
         gender: 'M',
-        pb10k: '46:30',
-        pbHalf: '1:43:20',
-        pbFull: '3:52:00',
-        weeklyGoalKm: 42,
-        runDaysPerWeek: 4
+        pb10k: '',
+        pbHalf: '',
+        pbFull: '',
+        weeklyGoalKm: 35,
+        runDaysPerWeek: 4,
+        trainingMode: 'single'
       },
-      primaryGoal: primaryGoal,
-      goals: [
-        primaryGoal,
-        {
-          id: 'race-seoul-2027',
-          name: '2027 서울마라톤 (동아마라톤)',
-          date: '2027-03-21',
-          distance: '풀',
-          distanceKm: 42.195,
-          targetTime: '3:40:00',
-          region: '수도권',
-          venue: '광화문광장'
-        }
-      ],
-      shoes: [
-        {
-          id: 'shoe-asics-sb2',
-          brand: '아식스',
-          model: '슈퍼블라스트 2',
-          category: '데일리',
-          currentMileage: 214.5,
-          maxMileage: 650,
-          defaultLife: 650,
-          isDefault: true,
-          addedAt: isoDateOffset(-75),
-          history: [
-            { workoutId: 'wk-sample-1', date: d0, km: 10.12, title: '신천 수변 네거티브 템포런' },
-            { workoutId: 'wk-sample-2', date: d3, km: 16.05, title: '여의도 한강 빌드업 16K' }
-          ]
-        },
-        {
-          id: 'shoe-nike-af3',
-          brand: '나이키',
-          model: '알파플라이 3',
-          category: '레이싱(카본)',
-          currentMileage: 68.2,
-          maxMileage: 350,
-          defaultLife: 350,
-          isDefault: false,
-          addedAt: isoDateOffset(-40),
-          history: [
-            { workoutId: 'wk-sample-3', date: d5, km: 6.24, title: '올림픽공원 스피드 6K' }
-          ]
-        }
-      ],
-      workouts: [
-        {
-          id: 'wk-sample-1',
-          title: '신천 수변 네거티브 템포런',
-          date: d0,
-          startTime: '06:42',
-          source: '삼성헬스',
-          location: '대구 신천 수변코스',
-          weather: '맑음 8°C',
-          distanceKm: 10.12,
-          distance: 10.12,
-          durationSec: 3097,
-          duration: 3097,
-          avgPaceSec: 306,
-          avgPace: '5:06',
-          avgHr: 158,
-          maxHr: 174,
-          cadence: 177,
-          elevationGain: 48,
-          elevation: 48,
-          calories: 698,
-          shoeId: 'shoe-asics-sb2',
-          memo: '후반 3km 깔끔하게 당긴 기분 좋은 아침 런!',
-          splits: buildSplits(w1Paces, w1Hrs, w1Eles),
-          gpsTrack: buildTrack(sincheonPts, 52, 42, 3097, 158, 306)
-        },
-        {
-          id: 'wk-sample-2',
-          title: '여의도 한강 빌드업 16K',
-          date: d3,
-          startTime: '07:15',
-          source: '가민',
-          location: '서울 여의도 한강공원',
-          weather: '구름 조금 10°C',
-          distanceKm: 16.05,
-          distance: 16.05,
-          durationSec: 5168,
-          duration: 5168,
-          avgPaceSec: 322,
-          avgPace: '5:22',
-          avgHr: 151,
-          maxHr: 169,
-          cadence: 174,
-          elevationGain: 62,
-          elevation: 62,
-          calories: 1118,
-          shoeId: 'shoe-asics-sb2',
-          memo: 'Zone 2~3 안정적으로 유지하며 지구력 체크.',
-          splits: buildSplits(w2Paces, w2Hrs, w2Eles),
-          gpsTrack: buildTrack(hangangPts, 60, 14, 5168, 151, 322)
-        },
-        {
-          id: 'wk-sample-3',
-          title: '올림픽공원 스피드 6K',
-          date: d5,
-          startTime: '19:30',
-          source: 'NRC',
-          location: '서울 올림픽공원',
-          weather: '선선 7°C',
-          distanceKm: 6.24,
-          distance: 6.24,
-          durationSec: 1797,
-          duration: 1797,
-          avgPaceSec: 288,
-          avgPace: '4:48',
-          avgHr: 166,
-          maxHr: 183,
-          cadence: 182,
-          elevationGain: 34,
-          elevation: 34,
-          calories: 446,
-          shoeId: 'shoe-nike-af3',
-          memo: '카본화 반발력 테스트! 케이던스 182 유지.',
-          splits: buildSplits(w3Paces, w3Hrs, w3Eles),
-          gpsTrack: buildTrack(olympicPts, 42, 26, 1797, 166, 288)
-        }
-      ],
+      primaryGoal: null,
+      goals: [],
+      shoes: [],
+      workouts: [],
       weeklyPlan: null,
-      feed: [
-        {
-          id: 'feed-1',
-          author: '신천번개',
-          badge: 'SUB-3 도전',
-          date: d0,
-          location: '대구 신천',
-          distanceKm: 12.4,
-          avgPace: '4:42',
-          aiScore: 93,
-          comment: '새벽 공기 마시며 네거티브 스플릿 성공! 오늘 에너지 100% 충전 ⚡',
-          cheers: 18,
-          bolts: 11,
-          cheered: false,
-          bolted: false,
-          comments: [{ author: '한강러너', text: '후반 페이스 미쳤네요 🔥' }]
-        },
-        {
-          id: 'feed-2',
-          author: '서브4지니',
-          badge: '대구마라톤 D-Day',
-          date: isoDateOffset(-1),
-          location: '잠실 한강공원',
-          distanceKm: 15.0,
-          avgPace: '5:28',
-          aiScore: 88,
-          comment: '슈퍼블라스트2 200km 돌파! 무릎 부담 없이 쭉쭉 나갑니다.',
-          cheers: 24,
-          bolts: 15,
-          cheered: false,
-          bolted: false,
-          comments: []
-        },
-        {
-          id: 'feed-3',
-          author: '광안리런',
-          badge: '매일조깅',
-          date: isoDateOffset(-2),
-          location: '부산 광안리 해변',
-          distanceKm: 8.1,
-          avgPace: '5:45',
-          aiScore: 85,
-          comment: '바다 보며 리커버리 조깅 완료. 지치지 않고 꾸준히!',
-          cheers: 14,
-          bolts: 9,
-          cheered: false,
-          bolted: false,
-          comments: []
-        }
-      ],
+      feed: [],
       syncConfig: {
         connected: {
-          samsung: true,
+          samsung: false,
+          apple: false,
           garmin: false,
           nrc: false,
-          strava: false,
-          apple: false
+          strava: false
         },
-        lastSyncAt: new Date().toISOString()
+        lastSyncAt: null
+      },
+      sync: {
+        activePlatform: null,
+        connected: {
+          samsung: false,
+          apple: false,
+          garmin: false,
+          nrc: false,
+          strava: false
+        },
+        lastSyncAt: null,
+        lastSource: null
       },
       activeTab: 'home',
       subTabs: {
@@ -355,6 +108,17 @@
       },
       hasEnteredApp: false
     };
+  }
+
+  function isRealUserWorkout(w) {
+    if (!w || typeof w !== 'object') return false;
+    var id = String(w.id || '');
+    if (id.indexOf('wk-sample-') === 0 || id.indexOf('sample-') === 0) return false;
+    // 실제 기기/파일 연동 기록만 유지 (Health Connect / HealthKit / GPX / TCX / CSV)
+    if (id.indexOf('hc_') === 0 || id.indexOf('hk_') === 0) return true;
+    var src = String(w.source || '').toLowerCase();
+    if (src === 'gpx' || src === 'tcx' || src === 'csv') return true;
+    return false;
   }
 
   /* --------------------------------------------------------------------------
@@ -392,7 +156,34 @@
       try {
         var raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) {
+          // v2 데이터가 있으면 가짜 샘플은 모두 제거하고 실제 기기 연동 기록만 안전 이전
+          var legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+          if (legacyRaw) {
+            try {
+              var legacy = JSON.parse(legacyRaw);
+              if (legacy && typeof legacy === 'object') {
+                var realWorkouts = Array.isArray(legacy.workouts)
+                  ? legacy.workouts.filter(isRealUserWorkout)
+                  : [];
+                var realShoes = Array.isArray(legacy.shoes)
+                  ? legacy.shoes.filter(function (s) {
+                      return s && s.id !== 'shoe-asics-sb2' && s.id !== 'shoe-nike-af3';
+                    })
+                  : [];
+                def.workouts = realWorkouts;
+                def.shoes = realShoes;
+                if (legacy.profile && legacy.profile.nickname && legacy.profile.nickname !== '러너자이져') {
+                  def.profile = Object.assign({}, def.profile, legacy.profile);
+                }
+                if (legacy.primaryGoal && legacy.primaryGoal.id !== 'race-daegu-2027') {
+                  def.primaryGoal = legacy.primaryGoal;
+                }
+                if (legacy.hasEnteredApp) def.hasEnteredApp = true;
+              }
+            } catch (_) {}
+          }
           RG.state = def;
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(RG.state)); } catch (_) {}
           return RG.state;
         }
         var parsed = JSON.parse(raw);
@@ -409,14 +200,17 @@
           def.syncConfig.connected,
           (parsed.syncConfig && parsed.syncConfig.connected) || {}
         );
-        if (!Array.isArray(RG.state.workouts) || RG.state.workouts.length === 0) {
-          RG.state.workouts = def.workouts;
-        }
-        if (!Array.isArray(RG.state.shoes)) RG.state.shoes = def.shoes;
-        if (!Array.isArray(RG.state.goals) || RG.state.goals.length === 0) RG.state.goals = def.goals;
-        if (!Array.isArray(RG.state.feed)) RG.state.feed = def.feed;
+        RG.state.sync = Object.assign({}, def.sync, parsed.sync || {});
+        RG.state.sync.connected = Object.assign(
+          {},
+          def.sync.connected,
+          (parsed.sync && parsed.sync.connected) || {}
+        );
+        if (!Array.isArray(RG.state.workouts)) RG.state.workouts = [];
+        if (!Array.isArray(RG.state.shoes)) RG.state.shoes = [];
+        if (!Array.isArray(RG.state.goals)) RG.state.goals = [];
+        if (!Array.isArray(RG.state.feed)) RG.state.feed = [];
         if (RG.state.subTabs && RG.state.subTabs.gear === 'ideas') RG.state.subTabs.gear = 'shoes';
-        if (!RG.state.primaryGoal) RG.state.primaryGoal = def.primaryGoal;
       } catch (e) {
         console.warn('[RG] load fallback to defaults:', e);
         RG.state = def;
@@ -591,7 +385,7 @@
             '<button type="button" id="rg-replay-intro-btn" class="rg-btn rg-btn-secondary">인트로 보기</button>' +
           '</div>' +
           '<div class="rg-field full" style="text-align:center;margin-top:4px;">' +
-            '<button type="button" id="rg-reset-all-btn" style="background:none;border:0;color:#9CA3AF;font-size:11.5px;text-decoration:underline;">초기 샘플 데이터로 되돌리기</button>' +
+            '<button type="button" id="rg-reset-all-btn" style="background:none;border:0;color:#9CA3AF;font-size:11.5px;text-decoration:underline;">모든 데이터 초기화 (처음부터 시작)</button>' +
           '</div>' +
         '</form>';
 
@@ -611,14 +405,15 @@
       var resetBtn = document.getElementById('rg-reset-all-btn');
       if (resetBtn) {
         resetBtn.addEventListener('click', function () {
-          if (window.confirm('저장된 기록과 설정을 초기 샘플 상태로 되돌릴까요?')) {
+          if (window.confirm('저장된 모든 기록과 설정을 비우고 처음 상태로 시작할까요?')) {
             localStorage.removeItem(STORAGE_KEY);
+            localStorage.removeItem(LEGACY_STORAGE_KEY);
             RG.state = createDefaultState();
             RG.state.hasEnteredApp = true;
             RG.save();
             RG.closeModal();
             RG.renderAll();
-            RG.toast('초기 상태로 되돌렸어요 ⚡');
+            RG.toast('깨끗한 초기 상태로 비웠어요 ⚡');
           }
         });
       }
@@ -723,7 +518,9 @@
     if (elPace) elPace.textContent = latest ? (latest.avgPace || formatPace(latest.avgPaceSec)) : "-'--\"";
     if (elCount) elCount.innerHTML = workouts.length + '<span class="rg-hero-stat-unit">회</span>';
     if (elGoalName) {
-      elGoalName.textContent = '🎯 ' + (goal.name || '목표 대회를 선택하세요') + (goal.targetTime ? ' · ' + goal.targetTime : '');
+      elGoalName.textContent = goal.name
+        ? ('🎯 ' + goal.name + (goal.targetTime ? ' · ' + goal.targetTime : ''))
+        : '🎯 목표 대회를 설정해 보세요';
     }
     if (elGoalTag) elGoalTag.textContent = formatDDay(goal.date);
   }

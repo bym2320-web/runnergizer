@@ -127,6 +127,14 @@ class HealthBridge(
     }
 
     @JavascriptInterface
+    fun requestExerciseRoute(sessionId: String) {
+        if (sessionId.isBlank()) return
+        activity.runOnUiThread {
+            activity.requestExerciseRouteForSession(sessionId)
+        }
+    }
+
+    @JavascriptInterface
     fun openWorkoutFilePicker() {
         activity.runOnUiThread {
             activity.launchWorkoutFilePicker()
@@ -151,6 +159,13 @@ class HealthBridge(
     fun saveMediaDataUrl(fileName: String, dataUrlOrBase64: String) {
         activity.runOnUiThread {
             activity.saveMediaBase64(fileName, dataUrlOrBase64)
+        }
+    }
+
+    @JavascriptInterface
+    fun shareMediaDataUrl(fileName: String, mimeType: String, dataUrlOrBase64: String, caption: String) {
+        activity.runOnUiThread {
+            activity.shareMediaBase64(fileName, mimeType, dataUrlOrBase64, caption)
         }
     }
 
