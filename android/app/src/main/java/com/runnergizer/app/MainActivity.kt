@@ -34,6 +34,7 @@ import androidx.health.connect.client.records.ExerciseRoute
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
+import com.runnergizer.app.bridge.GpxNativeParser
 import com.runnergizer.app.bridge.HealthBridge
 import com.runnergizer.app.bridge.HealthConnectHelper
 import com.runnergizer.app.ota.OtaUpdateManager
@@ -63,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingBackupJson: String? = null
     private var pendingMediaBytes: ByteArray? = null
     private var pendingSharedWorkoutFile: Pair<String, String>? = null
+    private var pendingNativeWorkoutJson: String? = null
     private var isWebPageLoaded: Boolean = false
     private var runningOtaVersionCode: Int = 0
 
@@ -125,27 +127,12 @@ class MainActivity : AppCompatActivity() {
         callback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
     }
 
-    // 네이티브 브릿지 직접 GPX/TCX/CSV 읽기
+    // 네이티브 브릿지 직접 GPX/TCX/CSV 읽기 (대용량 GPX는 Kotlin 스트리밍 파서로 초고속 처리)
     private val workoutFilePickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri == null) return@registerForActivityResult
-        try {
-            val fileName = resolveFileName(uri)
-            val content = contentResolver.openInputStream(uri)?.use { stream ->
-                stream.readBytes().toString(StandardCharsets.UTF_8)
-            } ?: ""
-            val qName = JSONObject.quote(fileName)
-            val qBody = JSONObject.quote(content)
-            runOnUiThread {
-                webView.evaluateJavascript(
-                    "window.onRunnergizerNativeFileLoaded && window.onRunnergizerNativeFileLoaded($qName, $qBody);",
-                    null
-                )
-            }
-        } catch (e: Exception) {
-            Toast.makeText(this, "러닝 파일을 읽지 못했어요: ${e.message}", Toast.LENGTH_LONG).show()
-        }
+        processWorkoutFileUri(uri)
     }
 
     // 앱 데이터 JSON 백업 파일 저장
@@ -249,11 +236,10 @@ class MainActivity : AppCompatActivity() {
                     val mimeTypes = fileChooserParams?.acceptTypes
                         ?.filter { it.isNotBlank() }
                         ?.toTypedArray()
-                    val launchTypes = if (!mimeTypes.isNullOrEmpty() && mimeTypes.any { it.contains("/") }) {
-                        mimeTypes
-                    } else {
-                        arrayOf("*/*")
-                    }
+                    // 안드로이드에서 .gpx/.tcx/.csv는 MIME 타입 필터 시 회색 비활성화되므로 이미지 전용일 때만 필터 유지
+                    val isImageOnly = !mimeTypes.isNullOrEmpty() &&
+                        mimeTypes.all { it.startsWith("image/") }
+                    val launchTypes = if (isImageOnly) mimeTypes!! else arrayOf("*/*")
                     webFileChooserLauncher.launch(launchTypes)
                     true
                 } catch (_: Exception) {
@@ -363,35 +349,69 @@ class MainActivity : AppCompatActivity() {
         if (incoming == null) return
         val uri: Uri? = when (incoming.action) {
             Intent.ACTION_SEND -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val extraUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
                 } else {
                     incoming.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                extraUri ?: incoming.clipData?.let { cd ->
+                    if (cd.itemCount > 0) cd.getItemAt(0).uri else null
                 }
             }
             Intent.ACTION_VIEW -> incoming.data
             else -> null
         }
         if (uri == null) return
-        try {
-            val fileName = resolveFileName(uri)
-            val content = contentResolver.openInputStream(uri)?.use { stream ->
-                stream.readBytes().toString(StandardCharsets.UTF_8)
-            } ?: ""
-            if (content.isBlank()) return
-            val lower = fileName.lowercase()
-            if (lower.endsWith(".gpx") || lower.endsWith(".tcx") || lower.endsWith(".csv") || content.contains("<gpx")) {
-                pendingSharedWorkoutFile = fileName to content
-                if (isWebPageLoaded) {
-                    deliverPendingSharedWorkoutFile()
+        processWorkoutFileUri(uri)
+    }
+
+    private fun processWorkoutFileUri(uri: Uri) {
+        lifecycleScope.launch {
+            try {
+                val fileName = withContext(Dispatchers.IO) { resolveFileName(uri) }
+                val lower = fileName.lowercase()
+                val looksLikeGpx = lower.endsWith(".gpx") || withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { stream ->
+                        val head = ByteArray(512)
+                        val n = stream.read(head)
+                        if (n > 0) String(head, 0, n, StandardCharsets.UTF_8).contains("<gpx", ignoreCase = true) else false
+                    } ?: false
                 }
+
+                if (looksLikeGpx) {
+                    val parsedJson = withContext(Dispatchers.IO) {
+                        contentResolver.openInputStream(uri)?.use { stream ->
+                            GpxNativeParser.parseGpxStreamToWorkoutJson(stream, fileName)
+                        } ?: JSONObject().put("ok", false).put("error", "GPX 파일을 열 수 없습니다.").toString()
+                    }
+                    pendingNativeWorkoutJson = parsedJson
+                    if (isWebPageLoaded) {
+                        deliverPendingSharedWorkoutFile()
+                    }
+                } else {
+                    val content = withContext(Dispatchers.IO) {
+                        contentResolver.openInputStream(uri)?.use { stream ->
+                            stream.readBytes().toString(StandardCharsets.UTF_8)
+                        } ?: ""
+                    }
+                    if (content.isBlank()) return@launch
+                    pendingSharedWorkoutFile = fileName to content
+                    if (isWebPageLoaded) {
+                        deliverPendingSharedWorkoutFile()
+                    }
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this@MainActivity, "러닝 파일을 읽지 못했어요: ${e.message}", Toast.LENGTH_LONG).show()
             }
-        } catch (e: Exception) {
-            Toast.makeText(this, "공유받은 GPX 파일을 읽지 못했어요: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun deliverPendingSharedWorkoutFile() {
+        val nativeJson = pendingNativeWorkoutJson
+        if (nativeJson != null) {
+            pendingNativeWorkoutJson = null
+            dispatchJsCallback("window.onRunnergizerNativeWorkoutJson", nativeJson)
+        }
         val pair = pendingSharedWorkoutFile ?: return
         pendingSharedWorkoutFile = null
         val qName = JSONObject.quote(pair.first)

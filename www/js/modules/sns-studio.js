@@ -3495,10 +3495,10 @@
                 ? `<button type="button" id="rg-sns-reel-consent" class="rg-sns-mini-btn active" data-hc-id="${escapeHtml(w.hcSessionId)}">📍 GPS 경로 가져오기</button>`
                 : ''
             }
-            <label class="rg-sns-mini-btn" style="cursor:pointer;">
+            <button type="button" id="rg-sns-reel-gpx-btn" class="rg-sns-mini-btn" style="cursor:pointer;">
               📂 GPX 불러오기
-              <input id="rg-sns-reel-gpx" type="file" accept=".gpx,application/gpx+xml,text/xml" style="display:none;" />
-            </label>
+            </button>
+            <input id="rg-sns-reel-gpx" type="file" accept="*/*" style="display:none;" />
             ${
               ui.customTrack
                 ? `<button type="button" id="rg-sns-reel-clear-custom" class="rg-sns-mini-btn">↺ 원래 코스</button>`
@@ -3952,7 +3952,17 @@
         });
       }
 
+      const gpxBtn = slot.querySelector('#rg-sns-reel-gpx-btn');
       const gpxInput = slot.querySelector('#rg-sns-reel-gpx');
+      if (gpxBtn) {
+        gpxBtn.addEventListener('click', () => {
+          if (window.RunnergizerNative && typeof window.RunnergizerNative.openWorkoutFilePicker === 'function') {
+            window.RunnergizerNative.openWorkoutFilePicker();
+          } else if (gpxInput) {
+            gpxInput.click();
+          }
+        });
+      }
       if (gpxInput) {
         gpxInput.addEventListener('change', (e) => {
           const file = e.target.files && e.target.files[0];

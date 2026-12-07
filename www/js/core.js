@@ -334,6 +334,89 @@
       }
     },
 
+    syncPersonalBestsFromWorkouts: function (nativePbs, forceOverwrite) {
+      if (!RG.state || !RG.state.profile) return { updated: false };
+      var workouts = Array.isArray(RG.state.workouts) ? RG.state.workouts : [];
+
+      function parseSecStr(val) {
+        if (!val) return Infinity;
+        var parts = String(val).trim().split(':').map(function (n) { return parseInt(n, 10); });
+        if (parts.some(function (n) { return isNaN(n); })) return Infinity;
+        if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+        if (parts.length === 2) return parts[0] * 60 + parts[1];
+        return Infinity;
+      }
+
+      var cur10k = forceOverwrite ? Infinity : parseSecStr(RG.state.profile.pb10k);
+      var curHalf = forceOverwrite ? Infinity : parseSecStr(RG.state.profile.pbHalf);
+      var curFull = forceOverwrite ? Infinity : parseSecStr(RG.state.profile.pbFull);
+
+      var best10k = cur10k;
+      var bestHalf = curHalf;
+      var bestFull = curFull;
+
+      if (nativePbs && typeof nativePbs === 'object') {
+        if (nativePbs.pb10kSec > 1200 && nativePbs.pb10kSec < best10k) best10k = Math.round(nativePbs.pb10kSec);
+        if (nativePbs.pbHalfSec > 3000 && nativePbs.pbHalfSec < bestHalf) bestHalf = Math.round(nativePbs.pbHalfSec);
+        if (nativePbs.pbFullSec > 6600 && nativePbs.pbFullSec < bestFull) bestFull = Math.round(nativePbs.pbFullSec);
+      }
+
+      workouts.forEach(function (w) {
+        if (!w) return;
+        var dist = Number(w.distanceKm || w.distance || 0);
+        var dur = Number(w.durationSec || w.duration || 0);
+        if (dist >= 9.95 && dist <= 11.2 && dur > 1200) {
+          var s10 = Math.round(dur * (10.0 / dist));
+          if (s10 < best10k) best10k = s10;
+        }
+        if (dist >= 21.0 && dist <= 22.5 && dur > 3000) {
+          var sHalf = Math.round(dur * (21.0975 / dist));
+          if (sHalf < bestHalf) bestHalf = sHalf;
+        }
+        if (dist >= 42.0 && dist <= 44.0 && dur > 6600) {
+          var sFull = Math.round(dur * (42.195 / dist));
+          if (sFull < bestFull) bestFull = sFull;
+        }
+
+        // 장거리 기록(예: 풀마라톤)의 1km 스플릿에서 연속 10km · 하프(21.1km) 최단 구간도 자동 탐지!
+        if (Array.isArray(w.splits) && w.splits.length >= 10) {
+          var pArr = w.splits.map(function (s) { return Number(s && s.paceSec) || 0; });
+          if (pArr.every(function (v) { return v > 140 && v < 1000; })) {
+            for (var i = 0; i <= pArr.length - 10; i++) {
+              var sum10 = 0;
+              for (var k = 0; k < 10; k++) sum10 += pArr[i + k];
+              if (sum10 > 1200 && sum10 < best10k) best10k = Math.round(sum10);
+            }
+            if (pArr.length >= 21) {
+              for (var j = 0; j <= pArr.length - 21; j++) {
+                var sum21 = 0;
+                for (var m = 0; m < 21; m++) sum21 += pArr[j + m];
+                var extra = (pArr[j + 20] || 330) * 0.0975;
+                var total21 = Math.round(sum21 + extra);
+                if (total21 > 3000 && total21 < bestHalf) bestHalf = total21;
+              }
+            }
+          }
+        }
+      });
+
+      var updated = false;
+      if (isFinite(best10k) && best10k !== cur10k) {
+        RG.state.profile.pb10k = formatDuration(best10k);
+        updated = true;
+      }
+      if (isFinite(bestHalf) && bestHalf !== curHalf) {
+        RG.state.profile.pbHalf = formatDuration(bestHalf);
+        updated = true;
+      }
+      if (isFinite(bestFull) && bestFull !== curFull) {
+        RG.state.profile.pbFull = formatDuration(bestFull);
+        updated = true;
+      }
+      if (updated) RG.save(true);
+      return { updated: updated, pb10k: RG.state.profile.pb10k, pbHalf: RG.state.profile.pbHalf, pbFull: RG.state.profile.pbFull };
+    },
+
     openProfileModal: function () {
       var p = RG.state.profile || {};
       var html =
@@ -366,19 +449,22 @@
           '</div>' +
           '<div class="rg-field">' +
             '<label for="pf-wgoal">주간 목표 (km)</label>' +
-            '<input id="pf-wgoal" class="rg-input" type="number" min="5" max="200" value="' + (p.weeklyGoalKm || 42) + '">' +
+            '<input id="pf-wgoal" class="rg-input" type="number" step="1" min="1" value="' + (p.weeklyGoalKm || 35) + '">' +
           '</div>' +
           '<div class="rg-field">' +
             '<label for="pf-pb10k">10K PB</label>' +
-            '<input id="pf-pb10k" class="rg-input" type="text" placeholder="46:30" value="' + escapeAttr(p.pb10k || '') + '">' +
+            '<input id="pf-pb10k" class="rg-input" type="text" placeholder="연동 시 자동 입력" value="' + escapeAttr(p.pb10k || '') + '">' +
           '</div>' +
           '<div class="rg-field">' +
             '<label for="pf-pbhalf">하프 PB</label>' +
-            '<input id="pf-pbhalf" class="rg-input" type="text" placeholder="1:43:20" value="' + escapeAttr(p.pbHalf || '') + '">' +
+            '<input id="pf-pbhalf" class="rg-input" type="text" placeholder="연동 시 자동 입력" value="' + escapeAttr(p.pbHalf || '') + '">' +
           '</div>' +
           '<div class="rg-field full">' +
             '<label for="pf-pbfull">풀코스 PB</label>' +
-            '<input id="pf-pbfull" class="rg-input" type="text" placeholder="3:52:00" value="' + escapeAttr(p.pbFull || '') + '">' +
+            '<input id="pf-pbfull" class="rg-input" type="text" placeholder="연동 시 자동 입력" value="' + escapeAttr(p.pbFull || '') + '">' +
+          '</div>' +
+          '<div class="rg-field full">' +
+            '<button type="button" id="rg-auto-pb-btn" class="rg-btn rg-btn-secondary" style="width:100%;">⚡ 연동된 러닝 기록에서 PB 자동 불러오기</button>' +
           '</div>' +
           '<div class="rg-field full" style="display:flex;gap:8px;margin-top:6px;">' +
             '<button type="submit" class="rg-btn rg-btn-primary" style="flex:1;">저장하기</button>' +
@@ -393,6 +479,24 @@
 
       var closeBtn = document.getElementById('rg-prof-close');
       if (closeBtn) closeBtn.addEventListener('click', RG.closeModal);
+
+      var autoPbBtn = document.getElementById('rg-auto-pb-btn');
+      if (autoPbBtn) {
+        autoPbBtn.addEventListener('click', function () {
+          var res = RG.syncPersonalBestsFromWorkouts(null, false);
+          var el10 = document.getElementById('pf-pb10k');
+          var elH = document.getElementById('pf-pbhalf');
+          var elF = document.getElementById('pf-pbfull');
+          if (el10 && res.pb10k) el10.value = res.pb10k;
+          if (elH && res.pbHalf) elH.value = res.pbHalf;
+          if (elF && res.pbFull) elF.value = res.pbFull;
+          if (res.pb10k || res.pbHalf || res.pbFull) {
+            RG.toast('⚡ 연동 기록에서 최고 기록(PB)을 채웠어요!');
+          } else {
+            RG.toast('10km 이상 연동된 러닝 기록이 아직 없어요. 먼저 헬스 앱을 동기화해 주세요!');
+          }
+        });
+      }
 
       var replayBtn = document.getElementById('rg-replay-intro-btn');
       if (replayBtn) {

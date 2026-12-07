@@ -1111,6 +1111,9 @@
           : (data.workout ? [data.workout] : []);
         if (list.length) {
           const summary = upsertSyncedWorkouts(list, true);
+          if (RG && typeof RG.syncPersonalBestsFromWorkouts === 'function') {
+            RG.syncPersonalBestsFromWorkouts(data.personalBests || null, false);
+          }
           if (RG && RG.toast) {
             if (summary.added > 0) {
               RG.toast(`⚡ 실제 러닝 기록 ${summary.added}건을 불러왔어요!`);
@@ -1159,11 +1162,31 @@
     } catch (_) {}
   };
 
+  window.onRunnergizerNativeWorkoutJson = function (payloadJson) {
+    const RG = getRG();
+    try {
+      const data = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
+      if (data && data.ok && data.workout) {
+        commitSyncedWorkout(data.workout, false);
+        if (RG && typeof RG.syncPersonalBestsFromWorkouts === 'function') {
+          RG.syncPersonalBestsFromWorkouts(null, false);
+        }
+      } else if (data && data.error) {
+        if (RG && RG.toast) RG.toast(data.error);
+      }
+    } catch (err) {
+      if (RG && RG.toast) RG.toast(`GPX 처리 오류: ${err.message}`);
+    }
+  };
+
   window.onRunnergizerNativeFileLoaded = function (fileName, content) {
     const RG = getRG();
     try {
       const parsed = parseWorkoutFileContent(fileName, content);
       commitSyncedWorkout(parsed, true);
+      if (RG && typeof RG.syncPersonalBestsFromWorkouts === 'function') {
+        RG.syncPersonalBestsFromWorkouts(null, false);
+      }
     } catch (err) {
       if (RG && RG.toast) RG.toast(`파일 파싱 오류: ${err.message}`);
     }
