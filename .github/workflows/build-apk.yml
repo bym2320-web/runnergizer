@@ -22,16 +22,16 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Ensure Android SDK 35 & accept licenses
+      - name: Ensure Android SDK 36 & accept licenses
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
 
       - name: Sync Web Assets & Inject Automatic OTA Manifest URL
         run: |

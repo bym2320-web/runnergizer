@@ -22,7 +22,7 @@ val bundledWwwHash: String = (System.getenv("RG_WWW_HASH") ?: "").replace("\"", 
 
 android {
     namespace = "com.runnergizer.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.runnergizer.app"
