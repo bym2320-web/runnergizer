@@ -373,24 +373,96 @@
     });
   }
 
+  function findMatchingWorkoutForGpx(list, incoming) {
+    if (!Array.isArray(list) || !incoming) return -1;
+    const isFile = incoming.source === 'gpx' || incoming.source === 'tcx';
+    if (!isFile) return -1;
+    const inDist = Number(incoming.distance || incoming.distanceKm || 0);
+    return list.findIndex((w) => {
+      if (!w || w.date !== incoming.date) return false;
+      const wDist = Number(w.distance || w.distanceKm || 0);
+      if (wDist <= 0 || inDist <= 0) return false;
+      const diff = Math.abs(wDist - inDist);
+      return diff <= Math.max(1.5, wDist * 0.15);
+    });
+  }
+
+  function mergeGpxIntoWorkout(prev, incoming) {
+    const merged = Object.assign({}, prev);
+    // 실제 GPS 경로 & 고도는 GPX 실측값으로 채움
+    if (Array.isArray(incoming.gpsTrack) && incoming.gpsTrack.length >= 2) {
+      merged.gpsTrack = incoming.gpsTrack;
+      merged.route = incoming.route;
+      merged.hasGps = true;
+      merged.routeNeedsConsent = false;
+    }
+    if (incoming.elevationGain > 0 && (!prev.elevationGain || prev.elevationGain < incoming.elevationGain)) {
+      merged.elevationGain = incoming.elevationGain;
+      merged.elevation = incoming.elevationGain;
+    }
+    // GPX 순수 이동시간이 더 정확(일시정지 제외)하면 반영
+    if (incoming.durationSec > 60 && prev.durationSec > incoming.durationSec && incoming.durationSec >= prev.durationSec * 0.7) {
+      merged.durationSec = incoming.durationSec;
+      merged.duration = incoming.durationSec;
+      merged.durationText = formatDuration(incoming.durationSec);
+      const dist = Number(merged.distance || merged.distanceKm || 1);
+      merged.avgPaceSec = Math.round(incoming.durationSec / Math.max(0.1, dist));
+      merged.avgPace = formatPace(merged.avgPaceSec);
+      merged.pace = merged.avgPace;
+    }
+    // GPX 1km 정밀 페이스·고도 + 기존 삼성헬스 구간별 심박수를 1:1 결합!
+    if (Array.isArray(incoming.splits) && incoming.splits.length > 0) {
+      const prevSplits = Array.isArray(prev.splits) ? prev.splits : [];
+      merged.splits = incoming.splits.map((sp, i) => {
+        const oldSp = prevSplits[i];
+        const hrVal = sp.hr > 35 ? sp.hr : (oldSp && oldSp.hr > 35 ? oldSp.hr : (prev.avgHr || 0));
+        return {
+          km: sp.km || i + 1,
+          distKm: sp.distKm || 1,
+          paceSec: sp.paceSec,
+          pace: sp.pace || formatPace(sp.paceSec),
+          hr: hrVal,
+          eleDiff: sp.eleDiff || 0
+        };
+      });
+    }
+    // 심박·칼로리·케이던스는 기존 삼성헬스 값 우선 보존 (없을 때만 GPX 값 사용)
+    if (!merged.avgHr && incoming.avgHr > 35) merged.avgHr = incoming.avgHr;
+    if (!merged.maxHr && incoming.maxHr > 35) merged.maxHr = incoming.maxHr;
+    if (!merged.cadence && incoming.cadence > 35) merged.cadence = incoming.cadence;
+    if (!merged.location || merged.location === prev.sourceName || merged.location === '실내/위치 정보 없음') {
+      merged.location = 'GPS 야외 코스';
+    }
+    return merged;
+  }
+
   function upsertSyncedWorkouts(rawList, askShoeForLatest) {
     const RG = getRG();
-    if (!RG || !RG.state || !Array.isArray(rawList) || !rawList.length) return { added: 0, updated: 0, latest: null };
+    if (!RG || !RG.state || !Array.isArray(rawList) || !rawList.length) return { added: 0, updated: 0, merged: 0, latest: null };
     const syncState = ensureSyncState();
 
     let added = 0;
     let updated = 0;
+    let merged = 0;
     let latestAdded = null;
 
     rawList.forEach((raw) => {
       const workout = normalizeWorkout(raw);
       const idx = RG.state.workouts.findIndex((w) => w.id === workout.id);
       if (idx === -1) {
-        RG.state.workouts.push(workout);
-        added++;
-        if (!latestAdded) latestAdded = workout;
+        const matchIdx = findMatchingWorkoutForGpx(RG.state.workouts, workout);
+        if (matchIdx !== -1) {
+          const combined = mergeGpxIntoWorkout(RG.state.workouts[matchIdx], workout);
+          RG.state.workouts[matchIdx] = combined;
+          merged++;
+          latestAdded = combined;
+        } else {
+          RG.state.workouts.push(workout);
+          added++;
+          if (!latestAdded) latestAdded = workout;
+        }
       } else {
-        // 기존에 사용자가 지정한 신발·메모·제목 커스텀을 보존하면서 최신 정밀 스플릿/GPS로 갱신
+        // 기존에 사용자가 지정한 신발·메모·GPX 경로/고도를 보존하면서 최신 스플릿/케이던스로 갱신
         const prev = RG.state.workouts[idx];
         workout.shoeId = prev.shoeId || workout.shoeId;
         workout.memo = prev.memo || workout.memo;
@@ -399,6 +471,10 @@
           workout.route = prev.route;
           workout.hasGps = true;
           workout.routeNeedsConsent = false;
+        }
+        if (prev.elevationGain > 0 && (!workout.elevationGain || workout.elevationGain === 0)) {
+          workout.elevationGain = prev.elevationGain;
+          workout.elevation = prev.elevationGain;
         }
         RG.state.workouts[idx] = workout;
         updated++;
@@ -427,7 +503,7 @@
     if (topWorkout) {
       window.dispatchEvent(
         new CustomEvent('rg:workout-synced', {
-          detail: { workout: topWorkout, addedCount: added, updatedCount: updated, askShoe: Boolean(askShoeForLatest && added > 0) }
+          detail: { workout: topWorkout, addedCount: added, updatedCount: updated, mergedCount: merged, askShoe: Boolean(askShoeForLatest && added > 0) }
         })
       );
     }
@@ -438,14 +514,18 @@
     );
 
     render();
-    return { added, updated, latest: topWorkout };
+    return { added, updated, merged, latest: topWorkout };
   }
 
   function commitSyncedWorkout(rawWorkout, askShoe) {
     const res = upsertSyncedWorkouts([rawWorkout], askShoe !== false);
     const RG = getRG();
     if (res.latest && RG && typeof RG.toast === 'function') {
-      RG.toast(`⚡ ${res.latest.sourceName} ${res.latest.distance.toFixed(2)}km 불러오기 완료!`);
+      if (res.merged > 0) {
+        RG.toast(`📍 기존 기록에 GPS 경로 + 상승고도(+${res.latest.elevationGain}m)를 합쳤어요!`);
+      } else {
+        RG.toast(`⚡ ${res.latest.sourceName} ${res.latest.distance.toFixed(2)}km 불러오기 완료!`);
+      }
     }
     return res.latest;
   }
@@ -460,30 +540,45 @@
     let cumDist = 0;
     let nextKm = 1;
     let splitStartIdx = 0;
+    let splitActiveSec = 0;
 
     for (let i = 1; i < points.length; i++) {
       const prev = points[i - 1];
       const curr = points[i];
       const d = haversineKm(prev.lat, prev.lng, curr.lat, curr.lng);
-      if (d < 0.5) cumDist += d;
+      const dtSeg = Math.max(0, (curr.t || 0) - (prev.t || 0));
+      if (d >= 0.5) continue;
 
+      const speedMps = dtSeg > 0 ? (d * 1000) / dtSeg : 3.0;
+      const isMoving = dtSeg > 0 && dtSeg <= 30 && speedMps >= 0.4;
+      const prevCum = cumDist;
+      cumDist += d;
+
+      let consumedDt = 0;
       while (cumDist >= nextKm && nextKm <= 60) {
+        const frac = d > 0.0001 ? Math.min(1, Math.max(0, (nextKm - prevCum) / d)) : 1;
+        const dtPart = isMoving ? dtSeg * frac : 0;
+        const splitSec = Math.round(Math.max(150, Math.min(960, splitActiveSec + (dtPart - consumedDt))));
         const segPts = points.slice(splitStartIdx, i + 1);
-        const dt = Math.max(120, (curr.t - points[splitStartIdx].t) || 320);
         const hrs = segPts.map((p) => p.hr).filter((v) => v > 40);
-        const avgSplitHr = hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : 152;
-        const eleDiff = Math.round((curr.ele || 0) - (points[splitStartIdx].ele || 0));
+        const avgSplitHr = hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : 0;
+        const crossEle = (prev.ele || 0) + ((curr.ele || 0) - (prev.ele || 0)) * frac;
+        const eleDiff = Math.round(crossEle - (points[splitStartIdx].ele || 0));
 
         splits.push({
           km: nextKm,
-          paceSec: Math.round(dt),
-          pace: formatPace(dt),
+          distKm: 1.0,
+          paceSec: splitSec,
+          pace: formatPace(splitSec),
           hr: avgSplitHr,
           eleDiff
         });
         splitStartIdx = i;
+        consumedDt = dtPart;
+        splitActiveSec = 0;
         nextKm++;
       }
+      if (isMoving) splitActiveSec += (dtSeg - consumedDt);
     }
     return splits;
   }
@@ -564,24 +659,52 @@
       });
     });
 
-    const durationSec = points.length > 1
+    let movingSec = 0;
+    for (let i = 1; i < points.length; i++) {
+      const prev = points[i - 1];
+      const curr = points[i];
+      const dt = curr.t - prev.t;
+      const segM = haversineKm(prev.lat, prev.lng, curr.lat, curr.lng) * 1000;
+      if (dt > 0 && dt <= 30 && segM < 500 && (segM / dt) >= 0.4) {
+        movingSec += dt;
+      }
+    }
+    const elapsedSec = points.length > 1
       ? Math.max(60, points[points.length - 1].t - points[0].t)
       : Math.round(totalDist * 320);
+    const durationSec = (movingSec >= 60 && movingSec >= elapsedSec * 0.6) ? Math.round(movingSec) : elapsedSec;
 
     const startDate = startMs ? new Date(startMs) : new Date();
     const date = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-${String(startDate.getDate()).padStart(2, '0')}`;
     const time = `${String(startDate.getHours()).padStart(2, '0')}:${String(startDate.getMinutes()).padStart(2, '0')}`;
 
-    const avgHr = hrValues.length ? Math.round(hrValues.reduce((a, b) => a + b, 0) / hrValues.length) : 152;
-    const maxHr = hrValues.length ? Math.round(Math.max(...hrValues)) : avgHr + 18;
-    const cadence = cadValues.length ? Math.round(cadValues.reduce((a, b) => a + b, 0) / cadValues.length) : 176;
+    const avgHr = hrValues.length ? Math.round(hrValues.reduce((a, b) => a + b, 0) / hrValues.length) : 0;
+    const maxHr = hrValues.length ? Math.round(Math.max(...hrValues)) : 0;
+    const cadence = cadValues.length ? Math.round(cadValues.reduce((a, b) => a + b, 0) / cadValues.length) : 0;
     const splits = computeSplitsFromPoints(points);
+
+    // 고도 노이즈 필터링(3포인트 이동평균)으로 삼성헬스 누적 상승고도와 오차 최소화
+    let smoothEleGain = 0;
+    if (points.length >= 3) {
+      let prevSm = points[0].ele;
+      for (let i = 1; i < points.length - 1; i++) {
+        const sm = (points[i - 1].ele + points[i].ele + points[i + 1].ele) / 3;
+        const diff = sm - prevSm;
+        if (diff >= 1.2 && diff < 25) {
+          smoothEleGain += diff;
+          prevSm = sm;
+        } else if (diff <= -1.2) {
+          prevSm = sm;
+        }
+      }
+    }
+    const finalEleGain = Math.round(smoothEleGain > 0 ? smoothEleGain : eleGain);
 
     return {
       date,
       time,
       title,
-      location: 'GPX 코스 업로드',
+      location: 'GPS 야외 코스',
       source: 'gpx',
       sourceName: 'GPX 파일',
       distance: Number(Math.max(0.1, totalDist).toFixed(2)),
@@ -590,7 +713,7 @@
       avgHr,
       maxHr,
       cadence,
-      elevationGain: Math.round(eleGain),
+      elevationGain: finalEleGain,
       splits,
       gpsTrack: points.map(({ lat, lng, ele, t, hr }) => ({ lat, lng, ele, t, hr }))
     };
@@ -2185,6 +2308,7 @@
     parseTCX,
     parseCSV,
     parseWorkoutFileContent,
+    commitSyncedWorkout,
     runRealtimeSync,
     requestExerciseRoute
   };

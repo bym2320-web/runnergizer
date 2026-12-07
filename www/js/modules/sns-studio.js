@@ -1909,17 +1909,12 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(226, 232, 240, 0.92)';
-      ctx.font = '800 28px "Pretendard", sans-serif';
-      ctx.fillText('GPS 경로 데이터가 없는 기록이에요', REEL_W / 2, 560);
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.88)';
-      ctx.font = '600 20px "Pretendard", sans-serif';
-      ctx.fillText(
-        w.routeNeedsConsent
-          ? '위 [GPS 경로 가져오기] 버튼으로 경로를 허용해 주세요'
-          : '야외 GPS 기록을 선택하거나 GPX 파일을 불러와 보세요',
-        REEL_W / 2,
-        604
-      );
+      ctx.font = '800 26px "Pretendard", sans-serif';
+      ctx.fillText('삼성헬스 GPS 경로 불러오기 필요', REEL_W / 2, 540);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
+      ctx.font = '600 19px "Pretendard", sans-serif';
+      ctx.fillText('삼성헬스 기록 우측 상단 ⋮ → GPX 파일로 경로 공유', REEL_W / 2, 586);
+      ctx.fillText('→ [러너자이져] 선택 시 GPS·상승고도가 자동 합쳐져요!', REEL_W / 2, 618);
       ctx.restore();
     }
 
@@ -3964,7 +3959,19 @@
           if (!file) return;
           const reader = new FileReader();
           reader.onload = () => {
-            const parsed = parseGpxToTrack(String(reader.result || ''));
+            const rawText = String(reader.result || '');
+            // sync-engine으로 전달해 기존 삼성헬스 기록에 GPS 경로 + 상승고도 + 정밀 스플릿을 영구 병합!
+            if (window.RGSyncEngine && typeof window.RGSyncEngine.parseGPX === 'function' && typeof window.RGSyncEngine.commitSyncedWorkout === 'function') {
+              try {
+                const fullParsed = window.RGSyncEngine.parseGPX(rawText, file.name);
+                window.RGSyncEngine.commitSyncedWorkout(fullParsed, false);
+                ui.customTrack = null;
+                ui.progress = 0.75;
+                render();
+                return;
+              } catch (_) {}
+            }
+            const parsed = parseGpxToTrack(rawText);
             if (!parsed) {
               toast('유효한 GPX 좌표가 없는 파일이에요.');
               return;
@@ -3977,7 +3984,7 @@
             };
             ui.progress = 0.75;
             render();
-            toast(`📂 GPX 코스(${parsed.track.length}포인트) 위성지도에 반영 완료!`);
+            toast(`📂 GPX 코스(${parsed.track.length}포인트) 지도에 반영 완료!`);
           };
           reader.readAsText(file, 'utf-8');
         });

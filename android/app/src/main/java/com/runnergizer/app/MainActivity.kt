@@ -62,6 +62,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingRouteSessionId: String? = null
     private var pendingBackupJson: String? = null
     private var pendingMediaBytes: ByteArray? = null
+    private var pendingSharedWorkoutFile: Pair<String, String>? = null
+    private var isWebPageLoaded: Boolean = false
     private var runningOtaVersionCode: Int = 0
 
     // Health Connect 개별 운동 GPS 경로 동의 팝업 런처 (ExerciseRouteResult.ConsentRequired 대응)
@@ -321,9 +323,11 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                isWebPageLoaded = true
                 otaManager.markBootOk()
                 refreshHealthConnectStatusAsync()
                 dispatchOtaStatusToWeb()
+                deliverPendingSharedWorkoutFile()
             }
         }
 
@@ -334,6 +338,7 @@ class MainActivity : AppCompatActivity() {
 
         loadActiveLocalBundle()
         checkOtaUpdateAsync(force = false)
+        handleIncomingShareIntent(intent)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -345,6 +350,58 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingShareIntent(intent)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun handleIncomingShareIntent(incoming: Intent?) {
+        if (incoming == null) return
+        val uri: Uri? = when (incoming.action) {
+            Intent.ACTION_SEND -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    incoming.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+            }
+            Intent.ACTION_VIEW -> incoming.data
+            else -> null
+        }
+        if (uri == null) return
+        try {
+            val fileName = resolveFileName(uri)
+            val content = contentResolver.openInputStream(uri)?.use { stream ->
+                stream.readBytes().toString(StandardCharsets.UTF_8)
+            } ?: ""
+            if (content.isBlank()) return
+            val lower = fileName.lowercase()
+            if (lower.endsWith(".gpx") || lower.endsWith(".tcx") || lower.endsWith(".csv") || content.contains("<gpx")) {
+                pendingSharedWorkoutFile = fileName to content
+                if (isWebPageLoaded) {
+                    deliverPendingSharedWorkoutFile()
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "공유받은 GPX 파일을 읽지 못했어요: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun deliverPendingSharedWorkoutFile() {
+        val pair = pendingSharedWorkoutFile ?: return
+        pendingSharedWorkoutFile = null
+        val qName = JSONObject.quote(pair.first)
+        val qBody = JSONObject.quote(pair.second)
+        runOnUiThread {
+            webView.evaluateJavascript(
+                "window.onRunnergizerNativeFileLoaded && window.onRunnergizerNativeFileLoaded($qName, $qBody);",
+                null
+            )
+        }
     }
 
     override fun onResume() {
