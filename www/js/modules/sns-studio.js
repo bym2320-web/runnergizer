@@ -3902,7 +3902,7 @@
         }
 
         <div class="rg-sns-stage card-ratio">
-          <canvas id="rg-sns-card-canvas" width="${CARD_W}" height="${CARD_H}" style="cursor:${ui.toggles.mascot ? 'grab' : 'default'};"></canvas>
+          <canvas id="rg-sns-card-canvas" width="${CARD_W}" height="${CARD_H}" style="cursor:${ui.toggles.mascot ? 'grab' : 'default'};touch-action:${ui.toggles.mascot ? 'none' : 'auto'};user-select:none;-webkit-user-select:none;"></canvas>
         </div>
 
         ${
@@ -3915,7 +3915,7 @@
             <span id="rg-sns-mascot-scale-val" style="font-size:11.5px;font-weight:700;color:#FC4C02;min-width:36px;text-align:right;">${Math.round((ui.cardMascot.scale || 1) * 100)}%</span>
             <button type="button" id="rg-sns-mascot-reset" class="rg-sns-mini-btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">↺ 초기화</button>
           </div>
-          <div style="font-size:11px;color:#64748B;text-align:center;margin-bottom:6px;">카드 위 캐릭터를 손가락으로 끌어서 자유롭게 옮길 수 있어요</div>`
+          <div style="font-size:11px;color:#64748B;text-align:center;margin-bottom:6px;">카드 위를 손가락으로 끌면 캐릭터가 상하좌우 자유롭게 이동해요</div>`
             : ''
         }
 
@@ -4543,7 +4543,7 @@
         });
       }
 
-      // Mascot direct drag & 2-finger pinch on card canvas
+      // Mascot direct drag & 2-finger pinch on card canvas (touch-action:none + Pointer Capture -> zero page scroll!)
       const cardCanvas = slot.querySelector('#rg-sns-card-canvas');
       if (cardCanvas) {
         const toCanvasPt = (clientX, clientY) => {
@@ -4553,100 +4553,80 @@
             y: ((clientY - rect.top) / Math.max(1, rect.height)) * CARD_H
           };
         };
-        const hitMascot = (pt) => {
-          const r = ui.cardMascot && ui.cardMascot.rect;
-          if (!ui.toggles.mascot || !r) return false;
-          const pad = 42;
-          return pt.x >= r.x - pad && pt.x <= r.x + r.w + pad && pt.y >= r.y - pad && pt.y <= r.y + r.h + pad;
-        };
 
+        const activePointers = new Map();
         let dragOrigin = null;
         let pinchOrigin = null;
 
-        cardCanvas.addEventListener('touchstart', (e) => {
+        cardCanvas.addEventListener('pointerdown', (e) => {
           if (!ui.toggles.mascot) return;
-          if (e.touches.length === 2) {
-            const p1 = toCanvasPt(e.touches[0].clientX, e.touches[0].clientY);
-            const p2 = toCanvasPt(e.touches[1].clientX, e.touches[1].clientY);
-            const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          e.preventDefault();
+          try { cardCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+          const pt = toCanvasPt(e.clientX, e.clientY);
+          activePointers.set(e.pointerId, pt);
+
+          if (activePointers.size === 2) {
+            const pts = Array.from(activePointers.values());
+            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
             if (dist > 20) {
               pinchOrigin = { dist, startScale: ui.cardMascot.scale || 1 };
               dragOrigin = null;
               ui.cardMascot.dragging = true;
-              e.preventDefault();
             }
-          } else if (e.touches.length === 1) {
-            const pt = toCanvasPt(e.touches[0].clientX, e.touches[0].clientY);
-            if (hitMascot(pt)) {
-              dragOrigin = { x: pt.x, y: pt.y, startDx: ui.cardMascot.dx || 0, startDy: ui.cardMascot.dy || 0 };
-              ui.cardMascot.dragging = true;
-              renderCardCanvas();
-              e.preventDefault();
-            }
+          } else if (activePointers.size === 1) {
+            dragOrigin = {
+              x: pt.x,
+              y: pt.y,
+              startDx: ui.cardMascot.dx || 0,
+              startDy: ui.cardMascot.dy || 0
+            };
+            pinchOrigin = null;
+            ui.cardMascot.dragging = true;
+            cardCanvas.style.cursor = 'grabbing';
+            renderCardCanvas();
           }
-        }, { passive: false });
+        });
 
-        cardCanvas.addEventListener('touchmove', (e) => {
-          if (pinchOrigin && e.touches.length === 2) {
-            const p1 = toCanvasPt(e.touches[0].clientX, e.touches[0].clientY);
-            const p2 = toCanvasPt(e.touches[1].clientX, e.touches[1].clientY);
-            const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        cardCanvas.addEventListener('pointermove', (e) => {
+          if (!activePointers.has(e.pointerId)) return;
+          e.preventDefault();
+          const pt = toCanvasPt(e.clientX, e.clientY);
+          activePointers.set(e.pointerId, pt);
+
+          if (pinchOrigin && activePointers.size >= 2) {
+            const pts = Array.from(activePointers.values());
+            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
             const nextScale = Math.max(0.45, Math.min(1.75, pinchOrigin.startScale * (dist / pinchOrigin.dist)));
             ui.cardMascot.scale = nextScale;
             const pct = Math.round(nextScale * 100);
             if (scaleSlider) scaleSlider.value = String(pct);
             if (scaleValEl) scaleValEl.textContent = pct + '%';
             renderCardCanvas();
-            e.preventDefault();
-          } else if (dragOrigin && e.touches.length === 1) {
-            const pt = toCanvasPt(e.touches[0].clientX, e.touches[0].clientY);
-            ui.cardMascot.dx = dragOrigin.startDx + (pt.x - dragOrigin.x);
-            ui.cardMascot.dy = dragOrigin.startDy + (pt.y - dragOrigin.y);
-            renderCardCanvas();
-            e.preventDefault();
-          }
-        }, { passive: false });
-
-        const endTouch = () => {
-          if (ui.cardMascot.dragging) {
-            ui.cardMascot.dragging = false;
-            dragOrigin = null;
-            pinchOrigin = null;
-            renderCardCanvas();
-          }
-        };
-        cardCanvas.addEventListener('touchend', endTouch);
-        cardCanvas.addEventListener('touchcancel', endTouch);
-
-        // Mouse drag support for PC preview (cleanly replaceable on re-render)
-        if (window._rgSnsMouseMove) window.removeEventListener('mousemove', window._rgSnsMouseMove);
-        if (window._rgSnsMouseUp) window.removeEventListener('mouseup', window._rgSnsMouseUp);
-        cardCanvas.addEventListener('mousedown', (e) => {
-          const pt = toCanvasPt(e.clientX, e.clientY);
-          if (hitMascot(pt)) {
-            dragOrigin = { x: pt.x, y: pt.y, startDx: ui.cardMascot.dx || 0, startDy: ui.cardMascot.dy || 0 };
-            ui.cardMascot.dragging = true;
-            cardCanvas.style.cursor = 'grabbing';
+          } else if (dragOrigin && activePointers.size === 1) {
+            ui.cardMascot.dx = Math.max(-CARD_W, Math.min(CARD_W, dragOrigin.startDx + (pt.x - dragOrigin.x)));
+            ui.cardMascot.dy = Math.max(-CARD_H, Math.min(CARD_H, dragOrigin.startDy + (pt.y - dragOrigin.y)));
             renderCardCanvas();
           }
         });
-        window._rgSnsMouseMove = (e) => {
-          if (!dragOrigin || !ui.cardMascot.dragging) return;
-          const pt = toCanvasPt(e.clientX, e.clientY);
-          ui.cardMascot.dx = dragOrigin.startDx + (pt.x - dragOrigin.x);
-          ui.cardMascot.dy = dragOrigin.startDy + (pt.y - dragOrigin.y);
-          renderCardCanvas();
-        };
-        window._rgSnsMouseUp = () => {
-          if (dragOrigin && ui.cardMascot.dragging) {
+
+        const endPointer = (e) => {
+          activePointers.delete(e.pointerId);
+          try { cardCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+          if (activePointers.size < 2) pinchOrigin = null;
+          if (activePointers.size === 0 && ui.cardMascot.dragging) {
             ui.cardMascot.dragging = false;
             dragOrigin = null;
             cardCanvas.style.cursor = 'grab';
             renderCardCanvas();
           }
         };
-        window.addEventListener('mousemove', window._rgSnsMouseMove);
-        window.addEventListener('mouseup', window._rgSnsMouseUp);
+        cardCanvas.addEventListener('pointerup', endPointer);
+        cardCanvas.addEventListener('pointercancel', endPointer);
+
+        // Fallback preventDefault on touchmove for older Android WebViews
+        cardCanvas.addEventListener('touchmove', (e) => {
+          if (ui.toggles.mascot) e.preventDefault();
+        }, { passive: false });
       }
 
       const commentInput = slot.querySelector('#rg-sns-comment-input');
