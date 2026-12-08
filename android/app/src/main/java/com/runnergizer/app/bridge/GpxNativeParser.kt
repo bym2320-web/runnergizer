@@ -135,27 +135,17 @@ object GpxNativeParser {
             }.toString()
         }
 
-        // 0. 3포인트 이동평균 좌표 스무딩으로 1초 GPS 지그재그 거리 과다집계 억제 (교량·도심 구간 스플릿 정밀도 향상)
+        // 0. 실제 GPS 좌표 기준 3D 거리 산출 (좌표 평균 스무딩은 산악·커브 코스 거리를 ~2% 깎아먹으므로 원본 좌표 + 명백한 GPS 튐만 제거)
         val n = rawPts.size
-        val smoothLat = DoubleArray(n)
-        val smoothLng = DoubleArray(n)
-        for (i in 0 until n) {
-            if (i == 0 || i == n - 1) {
-                smoothLat[i] = rawPts[i].lat
-                smoothLng[i] = rawPts[i].lng
-            } else {
-                smoothLat[i] = (rawPts[i - 1].lat + rawPts[i].lat + rawPts[i + 1].lat) / 3.0
-                smoothLng[i] = (rawPts[i - 1].lng + rawPts[i].lng + rawPts[i + 1].lng) / 3.0
-            }
-        }
-
         val pts = ArrayList<TrkPt>(n)
         var totalDistM = 0.0
         pts.add(TrkPt(rawPts[0].lat, rawPts[0].lng, rawPts[0].ele, rawPts[0].hasEle, rawPts[0].tMs, rawPts[0].hr, rawPts[0].cad, 0.0))
         for (i in 1 until n) {
             val dtSec = ((rawPts[i].tMs - rawPts[i - 1].tMs) / 1000.0).coerceAtLeast(0.0)
-            val seg = haversineMeters(smoothLat[i - 1], smoothLng[i - 1], smoothLat[i], smoothLng[i])
-            val isJump = seg >= 500.0 || (dtSec > 0.0 && dtSec <= 15.0 && (seg / dtSec) > 10.5)
+            val horizM = haversineMeters(rawPts[i - 1].lat, rawPts[i - 1].lng, rawPts[i].lat, rawPts[i].lng)
+            val dEle = if (rawPts[i].hasEle && rawPts[i - 1].hasEle) (rawPts[i].ele - rawPts[i - 1].ele).coerceIn(-15.0, 15.0) else 0.0
+            val seg = sqrt(horizM * horizM + dEle * dEle)
+            val isJump = seg >= 500.0 || (dtSec > 0.0 && dtSec <= 15.0 && (seg / dtSec) > 12.5)
             if (!isJump) {
                 totalDistM += seg
             }
@@ -163,7 +153,7 @@ object GpxNativeParser {
             pts.add(TrkPt(r.lat, r.lng, r.ele, r.hasEle, r.tMs, r.hr, r.cad, totalDistM))
         }
 
-        // 1. 지속된 일시정지(5초 이상 연속 저속 < 0.30 m/s 또는 15초 이상 공백)만 제외해 순수 이동 시간 계산
+        // 1. 확실한 장시간 정지(15초 이상 완전 정지 < 0.15 m/s 또는 30초 이상 기록 공백)만 제외해 급수대·오르막 시간이 깎이지 않게 보정
         val firstMs = pts.first().tMs
         val elapsedSec = ((pts.last().tMs - firstMs) / 1000.0).roundToInt().coerceAtLeast(60)
         val isSegMoving = BooleanArray(n) { false }
@@ -171,8 +161,8 @@ object GpxNativeParser {
         var lowRunMs = 0L
         for (i in 1 until n) {
             val dtMs = pts[i].tMs - pts[i - 1].tMs
-            if (dtMs <= 0L || dtMs > 15_000L) {
-                if (lowRunStart >= 1 && lowRunMs < 5_000L) {
+            if (dtMs <= 0L || dtMs > 30_000L) {
+                if (lowRunStart >= 1 && lowRunMs < 15_000L) {
                     for (k in lowRunStart until i) isSegMoving[k] = true
                 }
                 lowRunStart = -1
@@ -182,12 +172,12 @@ object GpxNativeParser {
             }
             val segM = pts[i].cumDistM - pts[i - 1].cumDistM
             val v = segM / (dtMs / 1000.0)
-            if (v < 0.30) {
+            if (v < 0.15) {
                 if (lowRunStart < 0) lowRunStart = i
                 lowRunMs += dtMs
                 isSegMoving[i] = false
             } else {
-                if (lowRunStart >= 1 && lowRunMs < 5_000L) {
+                if (lowRunStart >= 1 && lowRunMs < 15_000L) {
                     for (k in lowRunStart until i) isSegMoving[k] = true
                 }
                 lowRunStart = -1
@@ -195,7 +185,7 @@ object GpxNativeParser {
                 isSegMoving[i] = true
             }
         }
-        if (lowRunStart >= 1 && lowRunMs < 5_000L) {
+        if (lowRunStart >= 1 && lowRunMs < 15_000L) {
             for (k in lowRunStart until n) isSegMoving[k] = true
         }
 
@@ -209,14 +199,14 @@ object GpxNativeParser {
         val movingSec = (movingMs / 1000.0).roundToInt()
         val durationSec = if (movingSec >= 60 && movingSec >= (elapsedSec * 0.6).toInt()) movingSec else elapsedSec
 
-        // 2. 누적 상승고도 계산 (GPS 고도 노이즈 제거용 스무딩 + 1.5m 히스테리시스 -> 삼성헬스 누적 상승고도와 근사)
+        // 2. 누적 상승고도 계산 (7포인트 이동평균 + 2.5m 히스테리시스 -> 삼성헬스 누적 상승고도 기준과 근사)
         val elePts = pts.filter { it.hasEle }
         var eleGain = 0.0
-        if (elePts.size >= 5) {
+        if (elePts.size >= 7) {
             val smoothed = DoubleArray(elePts.size)
             for (i in elePts.indices) {
-                val lo = (i - 2).coerceAtLeast(0)
-                val hi = (i + 2).coerceAtMost(elePts.lastIndex)
+                val lo = (i - 3).coerceAtLeast(0)
+                val hi = (i + 3).coerceAtMost(elePts.lastIndex)
                 var s = 0.0
                 for (k in lo..hi) s += elePts[k].ele
                 smoothed[i] = s / (hi - lo + 1)
@@ -224,10 +214,10 @@ object GpxNativeParser {
             var refEle = smoothed[0]
             for (i in 1 until smoothed.size) {
                 val diff = smoothed[i] - refEle
-                if (diff >= 1.5 && diff < 30.0) {
+                if (diff >= 2.5 && diff < 30.0) {
                     eleGain += diff
                     refEle = smoothed[i]
-                } else if (diff <= -1.5) {
+                } else if (diff <= -2.5) {
                     refEle = smoothed[i]
                 }
             }
@@ -330,14 +320,29 @@ object GpxNativeParser {
         val resolvedStartMs = if (startMs > 0L) startMs else parseFileNameDateMillis(fileName)
         val startInst = if (resolvedStartMs > 0L) Instant.ofEpochMilli(resolvedStartMs) else Instant.now()
         val zonedStart = startInst.atZone(ZoneId.systemDefault())
-        val title = trackName.ifBlank { fileName.replace(Regex("\\.gpx$", RegexOption.IGNORE_CASE), "") }
+        val rawTitle = trackName.ifBlank { fileName }.replace(Regex("\\.gpx$", RegexOption.IGNORE_CASE), "").trim()
+        val isRawTimestamp = Regex("^\\d{8}[_-]?\\d{4,6}$").matches(rawTitle)
+        val title = if (rawTitle.isBlank() || isRawTimestamp) {
+            "${zonedStart.monthValue}월 ${zonedStart.dayOfMonth}일 야외 러닝"
+        } else {
+            rawTitle
+        }
+        // 심박·운동시간·상승고도를 반영한 칼로리 추정 (GPX에 칼로리 필드가 없을 때 단순 거리×65 과소평가 보정)
+        val estCalories = if (avgHr > 60) {
+            val durMin = durationSec / 60.0
+            val hrKcal = ((-55.0969 + 0.6309 * avgHr + 0.1988 * 72.0 + 0.2017 * 35.0) / 4.184) * durMin
+            val climbBonus = eleGain * 0.45
+            maxOf(hrKcal + climbBonus, totalDistKm * 72.0 + climbBonus).roundToInt()
+        } else {
+            (totalDistKm * 72.0 + eleGain * 0.45).roundToInt()
+        }
 
         val workout = JSONObject().apply {
             put("id", "gpx_${startInst.epochSecond}_${(totalDistKm * 100).roundToInt()}")
             put("date", DATE_FMT.format(zonedStart))
             put("startTime", TIME_FMT.format(zonedStart))
             put("time", TIME_FMT.format(zonedStart))
-            put("title", title.ifBlank { "GPX 야외 러닝" })
+            put("title", title)
             put("location", "GPS 야외 코스")
             put("source", "gpx")
             put("sourceName", "GPX 파일")
@@ -352,7 +357,7 @@ object GpxNativeParser {
             put("cadence", cadence)
             put("elevationGain", eleGain.roundToInt())
             put("elevation", eleGain.roundToInt())
-            put("calories", (totalDistKm * 65.0).roundToInt())
+            put("calories", estCalories)
             put("splits", splits)
             put("gpsTrack", gpsTrack)
             put("route", routeArray)

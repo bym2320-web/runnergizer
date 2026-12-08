@@ -358,6 +358,7 @@
       calories,
       weather: raw.weather || '',
       shoeId: raw.shoeId || null,
+      customLabel: raw.customLabel || '',
       memo: raw.memo || '',
       splits,
       gpsTrack,
@@ -400,8 +401,8 @@
       merged.elevationGain = incoming.elevationGain;
       merged.elevation = incoming.elevationGain;
     }
-    // GPX 순수 이동시간이 기존 기록보다 20초 이상 짧고(일시정지 미제외 의심) 합리적 범위일 때만 보정
-    if (incoming.durationSec > 60 && prev.durationSec > incoming.durationSec + 20 && incoming.durationSec >= prev.durationSec * 0.7) {
+    // 기존 삼성헬스 공식 운동시간은 가급적 보존 (단, 기존 기록에 시간이 없거나 15% 이상 비정상적으로 길 때만 GPX 시간으로 보정)
+    if (incoming.durationSec > 60 && (!prev.durationSec || (prev.durationSec > incoming.durationSec * 1.15 && incoming.durationSec >= prev.durationSec * 0.7))) {
       merged.durationSec = incoming.durationSec;
       merged.duration = incoming.durationSec;
       merged.durationText = formatDuration(incoming.durationSec);
@@ -470,10 +471,11 @@
           if (!latestAdded) latestAdded = workout;
         }
       } else {
-        // 기존에 사용자가 지정한 신발·메모·GPX 경로/고도를 보존하면서 최신 스플릿/케이던스로 갱신
+        // 기존에 사용자가 지정한 신발·메모·직접 입력 제목·GPX 경로/고도를 보존하면서 최신 스플릿/케이던스로 갱신
         const prev = RG.state.workouts[idx];
         workout.shoeId = prev.shoeId || workout.shoeId;
         workout.memo = prev.memo || workout.memo;
+        workout.customLabel = prev.customLabel || workout.customLabel || '';
         if (prev.gpsTrack && prev.gpsTrack.length >= 2 && workout.gpsTrack.length < 2) {
           workout.gpsTrack = prev.gpsTrack;
           workout.route = prev.route;
@@ -604,7 +606,8 @@
     }
 
     const nameEl = doc.querySelector('trk > name') || doc.querySelector('metadata > name');
-    const title = (nameEl && nameEl.textContent.trim()) || (fileName || 'GPX 러닝').replace(/\.gpx$/i, '');
+    const rawName = ((nameEl && nameEl.textContent.trim()) || (fileName || 'GPX 러닝')).replace(/\.gpx$/i, '').trim();
+    const title = /^\d{8}[_-]?\d{4,6}$/.test(rawName) ? '' : rawName;
 
     let startMs = null;
     let totalDist = 0;
@@ -650,8 +653,14 @@
 
       if (points.length > 0) {
         const prev = points[points.length - 1];
-        const seg = haversineKm(prev.lat, prev.lng, lat, lng);
-        if (seg < 0.5) totalDist += seg;
+        const horizKm = haversineKm(prev.lat, prev.lng, lat, lng);
+        const dEleKm = (Number.isFinite(ele) && Number.isFinite(prev.ele))
+          ? Math.max(-0.015, Math.min(0.015, (ele - prev.ele) / 1000))
+          : 0;
+        const seg = Math.sqrt(horizKm * horizKm + dEleKm * dEleKm);
+        const dtSeg = Math.max(0, tSec - (prev.t || 0));
+        const isJump = seg >= 0.5 || (dtSeg > 0 && dtSeg <= 15 && (seg * 1000 / dtSeg) > 12.5);
+        if (!isJump) totalDist += seg;
       }
       if (lastEle !== null && Number.isFinite(ele)) {
         const diff = ele - lastEle;
@@ -668,16 +677,29 @@
       });
     });
 
+    // 확실한 장시간 정지(15초 이상 < 0.15 m/s 또는 30초 이상 공백)만 제외
     let movingSec = 0;
+    let lowRunSec = 0;
     for (let i = 1; i < points.length; i++) {
       const prev = points[i - 1];
       const curr = points[i];
       const dt = curr.t - prev.t;
+      if (dt <= 0 || dt > 30) {
+        if (lowRunSec > 0 && lowRunSec < 15) movingSec += lowRunSec;
+        lowRunSec = 0;
+        continue;
+      }
       const segM = haversineKm(prev.lat, prev.lng, curr.lat, curr.lng) * 1000;
-      if (dt > 0 && dt <= 30 && segM < 500 && (segM / dt) >= 0.4) {
+      const v = segM / dt;
+      if (v < 0.15) {
+        lowRunSec += dt;
+      } else {
+        if (lowRunSec > 0 && lowRunSec < 15) movingSec += lowRunSec;
+        lowRunSec = 0;
         movingSec += dt;
       }
     }
+    if (lowRunSec > 0 && lowRunSec < 15) movingSec += lowRunSec;
     const elapsedSec = points.length > 1
       ? Math.max(60, points[points.length - 1].t - points[0].t)
       : Math.round(totalDist * 320);
@@ -686,33 +708,49 @@
     const startDate = startMs ? new Date(startMs) : new Date();
     const date = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-${String(startDate.getDate()).padStart(2, '0')}`;
     const time = `${String(startDate.getHours()).padStart(2, '0')}:${String(startDate.getMinutes()).padStart(2, '0')}`;
+    const resolvedTitle = title || `${startDate.getMonth() + 1}월 ${startDate.getDate()}일 야외 러닝`;
 
     const avgHr = hrValues.length ? Math.round(hrValues.reduce((a, b) => a + b, 0) / hrValues.length) : 0;
     const maxHr = hrValues.length ? Math.round(Math.max(...hrValues)) : 0;
     const cadence = cadValues.length ? Math.round(cadValues.reduce((a, b) => a + b, 0) / cadValues.length) : 0;
     const splits = computeSplitsFromPoints(points);
 
-    // 고도 노이즈 필터링(3포인트 이동평균)으로 삼성헬스 누적 상승고도와 오차 최소화
+    // 7포인트 이동평균 + 2.5m 히스테리시스로 삼성헬스 누적 상승고도 기준에 근사
     let smoothEleGain = 0;
-    if (points.length >= 3) {
-      let prevSm = points[0].ele;
-      for (let i = 1; i < points.length - 1; i++) {
-        const sm = (points[i - 1].ele + points[i].ele + points[i + 1].ele) / 3;
-        const diff = sm - prevSm;
-        if (diff >= 1.2 && diff < 25) {
+    if (points.length >= 7) {
+      const smArr = points.map((_, idx) => {
+        const lo = Math.max(0, idx - 3);
+        const hi = Math.min(points.length - 1, idx + 3);
+        let sum = 0;
+        for (let k = lo; k <= hi; k++) sum += points[k].ele;
+        return sum / (hi - lo + 1);
+      });
+      let refEle = smArr[0];
+      for (let i = 1; i < smArr.length; i++) {
+        const diff = smArr[i] - refEle;
+        if (diff >= 2.5 && diff < 30) {
           smoothEleGain += diff;
-          prevSm = sm;
-        } else if (diff <= -1.2) {
-          prevSm = sm;
+          refEle = smArr[i];
+        } else if (diff <= -2.5) {
+          refEle = smArr[i];
         }
       }
     }
     const finalEleGain = Math.round(smoothEleGain > 0 ? smoothEleGain : eleGain);
+    const RG = getRG();
+    const profW = Number(RG?.state?.profile?.weight) || 72;
+    const profAge = Number(RG?.state?.profile?.age) || 35;
+    const estCalories = avgHr > 60
+      ? Math.round(Math.max(
+          ((-55.0969 + 0.6309 * avgHr + 0.1988 * profW + 0.2017 * profAge) / 4.184) * (durationSec / 60) + finalEleGain * 0.45,
+          totalDist * 72 + finalEleGain * 0.45
+        ))
+      : Math.round(totalDist * 72 + finalEleGain * 0.45);
 
     return {
       date,
       time,
-      title,
+      title: resolvedTitle,
       location: 'GPS 야외 코스',
       source: 'gpx',
       sourceName: 'GPX 파일',
@@ -723,6 +761,7 @@
       maxHr,
       cadence,
       elevationGain: finalEleGain,
+      calories: estCalories,
       splits,
       gpsTrack: points.map(({ lat, lng, ele, t, hr }) => ({ lat, lng, ele, t, hr }))
     };

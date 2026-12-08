@@ -47,8 +47,10 @@
     // Reel studio options
     mapMode: 'satellite', // 'satellite' | 'dark'
     reelTheme: 'pace', // 'pace' (삼성헬스/영상 스타일 페이스 컬러) | 'energy' (러너자이져 오렌지)
-    speed: 1, // 1 | 1.5 | 2
+    speed: 1, // 0.75 | 1 | 1.5 | 2
     progress: 0.72, // 0..1 preview position
+    showStatsEditor: false,
+    showElevationGraph: true,
     isPlaying: false,
     isRecording: false,
     recordElapsed: 0,
@@ -401,7 +403,8 @@
         .map((sp, idx) => {
           const paceSec = parsePaceToSec(sp.paceSec ?? sp.pace ?? sp.timeSec ?? sp.seconds ?? avgPaceSec);
           const hr = Number(sp.hr ?? sp.avgHr ?? sp.heartRate ?? 0) || Math.round((avgHr || 146) - 6 + idx * 2.2);
-          return { km: Number(sp.km ?? idx + 1), paceSec, hr };
+          const eleDiff = Number(sp.eleDiff ?? 0) || 0;
+          return { km: Number(sp.km ?? idx + 1), paceSec, hr, eleDiff };
         })
         .filter((s) => Number.isFinite(s.paceSec));
       if (mapped.length >= 1) return mapped;
@@ -465,6 +468,7 @@
         hcSessionId: w.hcSessionId || null,
         routeNeedsConsent: Boolean(w.routeNeedsConsent),
         title: w.title || w.name || `${distance.toFixed(2)}km 러닝`,
+        customLabel: w.customLabel || '',
         date: dateObj.toISOString(),
         rawDate: w.date || '',
         timeLabel: w.timeLabel || formatTimeKorean(dateObj),
@@ -2263,6 +2267,12 @@
     const dist = Number((w && w.distance) || 0);
     const distTag = dist >= 40 ? '풀' : dist >= 20 ? '하프' : dist >= 9 ? '10K' : '5K';
 
+    // 1순위: 사용자가 직접 입력한 릴스 제목
+    const custom = String((w && w.customLabel) || '').trim();
+    if (custom) {
+      return { isRace: true, isCustom: true, label: custom, rawRaceName: custom };
+    }
+
     let matchedName = '';
     const completedRaces = (RG && RG.state && Array.isArray(RG.state.completedRaces)) ? RG.state.completedRaces : [];
     const compHit = completedRaces.find((r) => r && r.date === ymd && r.name);
@@ -2283,17 +2293,21 @@
 
     if (matchedName) {
       const fullRace = /^20\d{2}/.test(matchedName) ? matchedName : `${yearStr} ${matchedName}`;
-      return { isRace: true, label: fullRace, rawRaceName: matchedName };
+      return { isRace: true, isCustom: false, label: fullRace, rawRaceName: matchedName };
     }
 
-    const rawTitle = String((w && w.title) || '').trim();
+    const rawTitle = String((w && w.title) || '')
+      .replace(/\.(gpx|tcx|csv)$/i, '')
+      .trim();
+    const isRawTimestamp = /^\d{8}[_-]?\d{4,6}$/.test(rawTitle);
     const rawLoc = String((w && w.location) || '').trim();
     const genericLocs = ['GPS 야외 코스', 'GPS 기록', '실내/위치 정보 없음', '삼성헬스', '애플건강', 'GPX 파일', ''];
     const cleanLoc = genericLocs.includes(rawLoc) ? '' : rawLoc;
-    const label = rawTitle && rawTitle !== '러닝 기록'
+    const distLabel = dist >= 40 ? '풀코스 러닝' : dist >= 20 ? '하프 러닝' : `${(w && w.timeOfDay) || '야외 러닝'}`;
+    const label = rawTitle && rawTitle !== '러닝 기록' && !isRawTimestamp
       ? rawTitle
-      : (cleanLoc || `${(w && w.timeOfDay) || '야외'} 러닝`);
-    return { isRace: false, label, rawRaceName: '' };
+      : (cleanLoc || `${dObj.getMonth() + 1}월 ${dObj.getDate()}일 ${distLabel}`);
+    return { isRace: false, isCustom: false, label, rawRaceName: '' };
   }
 
   function drawReelBottomOverlay(ctx, w, goal, p, currentDist) {
@@ -2314,10 +2328,11 @@
     ctx.fillText('km', 40 + dw + 14, 922);
     ctx.restore();
 
-    // 2. Event/Run Name + NEXT Goal D-Day line ('GPS 야외 코스' 제거, 대회 완주 시 실제 대회명 + NEXT 목표 표시!)
+    // 2. Event/Run Name + NEXT Goal D-Day line (사용자 직접 입력 우선, .gpx 파일명 제거!)
     const ev = resolveWorkoutEventLabel(w);
     const hasGoalDday = Boolean(goal && goal.dDay && goal.name && goal.name !== ev.rawRaceName);
-    const leftText = `${ev.isRace ? '🏁' : '🏃'} ${ev.label}`;
+    const startsWithEmoji = /^[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(ev.label);
+    const leftText = startsWithEmoji ? ev.label : `${ev.isRace ? '🏁' : '🏃'} ${ev.label}`;
     const midText = hasGoalDday ? '  ·  NEXT ' : '';
     const rightText = hasGoalDday ? `${goal.name} ${goal.dDay}` : '';
 
@@ -2376,8 +2391,8 @@
       ctx.fillText(st.l, sx, rowY + 32);
     });
 
-    // 4. Synced Dual Line Graph (Pace & Heart Rate)
-    drawReelDualGraph(ctx, w.splits, p);
+    // 4. Synced Triple Telemetry Graph (Elevation + Pace + Heart Rate)
+    drawReelDualGraph(ctx, w, p);
 
     // 5. Subtle RUNNERGIZER Watermark
     ctx.textAlign = 'right';
@@ -2386,13 +2401,79 @@
     ctx.fillText('⚡ RUNNERGIZER', REEL_W - 42, 1252);
   }
 
-  function drawReelDualGraph(ctx, splits, p) {
+  function buildElevationSeries(w, N) {
+    const track = Array.isArray(w && w.gpsTrack) ? w.gpsTrack : [];
+    const splits = Array.isArray(w && w.splits) ? w.splits : [];
+    const totalGainTarget = Math.max(0, Number((w && w.elevationGain) || 0));
+
+    let rawEle = [];
+    if (track.length >= 4) {
+      const trackEles = track.map((pt) => Number(pt && pt.ele));
+      const validEles = trackEles.filter((v) => Number.isFinite(v));
+      const spread = validEles.length ? Math.max(...validEles) - Math.min(...validEles) : 0;
+      if (spread >= 1.0) {
+        for (let i = 0; i <= N; i++) {
+          const idxF = (i / N) * (track.length - 1);
+          const lo = Math.floor(idxF);
+          const hi = Math.min(track.length - 1, lo + 1);
+          const f = idxF - lo;
+          const eLo = Number(track[lo].ele) || 0;
+          const eHi = Number(track[hi].ele) || eLo;
+          rawEle.push(eLo + (eHi - eLo) * f);
+        }
+      }
+    }
+
+    if (!rawEle.length && splits.length >= 2) {
+      const hasSplitEle = splits.some((s) => Number(s && s.eleDiff) !== 0);
+      if (hasSplitEle) {
+        const cum = [0];
+        splits.forEach((s) => cum.push(cum[cum.length - 1] + (Number(s && s.eleDiff) || 0)));
+        for (let i = 0; i <= N; i++) {
+          const idxF = (i / N) * (cum.length - 1);
+          const lo = Math.floor(idxF);
+          const hi = Math.min(cum.length - 1, lo + 1);
+          const f = idxF - lo;
+          rawEle.push(cum[lo] + (cum[hi] - cum[lo]) * f);
+        }
+      }
+    }
+
+    if (!rawEle.length) {
+      return { hasEle: totalGainTarget > 0, eleArr: new Array(N + 1).fill(0), gainArr: Array.from({ length: N + 1 }, (_, i) => Math.round((i / N) * totalGainTarget)) };
+    }
+
+    // 부드러운 3포인트 스무딩으로 산악 능선 실루엣 정리
+    const smoothEle = rawEle.map((v, i) => {
+      if (i === 0 || i === rawEle.length - 1) return v;
+      return (rawEle[i - 1] + v * 2 + rawEle[i + 1]) / 4;
+    });
+
+    // 진행도별 누적 상승고도 계산 후 공식 elevationGain에 비율 정렬
+    const rawGain = [0];
+    for (let i = 1; i < smoothEle.length; i++) {
+      const diff = smoothEle[i] - smoothEle[i - 1];
+      rawGain.push(rawGain[i - 1] + (diff > 0 ? diff : 0));
+    }
+    const maxRawGain = rawGain[rawGain.length - 1];
+    const gainArr = rawGain.map((g, i) => {
+      if (totalGainTarget > 0) {
+        return maxRawGain > 0.5 ? Math.round((g / maxRawGain) * totalGainTarget) : Math.round((i / N) * totalGainTarget);
+      }
+      return Math.round(g);
+    });
+
+    return { hasEle: true, eleArr: smoothEle, gainArr };
+  }
+
+  function drawReelDualGraph(ctx, w, p) {
+    const splits = Array.isArray(w && w.splits) ? w.splits : [];
     const gx = 44;
     const gy = 1146;
     const gw = REEL_W - 88;
     const gh = 86;
 
-    // Build series directly from real splits (no fake sine noise)
+    // Build series directly from real splits & GPS elevation (no fake sine noise)
     const N = 36;
     const paceArr = [];
     const hrArr = [];
@@ -2408,38 +2489,58 @@
       hrArr.push((spLo.hr || 0) + ((spHi.hr || 0) - (spLo.hr || 0)) * f);
     }
 
+    const eleSeries = ui.showElevationGraph ? buildElevationSeries(w, N) : { hasEle: false, eleArr: [], gainArr: [] };
+    const showEle = Boolean(ui.showElevationGraph && eleSeries.hasEle);
+
     const currIdxF = p * N;
     const currIdx = clamp(Math.floor(currIdxF), 0, N);
     const livePace = paceArr[currIdx];
     const liveHr = Math.round(hrArr[currIdx]);
+    const liveGain = showEle ? (eleSeries.gainArr[currIdx] || 0) : 0;
 
-    // Legend row above chart
+    // Legend row above chart (3 metrics cleanly spaced)
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
+    const legFont = showEle ? '700 18px "Pretendard", "Montserrat", sans-serif' : '700 20px "Pretendard", "Montserrat", sans-serif';
+    ctx.font = legFont;
 
-    // White line legend (Pace)
+    // 1) White line legend (Pace)
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(gx, 1118);
-    ctx.lineTo(gx + 22, 1118);
+    ctx.lineTo(gx + 18, 1118);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(241, 245, 249, 0.92)';
-    ctx.font = '700 20px "Pretendard", "Montserrat", sans-serif';
-    ctx.fillText(`페이스 ${formatPace(livePace)}/km`, gx + 30, 1118);
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.94)';
+    ctx.fillText(`페이스 ${formatPace(livePace)}`, gx + 25, 1118);
 
-    // Coral-Red line legend (HR)
-    const hrLegX = gx + 245;
+    // 2) Coral-Red line legend (HR)
+    const hrLegX = showEle ? gx + 206 : gx + 245;
     ctx.strokeStyle = '#FF5252';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(hrLegX, 1118);
-    ctx.lineTo(hrLegX + 22, 1118);
+    ctx.lineTo(hrLegX + 18, 1118);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(255, 130, 130, 0.95)';
-    ctx.fillText(`심박 ${liveHr} bpm`, hrLegX + 30, 1118);
+    ctx.fillStyle = 'rgba(255, 130, 130, 0.96)';
+    ctx.fillText(`심박 ${liveHr > 0 ? liveHr + ' bpm' : '-'}`, hrLegX + 25, 1118);
+
+    // 3) Emerald mountain legend (Elevation Gain)
+    if (showEle) {
+      const eleLegX = gx + 422;
+      ctx.fillStyle = '#34D399';
+      ctx.beginPath();
+      ctx.moveTo(eleLegX + 9, 1111);
+      ctx.lineTo(eleLegX + 18, 1124);
+      ctx.lineTo(eleLegX, 1124);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#6EE7B7';
+      ctx.fillText(`상승고도 +${liveGain}m`, eleLegX + 25, 1118);
+    }
 
     // Baseline grid
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
@@ -2451,13 +2552,62 @@
     ctx.lineTo(gx + gw, gy + gh * 0.5);
     ctx.stroke();
 
+    const endCount = Math.max(1, Math.round(p * N));
+
+    // Draw Elevation mountain silhouette area FIRST (behind Pace & HR lines)
+    if (showEle && eleSeries.eleArr.length > 1) {
+      const eMin = Math.min(...eleSeries.eleArr);
+      const eMax = Math.max(...eleSeries.eleArr);
+      const eSpan = Math.max(4, eMax - eMin);
+      const padMin = eMin - eSpan * 0.1;
+      const padMax = eMax + eSpan * 0.12;
+
+      ctx.save();
+      ctx.beginPath();
+      let lastX = gx;
+      let lastY = gy + gh;
+      for (let i = 0; i <= endCount; i++) {
+        const x = gx + (i / N) * gw;
+        const norm = (eleSeries.eleArr[i] - padMin) / Math.max(1, padMax - padMin);
+        const y = gy + gh - clamp(norm, 0.08, 0.9) * gh;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+        lastX = x;
+        lastY = y;
+      }
+
+      // Soft emerald filled area under elevation profile
+      ctx.save();
+      ctx.lineTo(lastX, gy + gh);
+      ctx.lineTo(gx, gy + gh);
+      ctx.closePath();
+      const eleGrad = ctx.createLinearGradient(0, gy, 0, gy + gh);
+      eleGrad.addColorStop(0, 'rgba(52, 211, 153, 0.32)');
+      eleGrad.addColorStop(1, 'rgba(52, 211, 153, 0.03)');
+      ctx.fillStyle = eleGrad;
+      ctx.fill();
+      ctx.restore();
+
+      // Crisp emerald ridge line
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.88)';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      ctx.fillStyle = '#34D399';
+      ctx.beginPath();
+      ctx.arc(lastX, lastY, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     const pMin = Math.min(...paceArr) - 10;
     const pMax = Math.max(...paceArr) + 10;
     const hMin = Math.min(...hrArr) - 8;
     const hMax = Math.max(...hrArr) + 8;
 
     const plotSeries = (arr, minV, maxV, invert, color, glow) => {
-      const endCount = Math.max(1, Math.round(p * N));
       ctx.save();
       ctx.beginPath();
       let lastX = gx;
@@ -3161,6 +3311,66 @@
       .rg-sns-workout-select:focus {
         border-color: #FC4C02;
       }
+      .rg-sns-edit-bar {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 14px;
+        background: var(--rg-surface, #FFFFFF);
+        border: 1px solid var(--rg-border, #E5E7EB);
+      }
+      .rg-sns-edit-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border: none;
+        background: transparent;
+        color: var(--rg-ink, #111827);
+        font-size: 12.5px;
+        font-weight: 800;
+        padding: 0;
+        cursor: pointer;
+      }
+      .rg-sns-edit-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+      .rg-sns-edit-field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .rg-sns-edit-field label {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--rg-muted, #6B7280);
+      }
+      .rg-sns-edit-field input {
+        width: 100%;
+        box-sizing: border-box;
+        border: 1.5px solid var(--rg-border, rgba(148,163,184,0.3));
+        background: var(--rg-surface-muted, rgba(148,163,184,0.08));
+        color: var(--rg-ink, #111827);
+        border-radius: 10px;
+        padding: 7px 9px;
+        font-size: 12.5px;
+        font-weight: 700;
+        outline: none;
+      }
+      .rg-sns-edit-field input:focus {
+        border-color: #FC4C02;
+      }
+      .rg-sns-label-box {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .rg-sns-label-box input {
+        flex: 1;
+      }
       .rg-sns-seg {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -3779,6 +3989,9 @@
         <div class="rg-sns-reel-toolbar" style="font-size:11px;">
           <span class="rg-sns-badge-live">${escapeHtml(gpsLabel)}</span>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <button type="button" id="rg-sns-reel-ele-toggle" class="rg-sns-mini-btn ${ui.showElevationGraph ? 'active' : ''}">
+              ${ui.showElevationGraph ? '✓ ' : ''}▲ 상승고도 그래프
+            </button>
             ${
               w.routeNeedsConsent && w.hcSessionId
                 ? `<button type="button" id="rg-sns-reel-consent" class="rg-sns-mini-btn active" data-hc-id="${escapeHtml(w.hcSessionId)}">📍 GPS 경로 가져오기</button>`
@@ -3794,6 +4007,12 @@
                 : ''
             }
           </div>
+        </div>
+
+        <div class="rg-sns-label-box">
+          <input id="rg-sns-reel-custom-label" class="rg-sns-input" type="text" maxlength="32"
+            placeholder="🏁 NEXT 앞 문구 직접 입력 (예: 2026 안동마라톤 풀코스)"
+            value="${escapeHtml(w.customLabel || '')}" />
         </div>
 
         <div class="rg-sns-stage reel-ratio">
@@ -4018,6 +4237,55 @@
             .join('')}
         </div>
 
+        ${(() => {
+          const curW = getSelectedWorkout();
+          if (!curW) return '';
+          return `
+            <div class="rg-sns-edit-bar">
+              <button type="button" id="rg-sns-toggle-stats-edit" class="rg-sns-edit-toggle">
+                <span>✏️ 기록 수치 보정 (삼성헬스 공식 기록 맞추기)</span>
+                <span style="color:#FC4C02;">${ui.showStatsEditor ? '접기 ▲' : '열기 ▼'}</span>
+              </button>
+              ${
+                ui.showStatsEditor
+                  ? `
+                <form id="rg-sns-stats-form" style="display:flex;flex-direction:column;gap:8px;">
+                  <div class="rg-sns-edit-grid">
+                    <div class="rg-sns-edit-field">
+                      <label for="rg-edit-dist">거리 (km)</label>
+                      <input id="rg-edit-dist" type="number" step="0.01" min="0.1" value="${curW.distance.toFixed(2)}" required />
+                    </div>
+                    <div class="rg-sns-edit-field">
+                      <label for="rg-edit-dur">운동 시간</label>
+                      <input id="rg-edit-dur" type="text" placeholder="4:03:48" value="${escapeHtml(formatDuration(curW.durationSec))}" required />
+                    </div>
+                    <div class="rg-sns-edit-field">
+                      <label for="rg-edit-hr">평균 심박 (bpm)</label>
+                      <input id="rg-edit-hr" type="number" step="1" min="0" max="230" value="${curW.avgHr || ''}" />
+                    </div>
+                    <div class="rg-sns-edit-field">
+                      <label for="rg-edit-cad">케이던스 (spm)</label>
+                      <input id="rg-edit-cad" type="number" step="1" min="0" max="240" value="${curW.cadence || ''}" />
+                    </div>
+                    <div class="rg-sns-edit-field">
+                      <label for="rg-edit-kcal">칼로리 (kcal)</label>
+                      <input id="rg-edit-kcal" type="number" step="1" min="0" value="${curW.calories || ''}" />
+                    </div>
+                    <div class="rg-sns-edit-field">
+                      <label for="rg-edit-ele">누적 상승 (m)</label>
+                      <input id="rg-edit-ele" type="number" step="1" min="0" value="${curW.elevationGain || 0}" />
+                    </div>
+                  </div>
+                  <button type="submit" class="rg-sns-btn rg-sns-btn-primary" style="padding:9px 12px;font-size:12.5px;">
+                    ✓ 카드 · 릴스 수치에 반영하기
+                  </button>
+                </form>`
+                  : ''
+              }
+            </div>
+          `;
+        })()}
+
         <div class="rg-sns-seg" role="tablist">
           <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'card' ? 'active' : ''}" data-submode="card">📸 카드 스튜디오</button>
           <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'reel' ? 'active' : ''}" data-submode="reel">🛰️ 위성 코스 릴스</button>
@@ -4079,6 +4347,71 @@
         }
       });
     });
+
+    // Collapsible official workout stats editor (syncs both Card & Reel)
+    const toggleStatsBtn = slot.querySelector('#rg-sns-toggle-stats-edit');
+    if (toggleStatsBtn) {
+      toggleStatsBtn.addEventListener('click', () => {
+        ui.showStatsEditor = !ui.showStatsEditor;
+        render();
+      });
+    }
+
+    const statsForm = slot.querySelector('#rg-sns-stats-form');
+    if (statsForm) {
+      statsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const RG = getRG();
+        const rawList = RG && RG.state && Array.isArray(RG.state.workouts) ? RG.state.workouts : [];
+        const target = rawList[ui.selectedWorkoutIdx];
+        if (!target) return;
+
+        const distVal = parseFloat(slot.querySelector('#rg-edit-dist')?.value);
+        const durStr = String(slot.querySelector('#rg-edit-dur')?.value || '').trim();
+        const hrVal = parseInt(slot.querySelector('#rg-edit-hr')?.value, 10);
+        const cadVal = parseInt(slot.querySelector('#rg-edit-cad')?.value, 10);
+        const kcalVal = parseInt(slot.querySelector('#rg-edit-kcal')?.value, 10);
+        const eleVal = parseInt(slot.querySelector('#rg-edit-ele')?.value, 10);
+
+        const newDist = Number.isFinite(distVal) && distVal > 0.05 ? Number(distVal.toFixed(2)) : Number(target.distance || target.distanceKm || 1);
+        const oldDur = Number(target.durationSec || target.duration || 0);
+        const newDur = parseDurationToSec(durStr, newDist, target.avgPaceSec || 330);
+        const oldAvgPace = Number(target.avgPaceSec || (oldDur > 0 && target.distance > 0 ? Math.round(oldDur / target.distance) : 330));
+        const newAvgPace = Math.max(120, Math.min(1200, Math.round(newDur / Math.max(0.1, newDist))));
+        const paceRatio = oldAvgPace > 0 ? (newAvgPace / oldAvgPace) : 1;
+
+        target.distance = newDist;
+        target.distanceKm = newDist;
+        target.durationSec = newDur;
+        target.duration = newDur;
+        target.durationText = formatDuration(newDur);
+        target.avgPaceSec = newAvgPace;
+        target.avgPace = formatPace(newAvgPace).replace(/'/g, ':').replace(/"/g, '');
+        target.pace = target.avgPace;
+        if (Number.isFinite(hrVal) && hrVal >= 0) target.avgHr = hrVal;
+        if (Number.isFinite(cadVal) && cadVal >= 0) target.cadence = cadVal;
+        if (Number.isFinite(kcalVal) && kcalVal > 0) target.calories = kcalVal;
+        if (Number.isFinite(eleVal) && eleVal >= 0) {
+          target.elevationGain = eleVal;
+          target.elevation = eleVal;
+        }
+        // 기존 1km 스플릿 페이스도 공식 평균 페이스 비율에 맞춰 자연스럽게 정렬
+        if (Array.isArray(target.splits) && target.splits.length > 0 && Math.abs(paceRatio - 1) > 0.002 && paceRatio > 0.7 && paceRatio < 1.35) {
+          target.splits = target.splits.map((sp) => {
+            const pSec = Math.max(150, Math.min(960, Math.round((Number(sp.paceSec) || newAvgPace) * paceRatio)));
+            return Object.assign({}, sp, {
+              paceSec: pSec,
+              pace: formatPace(pSec).replace(/'/g, ':').replace(/"/g, '')
+            });
+          });
+        }
+
+        ui.showStatsEditor = false;
+        if (RG && typeof RG.save === 'function') RG.save();
+        render();
+        toast(`✅ ${newDist.toFixed(2)}km · ${formatDuration(newDur)} (${formatPace(newAvgPace)}/km) 반영 완료!`);
+      });
+    }
 
     // Sub-mode tabs
     slot.querySelectorAll('[data-submode]').forEach((btn) => {
@@ -4187,6 +4520,32 @@
           renderReelFrame(ui.progress);
         });
       });
+
+      const eleToggleBtn = slot.querySelector('#rg-sns-reel-ele-toggle');
+      if (eleToggleBtn) {
+        eleToggleBtn.addEventListener('click', () => {
+          ui.showElevationGraph = !ui.showElevationGraph;
+          eleToggleBtn.classList.toggle('active', ui.showElevationGraph);
+          eleToggleBtn.textContent = (ui.showElevationGraph ? '✓ ' : '') + '▲ 상승고도 그래프';
+          renderReelFrame(ui.progress);
+        });
+      }
+
+      // 한글 입력(IME) 조합 깨짐 방지를 위해 render() 호출 없이 캔버스와 저장소만 즉시 갱신!
+      const customLabelInput = slot.querySelector('#rg-sns-reel-custom-label');
+      if (customLabelInput) {
+        customLabelInput.addEventListener('input', (e) => {
+          const val = String(e.target.value || '');
+          const RG = getRG();
+          const rawList = RG && RG.state && Array.isArray(RG.state.workouts) ? RG.state.workouts : [];
+          const target = rawList[ui.selectedWorkoutIdx];
+          if (target) {
+            target.customLabel = val;
+            if (RG && typeof RG.save === 'function') RG.save(true);
+          }
+          renderReelFrame(ui.progress);
+        });
+      }
 
       const consentBtn = slot.querySelector('#rg-sns-reel-consent');
       if (consentBtn) {
