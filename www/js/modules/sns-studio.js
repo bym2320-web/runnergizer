@@ -43,6 +43,13 @@
       ai: true,
       mascot: true
     },
+    cardMascot: {
+      scale: 1.0,
+      dx: 0,
+      dy: 0,
+      dragging: false,
+      rect: null
+    },
     // Reel studio options
     mapMode: 'satellite', // 'satellite' | 'dark'
     reelTheme: 'pace', // 'pace' (삼성헬스/영상 스타일 페이스 컬러) | 'energy' (꿀런 오렌지)
@@ -540,7 +547,7 @@
     const RG = getRG();
     if (RG && typeof RG.mascot === 'function') return RG.mascot(key);
     if (window.RG_MASCOTS && window.RG_MASCOTS[key]) return window.RG_MASCOTS[key];
-    return `assets/mascots/${key}.webp`;
+    return `assets/mascots/${key}.png`;
   }
 
   function loadMascotImage(key, onLoaded) {
@@ -777,6 +784,53 @@
     return items;
   }
 
+  function drawCardMascotSticker(ctx, mascotImg, defaultCx, defaultCy, baseH, shadowColor, shadowBlur, withFloorShadow) {
+    const tf = ui.cardMascot || { scale: 1, dx: 0, dy: 0, dragging: false };
+    const scale = Math.max(0.45, Math.min(1.75, Number(tf.scale) || 1));
+    const aspect = mascotImg ? (mascotImg.width / Math.max(1, mascotImg.height)) : 1;
+    const drawH = baseH * scale;
+    const drawW = drawH * aspect;
+    const cx = Math.max(drawW * 0.25, Math.min(CARD_W - drawW * 0.25, defaultCx + (Number(tf.dx) || 0)));
+    const cy = Math.max(drawH * 0.25, Math.min(CARD_H - drawH * 0.25, defaultCy + (Number(tf.dy) || 0)));
+    const x = cx - drawW / 2;
+    const y = cy - drawH / 2;
+
+    if (ui.cardMascot) {
+      ui.cardMascot.rect = { x, y, w: drawW, h: drawH };
+    }
+
+    if (withFloorShadow) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.beginPath();
+      ctx.ellipse(cx, y + drawH - 4, drawW * 0.27, Math.max(8, drawH * 0.032), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (mascotImg) {
+      ctx.save();
+      if (shadowColor && shadowBlur > 0) {
+        ctx.shadowColor = shadowColor;
+        ctx.shadowBlur = shadowBlur;
+      }
+      ctx.drawImage(mascotImg, x, y, drawW, drawH);
+      ctx.restore();
+    } else {
+      drawFallbackMascotVector(ctx, cx, cy, drawH * 0.78);
+    }
+
+    if (tf.dragging) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(252, 76, 2, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([12, 8]);
+      drawRoundedRect(ctx, x - 10, y - 10, drawW + 20, drawH + 20, 26);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function renderCardCanvas() {
     const canvas = document.getElementById('rg-sns-card-canvas');
     if (!canvas) return;
@@ -895,32 +949,11 @@
     ctx.font = '800 54px "Montserrat", "Pretendard", sans-serif';
     ctx.fillText('km', 66 + distWidth + 18, 536);
 
-    // Mascot on right (standing right above the glass metric panel)
+    // Mascot on right (free drag & resize!)
     if (ui.toggles.mascot) {
-      const mH = 420;
-      const mCx = 845;
-      const mCy = 465;
-      // Soft floor shadow
-      ctx.save();
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.beginPath();
-      ctx.ellipse(mCx, 650, 108, 16, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      if (mascotImg) {
-        const aspect = mascotImg.width / Math.max(1, mascotImg.height);
-        const drawH = mH;
-        const drawW = drawH * aspect;
-        ctx.save();
-        ctx.shadowColor = 'rgba(252, 76, 2, 0.35)';
-        ctx.shadowBlur = 32;
-        ctx.drawImage(mascotImg, mCx - drawW / 2, 652 - drawH, drawW, drawH);
-        ctx.restore();
-      } else {
-        drawFallbackMascotVector(ctx, mCx, mCy, 320);
-      }
+      drawCardMascotSticker(ctx, mascotImg, 845, 442, 420, 'rgba(252, 76, 2, 0.28)', 28, true);
     } else {
+      if (ui.cardMascot) ui.cardMascot.rect = null;
       // If mascot hidden, render a crisp subtle glowing GPS route on the right!
       drawRouteVector(
         ctx,
@@ -1131,20 +1164,11 @@
       9
     );
 
-    // Mascot sticker on right
+    // Mascot sticker on right (free drag & resize!)
     if (ui.toggles.mascot) {
-      if (mascotImg) {
-        const aspect = mascotImg.width / Math.max(1, mascotImg.height);
-        const drawH = 310;
-        const drawW = drawH * aspect;
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.55)';
-        ctx.shadowBlur = 24;
-        ctx.drawImage(mascotImg, CARD_W - 74 - drawW, 565, drawW, drawH);
-        ctx.restore();
-      } else {
-        drawFallbackMascotVector(ctx, CARD_W - 190, 720, 230);
-      }
+      drawCardMascotSticker(ctx, mascotImg, CARD_W - 229, 720, 310, 'rgba(0,0,0,0.5)', 22, false);
+    } else if (ui.cardMascot) {
+      ui.cardMascot.rect = null;
     }
 
     // Hero Transparent Sticker Metrics (Strava clean editorial vibe)
@@ -1281,20 +1305,11 @@
       12
     );
 
-    // Mascot optional on right
+    // Mascot optional on right (free drag & resize!)
     if (ui.toggles.mascot) {
-      if (mascotImg) {
-        const aspect = mascotImg.width / Math.max(1, mascotImg.height);
-        const drawH = 380;
-        const drawW = drawH * aspect;
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.3)';
-        ctx.shadowBlur = 24;
-        ctx.drawImage(mascotImg, CARD_W - 64 - drawW, 210, drawW, drawH);
-        ctx.restore();
-      } else {
-        drawFallbackMascotVector(ctx, CARD_W - 200, 395, 270);
-      }
+      drawCardMascotSticker(ctx, mascotImg, CARD_W - 254, 400, 380, 'rgba(0,0,0,0.28)', 22, false);
+    } else if (ui.cardMascot) {
+      ui.cardMascot.rect = null;
     }
 
     // Giant kinetic distance number
@@ -1466,14 +1481,9 @@
     );
 
     if (ui.toggles.mascot) {
-      if (mascotImg) {
-        const aspect = mascotImg.width / Math.max(1, mascotImg.height);
-        const drawH = 260;
-        const drawW = drawH * aspect;
-        ctx.drawImage(mascotImg, CARD_W - 102 - drawW, mapY + mapH - drawH - 12, drawW, drawH);
-      } else {
-        drawFallbackMascotVector(ctx, CARD_W - 210, mapY + mapH / 2, 200);
-      }
+      drawCardMascotSticker(ctx, mascotImg, CARD_W - 232, mapY + mapH - 142, 260, 'rgba(15,23,42,0.16)', 16, false);
+    } else if (ui.cardMascot) {
+      ui.cardMascot.rect = null;
     }
 
     // Location badge inside route card top-left
@@ -3070,6 +3080,10 @@
   function exportCardPng(mode) {
     const canvas = document.getElementById('rg-sns-card-canvas');
     if (!canvas) return;
+    if (ui.cardMascot && ui.cardMascot.dragging) {
+      ui.cardMascot.dragging = false;
+      renderCardCanvas();
+    }
     const w = getSelectedWorkout();
     if (!w) return;
     const filename = `kkulrun-card-${formatDateDot(w.date).replace(/\./g, '')}.png`;
@@ -3888,12 +3902,22 @@
         }
 
         <div class="rg-sns-stage card-ratio">
-          <canvas id="rg-sns-card-canvas" width="${CARD_W}" height="${CARD_H}"></canvas>
-          <div class="rg-sns-stage-overlay">
-            <span class="rg-sns-pill-dark">1080 × 1350 HD</span>
-            <span class="rg-sns-pill-dark">인스타 · 카톡 최적화</span>
-          </div>
+          <canvas id="rg-sns-card-canvas" width="${CARD_W}" height="${CARD_H}" style="cursor:${ui.toggles.mascot ? 'grab' : 'default'};"></canvas>
         </div>
+
+        ${
+          ui.toggles.mascot
+            ? `
+          <div id="rg-sns-mascot-ctrl" style="display:flex;align-items:center;gap:8px;padding:8px 12px;margin:8px 0 6px;border-radius:12px;background:rgba(252,76,2,0.06);border:1px solid rgba(252,76,2,0.18);">
+            <span style="font-size:12px;font-weight:700;color:#111827;white-space:nowrap;">🐷 크기</span>
+            <input id="rg-sns-mascot-scale" type="range" min="45" max="170" step="5" value="${Math.round((ui.cardMascot.scale || 1) * 100)}"
+              style="flex:1;accent-color:#FC4C02;min-width:80px;" />
+            <span id="rg-sns-mascot-scale-val" style="font-size:11.5px;font-weight:700;color:#FC4C02;min-width:36px;text-align:right;">${Math.round((ui.cardMascot.scale || 1) * 100)}%</span>
+            <button type="button" id="rg-sns-mascot-reset" class="rg-sns-mini-btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">↺ 초기화</button>
+          </div>
+          <div style="font-size:11px;color:#64748B;text-align:center;margin-bottom:6px;">카드 위 캐릭터를 손가락으로 끌어서 자유롭게 옮길 수 있어요</div>`
+            : ''
+        }
 
         <div class="rg-sns-toggles">
           ${toggleList
@@ -4444,6 +4468,9 @@
       slot.querySelectorAll('[data-tpl]').forEach((btn) => {
         btn.addEventListener('click', () => {
           ui.template = btn.getAttribute('data-tpl');
+          ui.cardMascot.dx = 0;
+          ui.cardMascot.dy = 0;
+          ui.cardMascot.scale = 1.0;
           render();
         });
       });
@@ -4481,6 +4508,10 @@
           const k = btn.getAttribute('data-toggle');
           if (k in ui.toggles) {
             ui.toggles[k] = !ui.toggles[k];
+            if (k === 'mascot') {
+              render();
+              return;
+            }
             btn.classList.toggle('on', ui.toggles[k]);
             const baseLabel = btn.textContent.replace(/^✓\s*/, '');
             btn.textContent = (ui.toggles[k] ? '✓ ' : '') + baseLabel;
@@ -4488,6 +4519,135 @@
           }
         });
       });
+
+      // Mascot free resize slider & reset
+      const scaleSlider = slot.querySelector('#rg-sns-mascot-scale');
+      const scaleValEl = slot.querySelector('#rg-sns-mascot-scale-val');
+      if (scaleSlider) {
+        scaleSlider.addEventListener('input', (e) => {
+          const pct = Math.max(45, Math.min(170, Number(e.target.value) || 100));
+          ui.cardMascot.scale = pct / 100;
+          if (scaleValEl) scaleValEl.textContent = pct + '%';
+          renderCardCanvas();
+        });
+      }
+      const resetMascotBtn = slot.querySelector('#rg-sns-mascot-reset');
+      if (resetMascotBtn) {
+        resetMascotBtn.addEventListener('click', () => {
+          ui.cardMascot.scale = 1.0;
+          ui.cardMascot.dx = 0;
+          ui.cardMascot.dy = 0;
+          if (scaleSlider) scaleSlider.value = '100';
+          if (scaleValEl) scaleValEl.textContent = '100%';
+          renderCardCanvas();
+        });
+      }
+
+      // Mascot direct drag & 2-finger pinch on card canvas
+      const cardCanvas = slot.querySelector('#rg-sns-card-canvas');
+      if (cardCanvas) {
+        const toCanvasPt = (clientX, clientY) => {
+          const rect = cardCanvas.getBoundingClientRect();
+          return {
+            x: ((clientX - rect.left) / Math.max(1, rect.width)) * CARD_W,
+            y: ((clientY - rect.top) / Math.max(1, rect.height)) * CARD_H
+          };
+        };
+        const hitMascot = (pt) => {
+          const r = ui.cardMascot && ui.cardMascot.rect;
+          if (!ui.toggles.mascot || !r) return false;
+          const pad = 42;
+          return pt.x >= r.x - pad && pt.x <= r.x + r.w + pad && pt.y >= r.y - pad && pt.y <= r.y + r.h + pad;
+        };
+
+        let dragOrigin = null;
+        let pinchOrigin = null;
+
+        cardCanvas.addEventListener('touchstart', (e) => {
+          if (!ui.toggles.mascot) return;
+          if (e.touches.length === 2) {
+            const p1 = toCanvasPt(e.touches[0].clientX, e.touches[0].clientY);
+            const p2 = toCanvasPt(e.touches[1].clientX, e.touches[1].clientY);
+            const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            if (dist > 20) {
+              pinchOrigin = { dist, startScale: ui.cardMascot.scale || 1 };
+              dragOrigin = null;
+              ui.cardMascot.dragging = true;
+              e.preventDefault();
+            }
+          } else if (e.touches.length === 1) {
+            const pt = toCanvasPt(e.touches[0].clientX, e.touches[0].clientY);
+            if (hitMascot(pt)) {
+              dragOrigin = { x: pt.x, y: pt.y, startDx: ui.cardMascot.dx || 0, startDy: ui.cardMascot.dy || 0 };
+              ui.cardMascot.dragging = true;
+              renderCardCanvas();
+              e.preventDefault();
+            }
+          }
+        }, { passive: false });
+
+        cardCanvas.addEventListener('touchmove', (e) => {
+          if (pinchOrigin && e.touches.length === 2) {
+            const p1 = toCanvasPt(e.touches[0].clientX, e.touches[0].clientY);
+            const p2 = toCanvasPt(e.touches[1].clientX, e.touches[1].clientY);
+            const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            const nextScale = Math.max(0.45, Math.min(1.75, pinchOrigin.startScale * (dist / pinchOrigin.dist)));
+            ui.cardMascot.scale = nextScale;
+            const pct = Math.round(nextScale * 100);
+            if (scaleSlider) scaleSlider.value = String(pct);
+            if (scaleValEl) scaleValEl.textContent = pct + '%';
+            renderCardCanvas();
+            e.preventDefault();
+          } else if (dragOrigin && e.touches.length === 1) {
+            const pt = toCanvasPt(e.touches[0].clientX, e.touches[0].clientY);
+            ui.cardMascot.dx = dragOrigin.startDx + (pt.x - dragOrigin.x);
+            ui.cardMascot.dy = dragOrigin.startDy + (pt.y - dragOrigin.y);
+            renderCardCanvas();
+            e.preventDefault();
+          }
+        }, { passive: false });
+
+        const endTouch = () => {
+          if (ui.cardMascot.dragging) {
+            ui.cardMascot.dragging = false;
+            dragOrigin = null;
+            pinchOrigin = null;
+            renderCardCanvas();
+          }
+        };
+        cardCanvas.addEventListener('touchend', endTouch);
+        cardCanvas.addEventListener('touchcancel', endTouch);
+
+        // Mouse drag support for PC preview (cleanly replaceable on re-render)
+        if (window._rgSnsMouseMove) window.removeEventListener('mousemove', window._rgSnsMouseMove);
+        if (window._rgSnsMouseUp) window.removeEventListener('mouseup', window._rgSnsMouseUp);
+        cardCanvas.addEventListener('mousedown', (e) => {
+          const pt = toCanvasPt(e.clientX, e.clientY);
+          if (hitMascot(pt)) {
+            dragOrigin = { x: pt.x, y: pt.y, startDx: ui.cardMascot.dx || 0, startDy: ui.cardMascot.dy || 0 };
+            ui.cardMascot.dragging = true;
+            cardCanvas.style.cursor = 'grabbing';
+            renderCardCanvas();
+          }
+        });
+        window._rgSnsMouseMove = (e) => {
+          if (!dragOrigin || !ui.cardMascot.dragging) return;
+          const pt = toCanvasPt(e.clientX, e.clientY);
+          ui.cardMascot.dx = dragOrigin.startDx + (pt.x - dragOrigin.x);
+          ui.cardMascot.dy = dragOrigin.startDy + (pt.y - dragOrigin.y);
+          renderCardCanvas();
+        };
+        window._rgSnsMouseUp = () => {
+          if (dragOrigin && ui.cardMascot.dragging) {
+            ui.cardMascot.dragging = false;
+            dragOrigin = null;
+            cardCanvas.style.cursor = 'grab';
+            renderCardCanvas();
+          }
+        };
+        window.addEventListener('mousemove', window._rgSnsMouseMove);
+        window.addEventListener('mouseup', window._rgSnsMouseUp);
+      }
 
       const commentInput = slot.querySelector('#rg-sns-comment-input');
       if (commentInput) {
