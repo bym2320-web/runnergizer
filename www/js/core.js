@@ -149,6 +149,9 @@
 
     mascot: function (key) {
       var safe = MASCOT_KEYS.indexOf(key) !== -1 ? key : 'run';
+      if (window.RG_MASCOTS && window.RG_MASCOTS[safe]) {
+        return window.RG_MASCOTS[safe];
+      }
       return 'assets/mascots/' + safe + '.webp';
     },
 

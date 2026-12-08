@@ -301,7 +301,19 @@ class MainActivity : AppCompatActivity() {
                 view: WebView,
                 request: WebResourceRequest
             ): WebResourceResponse? {
-                return assetLoader.shouldInterceptRequest(request.url)
+                val url = request.url
+                var response = assetLoader.shouldInterceptRequest(url)
+                val pathStr = url.path ?: ""
+                if (response == null && pathStr.startsWith("/ota/")) {
+                    val fallbackUri = url.buildUpon()
+                        .path("/assets/www/" + pathStr.removePrefix("/ota/"))
+                        .build()
+                    response = assetLoader.shouldInterceptRequest(fallbackUri)
+                }
+                if (response != null && pathStr.endsWith(".webp", ignoreCase = true)) {
+                    response.mimeType = "image/webp"
+                }
+                return response
             }
 
             override fun shouldOverrideUrlLoading(

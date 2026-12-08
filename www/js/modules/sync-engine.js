@@ -389,6 +389,16 @@
   }
 
   function mergeGpxIntoWorkout(prev, incoming) {
+    // 기존 기록도 단독 GPX/TCX 파일이었던 경우(헬스 커넥트 공식 기록이 아님) -> 새 파서 계산값으로 거리·시간·고도·칼로리까지 전부 최신화!
+    if (prev && (prev.source === 'gpx' || prev.source === 'tcx')) {
+      return Object.assign({}, incoming, {
+        id: prev.id,
+        shoeId: prev.shoeId || incoming.shoeId || null,
+        memo: prev.memo || incoming.memo || '',
+        customLabel: prev.customLabel || incoming.customLabel || ''
+      });
+    }
+
     const merged = Object.assign({}, prev);
     // 실제 GPS 경로 & 고도는 GPX 실측값으로 채움
     if (Array.isArray(incoming.gpsTrack) && incoming.gpsTrack.length >= 2) {
@@ -558,10 +568,10 @@
       const curr = points[i];
       const d = haversineKm(prev.lat, prev.lng, curr.lat, curr.lng);
       const dtSeg = Math.max(0, (curr.t || 0) - (prev.t || 0));
-      if (d >= 0.5) continue;
+      if (d >= 1.5) continue;
 
       const speedMps = dtSeg > 0 ? (d * 1000) / dtSeg : 3.0;
-      const isMoving = dtSeg > 0 && dtSeg <= 30 && speedMps >= 0.4;
+      const isMoving = dtSeg > 0 && dtSeg <= 30 && speedMps >= 0.15;
       const prevCum = cumDist;
       cumDist += d;
 
@@ -655,11 +665,12 @@
         const prev = points[points.length - 1];
         const horizKm = haversineKm(prev.lat, prev.lng, lat, lng);
         const dEleKm = (Number.isFinite(ele) && Number.isFinite(prev.ele))
-          ? Math.max(-0.015, Math.min(0.015, (ele - prev.ele) / 1000))
+          ? Math.max(-0.02, Math.min(0.02, (ele - prev.ele) / 1000))
           : 0;
         const seg = Math.sqrt(horizKm * horizKm + dEleKm * dEleKm);
         const dtSeg = Math.max(0, tSec - (prev.t || 0));
-        const isJump = seg >= 0.5 || (dtSeg > 0 && dtSeg <= 15 && (seg * 1000 / dtSeg) > 12.5);
+        // 명백한 GPS 순간이동 오류(1.5km 이상 또는 10초 이내 초속 25m 이상)만 제외해 터널·계곡 복구 거리가 빠지지 않게 보정
+        const isJump = seg >= 1.5 || (dtSeg > 0 && dtSeg <= 10 && (seg * 1000 / dtSeg) > 25);
         if (!isJump) totalDist += seg;
       }
       if (lastEle !== null && Number.isFinite(ele)) {
@@ -2284,19 +2295,21 @@
             bridge.scanGpxFolderNow();
           }
         } else if (action === 'open-file') {
-          if (bridge && typeof bridge.openWorkoutFilePicker === 'function') {
+          const inp = root.querySelector('#rgsync-home-file-input');
+          if (inp) {
+            inp.value = '';
+            inp.click();
+          } else if (bridge && typeof bridge.openWorkoutFilePicker === 'function') {
             bridge.openWorkoutFilePicker();
-          } else {
-            const inp = root.querySelector('#rgsync-home-file-input');
-            if (inp) inp.click();
           }
         } else if (action === 'open-gear-file') {
           e.stopPropagation();
-          if (bridge && typeof bridge.openWorkoutFilePicker === 'function') {
+          const inp = root.querySelector('#rgsync-gear-file-input');
+          if (inp) {
+            inp.value = '';
+            inp.click();
+          } else if (bridge && typeof bridge.openWorkoutFilePicker === 'function') {
             bridge.openWorkoutFilePicker();
-          } else {
-            const inp = root.querySelector('#rgsync-gear-file-input');
-            if (inp) inp.click();
           }
         } else if (action === 'export-backup') {
           exportAppBackup();

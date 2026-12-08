@@ -143,9 +143,9 @@ object GpxNativeParser {
         for (i in 1 until n) {
             val dtSec = ((rawPts[i].tMs - rawPts[i - 1].tMs) / 1000.0).coerceAtLeast(0.0)
             val horizM = haversineMeters(rawPts[i - 1].lat, rawPts[i - 1].lng, rawPts[i].lat, rawPts[i].lng)
-            val dEle = if (rawPts[i].hasEle && rawPts[i - 1].hasEle) (rawPts[i].ele - rawPts[i - 1].ele).coerceIn(-15.0, 15.0) else 0.0
+            val dEle = if (rawPts[i].hasEle && rawPts[i - 1].hasEle) (rawPts[i].ele - rawPts[i - 1].ele).coerceIn(-20.0, 20.0) else 0.0
             val seg = sqrt(horizM * horizM + dEle * dEle)
-            val isJump = seg >= 500.0 || (dtSec > 0.0 && dtSec <= 15.0 && (seg / dtSec) > 12.5)
+            val isJump = seg >= 1500.0 || (dtSec > 0.0 && dtSec <= 10.0 && (seg / dtSec) > 25.0)
             if (!isJump) {
                 totalDistM += seg
             }

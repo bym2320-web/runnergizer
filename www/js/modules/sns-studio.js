@@ -538,6 +538,7 @@
   function getMascotPath(key) {
     const RG = getRG();
     if (RG && typeof RG.mascot === 'function') return RG.mascot(key);
+    if (window.RG_MASCOTS && window.RG_MASCOTS[key]) return window.RG_MASCOTS[key];
     return `assets/mascots/${key}.webp`;
   }
 
@@ -4638,10 +4639,12 @@
       const gpxInput = slot.querySelector('#rg-sns-reel-gpx');
       if (gpxBtn) {
         gpxBtn.addEventListener('click', () => {
-          if (window.RunnergizerNative && typeof window.RunnergizerNative.openWorkoutFilePicker === 'function') {
-            window.RunnergizerNative.openWorkoutFilePicker();
-          } else if (gpxInput) {
+          // OTA로 최신화된 웹 GPX 파서(sync-engine.js)를 즉시 사용하도록 <input> 우선 실행
+          if (gpxInput) {
+            gpxInput.value = '';
             gpxInput.click();
+          } else if (window.RunnergizerNative && typeof window.RunnergizerNative.openWorkoutFilePicker === 'function') {
+            window.RunnergizerNative.openWorkoutFilePicker();
           }
         });
       }
@@ -4649,10 +4652,11 @@
         gpxInput.addEventListener('change', (e) => {
           const file = e.target.files && e.target.files[0];
           if (!file) return;
+          toast('📂 GPX 기록을 정밀 분석하고 있어요...');
           const reader = new FileReader();
           reader.onload = () => {
             const rawText = String(reader.result || '');
-            // sync-engine으로 전달해 기존 삼성헬스 기록에 GPS 경로 + 상승고도 + 정밀 스플릿을 영구 병합!
+            // sync-engine으로 전달해 최신 거리·시간·상승고도·스플릿을 계산 및 영구 반영!
             if (window.RGSyncEngine && typeof window.RGSyncEngine.parseGPX === 'function' && typeof window.RGSyncEngine.commitSyncedWorkout === 'function') {
               try {
                 const fullParsed = window.RGSyncEngine.parseGPX(rawText, file.name);
@@ -4661,7 +4665,10 @@
                 ui.progress = 0.75;
                 render();
                 return;
-              } catch (_) {}
+              } catch (err) {
+                toast(`GPX 분석 오류: ${err && err.message ? err.message : '파일 형식 확인 필요'}`);
+                return;
+              }
             }
             const parsed = parseGpxToTrack(rawText);
             if (!parsed) {
