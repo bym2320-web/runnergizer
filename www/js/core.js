@@ -1001,9 +1001,9 @@
         '<div class="rg-ob-head">' +
           '<img src="' + escapeAttr(RG.mascot('welcome')) + '" alt="꿀런" class="rg-ob-mascot">' +
           '<div>' +
-            '<div class="rg-ob-step-tag">STEP 1 / 3 · 나의 러닝 리듬</div>' +
-            '<h3 class="rg-ob-title">어떤 리듬으로 달리고 싶으신가요?</h3>' +
-            '<p class="rg-ob-sub">빠름보다 오래 달리는 것. 목표는 언제든 바꿀 수 있어요.</p>' +
+            '<div class="rg-ob-step-tag">STEP 1 / 3 · 나의 꿀런 스타일</div>' +
+            '<h3 class="rg-ob-title">치타 말고, 나만의 페이스를 골라볼까요?</h3>' +
+            '<p class="rg-ob-sub">완주 후 맛있는 한 끼를 위한 가벼운 시작! 목표는 언제든 바꿀 수 있어요.</p>' +
           '</div>' +
         '</div>' +
         '<div class="rg-ob-choice-list">' +
@@ -1029,9 +1029,9 @@
         '<div class="rg-ob-head">' +
           '<img src="' + escapeAttr(RG.mascot('coach')) + '" alt="꿀런" class="rg-ob-mascot">' +
           '<div>' +
-            '<div class="rg-ob-step-tag">STEP 2 / 3 · 워치 · 헬스 데이터 연결</div>' +
-            '<h3 class="rg-ob-title">사용 중인 워치 기록을 한곳에 모을게요</h3>' +
-            '<p class="rg-ob-sub">러닝·수면·안정심박을 바탕으로 오늘의 적정 페이스와 회복을 안내합니다.</p>' +
+            '<div class="rg-ob-step-tag">STEP 2 / 3 · 워치 · 헬스 앱 연결</div>' +
+            '<h3 class="rg-ob-title">어떤 워치를 쓰든 한곳에 모아드릴게요!</h3>' +
+            '<p class="rg-ob-sub">러닝 기록과 어제 꿀잠 여부를 알면 오늘 뛸지 쉴지 3초 만에 딱 짚어드려요.</p>' +
           '</div>' +
         '</div>' +
         '<div class="rg-ob-watch-box">' +
@@ -1060,9 +1060,9 @@
         '<div class="rg-ob-head">' +
           '<img src="' + escapeAttr(RG.mascot('run')) + '" alt="꿀런" class="rg-ob-mascot">' +
           '<div>' +
-            '<div class="rg-ob-step-tag">STEP 3 / 3 · 오늘의 컨디션</div>' +
-            '<h3 class="rg-ob-title">지금 몸의 리듬은 어떤가요?</h3>' +
-            '<p class="rg-ob-sub">3초 체크 한 번으로 오늘 무리하지 않는 러닝 결론을 바로 제안합니다.</p>' +
+            '<div class="rg-ob-step-tag">STEP 3 / 3 · 오늘 컨디션 3초 체크</div>' +
+            '<h3 class="rg-ob-title">솔직하게! 지금 몸 상태 어때요?</h3>' +
+            '<p class="rg-ob-sub">피곤하면 오늘 훈련 내가 말려줄게요. 탭 한 번이면 바로 시작!</p>' +
           '</div>' +
         '</div>' +
         '<div class="rg-ob-mood-grid">' +
@@ -1075,7 +1075,7 @@
           }).join('') +
         '</div>' +
         '<div class="rg-ob-actions">' +
-          '<button type="button" class="rg-ob-primary" id="rg-ob-finish">꿀런 시작하기</button>' +
+          '<button type="button" class="rg-ob-primary" id="rg-ob-finish">🐷 꿀런 시작하기!</button>' +
         '</div>';
     }
 
@@ -1167,7 +1167,7 @@
           }
           RG.closeOnboardingModal(false);
           RG.navigate('home');
-          RG.toast('꿀런 준비 완료! 오늘도 내 페이스로 달려보세요.');
+          RG.toast('🐷 꿀런 준비 완료! 오늘도 내 페이스로 즐겁게 달려봐요!');
         });
       }
     }
@@ -1298,8 +1298,8 @@
       if (pctMeta) pctMeta.textContent = pct + '%';
 
       if (sub) {
-        if (pct < 80) sub.textContent = '빠름보다 리듬, 내 페이스로 완주하는 러닝';
-        else sub.textContent = '오늘의 리듬을 준비했어요';
+        if (pct < 80) sub.textContent = '치타처럼 안 뛰어도 돼, 내 페이스로 꿀런!';
+        else sub.textContent = '오늘 꿀페이스 준비 완료! 🐷';
       }
 
       if (raw < 1 && !_splashDone) {
