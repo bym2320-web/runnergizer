@@ -384,8 +384,64 @@
       const wDist = Number(w.distance || w.distanceKm || 0);
       if (wDist <= 0 || inDist <= 0) return false;
       const diff = Math.abs(wDist - inDist);
-      return diff <= Math.max(1.5, wDist * 0.15);
+      return diff <= Math.max(2.0, wDist * 0.2);
     });
+  }
+
+  function findMatchingGpxForHealthConnect(list, incoming) {
+    if (!Array.isArray(list) || !incoming) return -1;
+    const isOfficial = incoming.source !== 'gpx' && incoming.source !== 'tcx' && incoming.source !== 'csv';
+    if (!isOfficial) return -1;
+    const inDist = Number(incoming.distance || incoming.distanceKm || 0);
+    return list.findIndex((w) => {
+      if (!w || (w.source !== 'gpx' && w.source !== 'tcx') || w.date !== incoming.date) return false;
+      const wDist = Number(w.distance || w.distanceKm || 0);
+      if (wDist <= 0 || inDist <= 0) return false;
+      const diff = Math.abs(wDist - inDist);
+      return diff <= Math.max(2.5, inDist * 0.2);
+    });
+  }
+
+  function mergeHealthConnectIntoGpx(gpxPrev, officialIncoming) {
+    // 삼성헬스(헬스 커넥트) 공식 수치(거리·시간·페이스·심박·케이던스·칼로리·기압계 고도)를 최우선 적용하고,
+    // 기존 GPX의 실측 GPS 경로·사용자 직접 입력 제목(customLabel)·신발·메모를 보존해 완벽 합체!
+    const merged = Object.assign({}, officialIncoming);
+    merged.shoeId = gpxPrev.shoeId || officialIncoming.shoeId || null;
+    merged.memo = gpxPrev.memo || officialIncoming.memo || '';
+    merged.customLabel = gpxPrev.customLabel || officialIncoming.customLabel || '';
+    if ((!merged.gpsTrack || merged.gpsTrack.length < 2) && Array.isArray(gpxPrev.gpsTrack) && gpxPrev.gpsTrack.length >= 2) {
+      merged.gpsTrack = gpxPrev.gpsTrack;
+      merged.route = gpxPrev.route;
+      merged.hasGps = true;
+      merged.routeNeedsConsent = false;
+    }
+    // 삼성헬스 공식 기압계 상승고도(>0) 우선, 헬스 커넥트에 고도값이 없을 때만 GPX 상승고도 유지
+    if ((!merged.elevationGain || merged.elevationGain <= 0) && gpxPrev.elevationGain > 0) {
+      merged.elevationGain = gpxPrev.elevationGain;
+      merged.elevation = gpxPrev.elevationGain;
+    }
+    // GPX 1km 스플릿을 삼성헬스 공식 평균 페이스 비율에 맞춰 스케일링해 합체
+    if (Array.isArray(gpxPrev.splits) && gpxPrev.splits.length > 0 && (!officialIncoming.splits || officialIncoming.splits.length < gpxPrev.splits.length)) {
+      const gpxDist = Number(gpxPrev.distance || gpxPrev.distanceKm || 0);
+      const offDist = Number(officialIncoming.distance || officialIncoming.distanceKm || 0);
+      const gpxAvg = gpxPrev.avgPaceSec || 330;
+      const offAvg = officialIncoming.avgPaceSec || gpxAvg;
+      const paceScale = (gpxAvg > 100 && offAvg > 100) ? Math.max(0.85, Math.min(1.15, offAvg / gpxAvg)) : 1;
+      const offSplits = Array.isArray(officialIncoming.splits) ? officialIncoming.splits : [];
+      merged.splits = gpxPrev.splits.map((sp, i) => {
+        const adjPace = Math.max(150, Math.min(960, Math.round((Number(sp.paceSec) || offAvg) * paceScale)));
+        const hrVal = (offSplits[i] && offSplits[i].hr > 35) ? offSplits[i].hr : (sp.hr > 35 ? sp.hr : (officialIncoming.avgHr || 0));
+        return {
+          km: sp.km || i + 1,
+          distKm: sp.distKm || 1,
+          paceSec: adjPace,
+          pace: formatPace(adjPace),
+          hr: hrVal,
+          eleDiff: sp.eleDiff || 0
+        };
+      });
+    }
+    return merged;
   }
 
   function mergeGpxIntoWorkout(prev, incoming) {
@@ -470,9 +526,15 @@
       const idx = RG.state.workouts.findIndex((w) => w.id === workout.id);
       if (idx === -1) {
         const matchIdx = findMatchingWorkoutForGpx(RG.state.workouts, workout);
+        const matchGpxIdx = matchIdx === -1 ? findMatchingGpxForHealthConnect(RG.state.workouts, workout) : -1;
         if (matchIdx !== -1) {
           const combined = mergeGpxIntoWorkout(RG.state.workouts[matchIdx], workout);
           RG.state.workouts[matchIdx] = combined;
+          merged++;
+          latestAdded = combined;
+        } else if (matchGpxIdx !== -1) {
+          const combined = mergeHealthConnectIntoGpx(RG.state.workouts[matchGpxIdx], workout);
+          RG.state.workouts[matchGpxIdx] = combined;
           merged++;
           latestAdded = combined;
         } else {
@@ -538,14 +600,37 @@
     return { added, updated, merged, latest: topWorkout };
   }
 
+  function syncDateOfficialStats(dateYmd, platformId) {
+    const bridge = getNativeBridge();
+    const RG = getRG();
+    const cleanDate = String(dateYmd || '').trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return false;
+    if (bridge && typeof bridge.syncDateRuns === 'function') {
+      const targetPlatform = platformId || selectedPlatform || getDefaultPlatformForOs();
+      bridge.syncDateRuns(targetPlatform, cleanDate);
+      if (RG && RG.toast) RG.toast(`💚 ${cleanDate} 삼성헬스 공식 기록을 불러오고 있어요...`);
+      return true;
+    }
+    return false;
+  }
+
   function commitSyncedWorkout(rawWorkout, askShoe) {
     const res = upsertSyncedWorkouts([rawWorkout], askShoe !== false);
     const RG = getRG();
     if (res.latest && RG && typeof RG.toast === 'function') {
       if (res.merged > 0) {
-        RG.toast(`📍 기존 기록에 GPS 경로 + 상승고도(+${res.latest.elevationGain}m)를 합쳤어요!`);
+        RG.toast(`📍 ${res.latest.distance.toFixed(2)}km · 상승고도(+${res.latest.elevationGain}m) 반영 완료!`);
       } else {
         RG.toast(`⚡ ${res.latest.sourceName} ${res.latest.distance.toFixed(2)}km 불러오기 완료!`);
+      }
+    }
+    // 단독 GPX 파일이 새로 들어온 경우, 해당 날짜의 삼성헬스 공식 수치(거리·시간·칼로리·케이던스·기압계 고도)도 자동 조회·합체!
+    if (res.latest && res.latest.source === 'gpx' && res.latest.date) {
+      const bridge = getNativeBridge();
+      if (bridge && typeof bridge.syncDateRuns === 'function') {
+        try {
+          bridge.syncDateRuns('samsung', res.latest.date);
+        } catch (_) {}
       }
     }
     return res.latest;
@@ -1172,14 +1257,18 @@
           if (nativeStatus && typeof data.historyPermissionGranted === 'boolean') {
             nativeStatus.historyPermissionGranted = data.historyPermissionGranted;
           }
-          const summary = upsertSyncedWorkouts(list, true);
+          const summary = upsertSyncedWorkouts(list, !data.dateTargeted);
           if (RG && typeof RG.syncPersonalBestsFromWorkouts === 'function') {
             const pbs = data.personalBests || null;
             const hasNativePbs = Boolean(pbs && (pbs.pb10kSec || pbs.pbHalfSec || pbs.pbFullSec));
             RG.syncPersonalBestsFromWorkouts(pbs, hasNativePbs);
           }
           if (RG && RG.toast) {
-            if (summary.added > 0) {
+            if (data.dateTargeted && summary.latest) {
+              RG.toast(`💚 ${data.dateTargeted} 삼성헬스 공식 기록(${summary.latest.distance.toFixed(2)}km · ${summary.latest.durationText})을 정확하게 맞췄어요!`);
+            } else if (summary.merged > 0) {
+              RG.toast(`💚 삼성헬스 공식 기록과 GPS 경로 ${summary.merged}건을 합쳤어요!`);
+            } else if (summary.added > 0) {
               RG.toast(`⚡ 실제 러닝 기록 ${summary.added}건을 불러왔어요!`);
             } else if (summary.updated > 0) {
               RG.toast(`✅ 최신 러닝 기록 ${summary.updated}건을 정확하게 갱신했어요!`);
@@ -2424,6 +2513,7 @@
     parseWorkoutFileContent,
     commitSyncedWorkout,
     runRealtimeSync,
+    syncDateOfficialStats,
     requestExerciseRoute
   };
 

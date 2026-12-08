@@ -64,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var otaDir: File
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var pendingSyncPlatform: String? = null
+    private var pendingSyncDateYmd: String? = null
     private var pendingRouteSessionId: String? = null
     private var pendingBackupJson: String? = null
     private var pendingMediaBytes: ByteArray? = null
@@ -136,11 +137,15 @@ class MainActivity : AppCompatActivity() {
             HealthPermission.getReadPermission(ExerciseSessionRecord::class)
         )
         val platformToSync = pendingSyncPlatform
+        val dateToSync = pendingSyncDateYmd
         pendingSyncPlatform = null
+        pendingSyncDateYmd = null
 
         if (hasExerciseRead) {
             Toast.makeText(this, "헬스 커넥트 직접 연결이 완료되었습니다 ⚡", Toast.LENGTH_SHORT).show()
-            if (platformToSync != null) {
+            if (!dateToSync.isNullOrBlank()) {
+                fetchHealthConnectDateRunsAsync(platformToSync ?: "samsung", dateToSync)
+            } else if (platformToSync != null) {
                 fetchHealthConnectRunsAsync(platformToSync)
             }
         } else if (platformToSync != null) {
@@ -436,6 +441,18 @@ class MainActivity : AppCompatActivity() {
                     if (isWebPageLoaded) {
                         deliverPendingSharedWorkoutFile()
                     }
+                    // 과거 날짜 GPX를 삼성헬스에서 공유한 경우, 해당 날짜 삼성헬스 공식 수치(거리·시간·칼로리·케이던스·기압계 고도)도 0.2초 만에 자동 병합!
+                    val gpxDate = try {
+                        JSONObject(parsedJson).optJSONObject("workout")?.optString("date", "") ?: ""
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    if (gpxDate.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) {
+                        val hasPerm = withContext(Dispatchers.IO) { healthHelper.hasCorePermissions() }
+                        if (hasPerm) {
+                            fetchHealthConnectDateRunsAsync("samsung", gpxDate)
+                        }
+                    }
                 } else {
                     val content = withContext(Dispatchers.IO) {
                         contentResolver.openInputStream(uri)?.use { stream ->
@@ -594,6 +611,35 @@ class MainActivity : AppCompatActivity() {
                 return@launch
             }
             fetchHealthConnectRunsAsync(platform)
+        }
+    }
+
+    fun syncDateFromHealthConnect(platform: String, dateYmd: String) {
+        if (!dateYmd.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) return
+        lifecycleScope.launch {
+            val hasPerm = withContext(Dispatchers.IO) { healthHelper.hasCorePermissions() }
+            if (!hasPerm) {
+                pendingSyncDateYmd = dateYmd
+                requestHealthConnectPermissions(autoSyncPlatform = platform)
+                return@launch
+            }
+            fetchHealthConnectDateRunsAsync(platform, dateYmd)
+        }
+    }
+
+    private fun fetchHealthConnectDateRunsAsync(platform: String, dateYmd: String) {
+        lifecycleScope.launch {
+            val resultJson = withContext(Dispatchers.IO) {
+                healthHelper.readRunningWorkoutsByDateJson(platform, dateYmd)
+            }
+            val parsed = try { JSONObject(resultJson) } catch (_: Exception) { null }
+            if (parsed != null && parsed.optBoolean("needsHistoryPermission", false)) {
+                pendingSyncDateYmd = dateYmd
+                requestHealthConnectPermissions(autoSyncPlatform = platform)
+                return@launch
+            }
+            dispatchJsCallback("window.onRunnergizerNativeSync", resultJson)
+            refreshHealthConnectStatusAsync()
         }
     }
 

@@ -127,6 +127,21 @@ class HealthBridge(
     }
 
     @JavascriptInterface
+    fun syncDateRuns(platform: String, dateYmd: String): String {
+        val target = platform.ifBlank { "samsung" }
+        val cleanDate = dateYmd.trim()
+        activity.runOnUiThread {
+            activity.syncDateFromHealthConnect(target, cleanDate)
+        }
+        return JSONObject().apply {
+            put("ok", true)
+            put("async", true)
+            put("platform", target)
+            put("date", cleanDate)
+        }.toString()
+    }
+
+    @JavascriptInterface
     fun requestExerciseRoute(sessionId: String) {
         if (sessionId.isBlank()) return
         activity.runOnUiThread {

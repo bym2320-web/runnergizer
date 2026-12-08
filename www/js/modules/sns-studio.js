@@ -465,6 +465,7 @@
 
       return {
         id: w.id || `w-${idx}`,
+        source: w.source || '',
         hcSessionId: w.hcSessionId || null,
         routeNeedsConsent: Boolean(w.routeNeedsConsent),
         title: w.title || w.name || `${distance.toFixed(2)}km 러닝`,
@@ -4241,8 +4242,17 @@
         ${(() => {
           const curW = getSelectedWorkout();
           if (!curW) return '';
+          const isStandaloneGpx = curW.source === 'gpx' || curW.source === 'tcx';
+          const shortDate = formatDateDot(curW.date).slice(5);
           return `
             <div class="rg-sns-edit-bar">
+              ${
+                isStandaloneGpx
+                  ? `<button type="button" id="rg-sns-fetch-official-date" class="rg-sns-btn" style="background:linear-gradient(135deg,#10B981,#059669);color:#fff;padding:10px 12px;font-size:12.5px;width:100%;">
+                      💚 이 날짜(${shortDate}) 삼성헬스 공식 기록 자동 불러오기
+                    </button>`
+                  : ''
+              }
               <button type="button" id="rg-sns-toggle-stats-edit" class="rg-sns-edit-toggle">
                 <span>✏️ 기록 수치 보정 (삼성헬스 공식 기록 맞추기)</span>
                 <span style="color:#FC4C02;">${ui.showStatsEditor ? '접기 ▲' : '열기 ▼'}</span>
@@ -4348,6 +4358,23 @@
         }
       });
     });
+
+    // Fetch exact Samsung Health official stats for standalone past GPX date
+    const fetchOfficialBtn = slot.querySelector('#rg-sns-fetch-official-date');
+    if (fetchOfficialBtn) {
+      fetchOfficialBtn.addEventListener('click', () => {
+        const curW = getSelectedWorkout();
+        const dateYmd = curW && (curW.rawDate || formatDateDot(curW.date).replace(/\./g, '-'));
+        if (window.RGSyncEngine && typeof window.RGSyncEngine.syncDateOfficialStats === 'function') {
+          const ok = window.RGSyncEngine.syncDateOfficialStats(dateYmd);
+          if (!ok) {
+            ui.showStatsEditor = true;
+            render();
+            toast('최신 APK를 1회 설치하면 버튼 한 번으로 자동 연동돼요! 지금은 아래에서 바로 수정할 수 있어요.');
+          }
+        }
+      });
+    }
 
     // Collapsible official workout stats editor (syncs both Card & Reel)
     const toggleStatsBtn = slot.querySelector('#rg-sns-toggle-stats-edit');
