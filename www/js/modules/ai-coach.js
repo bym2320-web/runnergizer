@@ -1435,13 +1435,13 @@
           '<div class="rgc-home-top">' +
             '<img class="rgc-mascot-sm" src="' + escapeHtml(mascot) + '" alt="꿀런 AI 코치" onerror="this.style.display=\'none\'"/>' +
             '<div>' +
-              '<div class="rgc-kicker">KKULRUN AI COACH</div>' +
-              '<p class="rgc-home-headline">첫 러닝을 연동하면 5대 지표 분석과 오늘 컨디션 맞춤 가이드를 바로 챙겨줄게 🐷</p>' +
+              '<div class="rgc-kicker">AI 코칭</div>' +
+              '<p class="rgc-home-headline">첫 기록을 연동하면 오늘 맞춤 코칭이 시작돼요 🐷</p>' +
             '</div>' +
           '</div>' +
           '<div class="rgc-home-foot">' +
-            '<span class="rgc-home-meta">상단 동기화 버튼으로 기록 불러오기</span>' +
-            '<button type="button" class="rgc-btn rgc-btn-primary" data-rgc-action="go-coach">코치 탭 열기 →</button>' +
+            '<span class="rgc-home-meta">신발·더보기 → 기기연동</span>' +
+            '<button type="button" class="rgc-btn rgc-btn-primary" data-rgc-action="go-coach">코치 열기 →</button>' +
           '</div>' +
         '</div>';
       bindHomeEvents(el);
@@ -1454,32 +1454,28 @@
 
     var pills = [
       latestAn.axes[0].tag,
-      m.hasHr ? ('심박 ' + w.avgHr + 'bpm · 드리프트 ' + (m.driftPct >= 0 ? '+' : '') + m.driftPct + '%') : ('GAP ' + formatPace(m.gapSec)),
-      m.hasCadence ? ('케이던스 ' + m.cadence + 'spm') : ('거리 ' + w.distanceKm + 'km')
+      m.hasHr ? ('심박 ' + w.avgHr + 'bpm') : ('GAP ' + formatPace(m.gapSec))
     ];
-    if (latestAn.condition && latestAn.condition.signals && latestAn.condition.signals.length) {
-      pills.unshift(latestAn.condition.signals.slice(0, 2).join(' · '));
-    }
 
     el.innerHTML = '' +
       '<div class="rgc-home-card">' +
         '<div class="rgc-home-top">' +
           '<img class="rgc-mascot-sm" src="' + escapeHtml(mascot) + '" alt="꿀런 AI 코치" onerror="this.style.display=\'none\'"/>' +
           '<div style="flex:1;min-width:0;">' +
-            '<div class="rgc-kicker">KKULRUN COACH BRIEFING · ' + escapeHtml(w.date) + '</div>' +
+            '<div class="rgc-kicker">최근 러닝 코칭 · ' + escapeHtml(w.date) + '</div>' +
             '<p class="rgc-home-headline">' + escapeHtml(latestAn.briefing.headline) + '</p>' +
           '</div>' +
           '<div class="rgc-score-pill">' +
             '<strong>' + latestAn.totalScore + '</strong>' +
-            '<span>' + latestAn.grade.grade + ' · ' + latestAn.grade.label + '</span>' +
+            '<span>' + latestAn.grade.grade + '</span>' +
           '</div>' +
         '</div>' +
         '<div class="rgc-chip-row">' +
           pills.map(function (t) { return '<span class="rgc-chip">' + escapeHtml(t) + '</span>'; }).join('') +
         '</div>' +
         '<div class="rgc-home-foot">' +
-          '<span class="rgc-home-meta">' + escapeHtml(w.title) + ' · ' + w.distanceKm + 'km · ' + formatPace(w.avgPaceSec) + '</span>' +
-          '<button type="button" class="rgc-btn rgc-btn-primary" data-rgc-action="go-coach">심층 분석 보기 →</button>' +
+          '<span class="rgc-home-meta">' + w.distanceKm + 'km · ' + formatPace(w.avgPaceSec) + '</span>' +
+          '<button type="button" class="rgc-btn rgc-btn-primary" data-rgc-action="go-coach">분석 보기 →</button>' +
         '</div>' +
       '</div>';
 
@@ -1578,7 +1574,7 @@
       '<div class="rgc-brief-grid">' +
         '<div class="rgc-brief-card good">' +
           '<div class="rgc-brief-top">' +
-            '<span class="rgc-brief-kind" style="color:#059669;">🔥 잘한 점 (강점)</span>' +
+            '<span class="rgc-brief-kind" style="color:#059669;">🔥 잘한 점</span>' +
             '<span class="rgc-brief-chip">' + escapeHtml(br.strength.chip) + '</span>' +
           '</div>' +
           '<h3 class="rgc-brief-h">' + escapeHtml(br.strength.title) + '</h3>' +
@@ -1586,7 +1582,7 @@
         '</div>' +
         '<div class="rgc-brief-card warn">' +
           '<div class="rgc-brief-top">' +
-            '<span class="rgc-brief-kind" style="color:#FC4C02;">💡 아쉬운 포인트 (피로 신호 체크)</span>' +
+            '<span class="rgc-brief-kind" style="color:#FC4C02;">💡 아쉬운 점</span>' +
             '<span class="rgc-brief-chip">' + escapeHtml(br.critique.chip) + '</span>' +
           '</div>' +
           '<h3 class="rgc-brief-h">' + escapeHtml(br.critique.title) + '</h3>' +
@@ -1594,7 +1590,7 @@
         '</div>' +
         '<div class="rgc-brief-card plan">' +
           '<div class="rgc-brief-top">' +
-            '<span class="rgc-brief-kind" style="color:#2563EB;">🐷 다음 러닝 가이드</span>' +
+            '<span class="rgc-brief-kind" style="color:#2563EB;">🐷 다음 러닝</span>' +
             '<span class="rgc-brief-chip">' + escapeHtml(br.prescription.chip) + '</span>' +
           '</div>' +
           '<h3 class="rgc-brief-h">' + escapeHtml(br.prescription.title) + '</h3>' +

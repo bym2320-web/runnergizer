@@ -431,8 +431,7 @@
           '</div>' +
           '<div class="rg-cond-section">' +
             '<div class="rg-cond-label-row">' +
-              '<span class="rg-cond-label">오늘 컨디션 3초 체크</span>' +
-              (!hasHcMetrics ? '<span class="rg-cond-metrics-inline">' + escapeHtml(c.metricsLine) + '</span>' : '<span class="rg-cond-metrics-inline">헬스 커넥트 자동 반영</span>') +
+              '<span class="rg-cond-label">오늘 컨디션</span>' +
             '</div>' +
             '<div class="rg-cond-pills" role="group" aria-label="오늘 컨디션 선택">' +
               moods.map(function (m) {
@@ -443,8 +442,8 @@
             chipsHtml +
           '</div>' +
           '<button type="button" class="rg-conclusion-toggle" id="rg-toggle-home-detail">' +
-            '<span>이번 주 ' + weeklyKm.toFixed(1) + 'km · 누적 ' + workouts.length + '회</span>' +
-            '<span class="rg-conclusion-toggle-cta">' + (_homeDetailsExpanded ? '세부 지표 접기 ▲' : '세부 지표 보기 ▼') + '</span>' +
+            '<span>이번 주 ' + weeklyKm.toFixed(1) + 'km · ' + workouts.length + '회</span>' +
+            '<span class="rg-conclusion-toggle-cta">' + (_homeDetailsExpanded ? '접기 ▲' : '상세 ▼') + '</span>' +
           '</button>' +
         '</div>';
 
@@ -577,6 +576,16 @@
           (parsed.sync && parsed.sync.connected) || {}
         );
         if (!Array.isArray(RG.state.workouts)) RG.state.workouts = [];
+        // APK/ZIP 등 잘못 들어온 비러닝 파일 기록 자동 정리
+        var _beforeLen = RG.state.workouts.length;
+        RG.state.workouts = RG.state.workouts.filter(function (w) {
+          if (!w) return false;
+          var t = String(w.title || '').trim();
+          return !/\.(apk|zip|rar|7z|pdf|jpg|jpeg|png|webp|mp4|mov|exe|msi|bin)$/i.test(t);
+        });
+        if (RG.state.workouts.length !== _beforeLen) {
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(RG.state)); } catch (_) {}
+        }
         if (!Array.isArray(RG.state.shoes)) RG.state.shoes = [];
         if (!Array.isArray(RG.state.goals)) RG.state.goals = [];
         if (!Array.isArray(RG.state.completedRaces)) RG.state.completedRaces = [];

@@ -437,6 +437,12 @@ class MainActivity : AppCompatActivity() {
             try {
                 val fileName = withContext(Dispatchers.IO) { resolveFileName(uri) }
                 val lower = fileName.lowercase()
+                if (lower.endsWith(".apk") || lower.endsWith(".zip") || lower.endsWith(".pdf") ||
+                    lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") ||
+                    lower.endsWith(".mp4") || lower.endsWith(".mov")) {
+                    Toast.makeText(this@MainActivity, "러닝 기록 파일(GPX·TCX·CSV)만 불러올 수 있어요.", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
                 val looksLikeGpx = lower.endsWith(".gpx") || withContext(Dispatchers.IO) {
                     contentResolver.openInputStream(uri)?.use { stream ->
                         val head = ByteArray(512)

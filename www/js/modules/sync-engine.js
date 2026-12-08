@@ -1099,8 +1099,13 @@
     }
 
     const row = splitRow(lines[1]);
-    let dist = idxDist >= 0 ? parseFloat(String(row[idxDist]).replace(/[^0-9.]/g, '')) : 5.0;
-    if (!Number.isFinite(dist) || dist <= 0) dist = 5.0;
+    if (idxDist < 0 && idxDur < 0 && idxPace < 0) {
+      throw new Error('올바른 러닝 CSV 형식이 아니에요. 거리 또는 시간 열이 필요합니다.');
+    }
+    let dist = idxDist >= 0 ? parseFloat(String(row[idxDist]).replace(/[^0-9.]/g, '')) : NaN;
+    if (!Number.isFinite(dist) || dist <= 0) {
+      throw new Error('CSV에서 유효한 러닝 거리를 찾을 수 없어요.');
+    }
     if (dist > 200) dist = dist / 1000;
 
     let durationSec = idxDur >= 0 ? parseTimeStringToSec(row[idxDur]) : 0;
@@ -1135,7 +1140,14 @@
 
   function parseWorkoutFileContent(fileName, text) {
     const lower = String(fileName || '').toLowerCase();
-    const trimmed = String(text || '').trim();
+    if (/\.(apk|zip|rar|7z|pdf|jpg|jpeg|png|webp|mp4|mov|exe|msi|bin)$/i.test(lower)) {
+      throw new Error('러닝 기록 파일(GPX, TCX, CSV)만 불러올 수 있어요.');
+    }
+    const rawText = String(text || '');
+    if (rawText.indexOf('\u0000') >= 0 || rawText.slice(0, 4) === 'PK\u0003\u0004') {
+      throw new Error('바이너리 파일은 러닝 기록으로 읽을 수 없어요. GPX/TCX/CSV 파일을 선택해 주세요.');
+    }
+    const trimmed = rawText.trim();
     if (!trimmed) throw new Error('파일 내용이 비어 있습니다.');
 
     if (lower.endsWith('.gpx') || trimmed.includes('<gpx')) {
@@ -1144,7 +1156,7 @@
     if (lower.endsWith('.tcx') || trimmed.includes('<TrainingCenterDatabase')) {
       return parseTCX(trimmed, fileName);
     }
-    if (lower.endsWith('.csv') || trimmed.includes(',')) {
+    if (lower.endsWith('.csv')) {
       return parseCSV(trimmed, fileName);
     }
     throw new Error('지원하지 않는 파일입니다. GPX, TCX, CSV 파일을 올려주세요.');
@@ -2050,9 +2062,17 @@
   }
 
   // ------------------------------------------------------------------------
-  // Rendering (#slot-home-sync & #slot-gear-sync)
+  // Rendering (#slot-home-sync 비움: 기기연동은 [신발·더보기 → 기기연동]으로 단일화)
   // ------------------------------------------------------------------------
   function renderHomeSync() {
+    const slot = document.getElementById('slot-home-sync');
+    if (!slot) return;
+    slot.innerHTML = '';
+    slot.style.display = 'none';
+    return;
+  }
+
+  function _legacyRenderHomeSyncUnused() {
     const slot = document.getElementById('slot-home-sync');
     if (!slot) return;
     const syncState = ensureSyncState();
