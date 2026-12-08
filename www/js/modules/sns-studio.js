@@ -1,5 +1,5 @@
 /**
- * RUNNERGIZER — SNS 공유 스튜디오 & 위성 코스 릴스 모듈 (Worker 8)
+ * RUNNERGIZER — SNS 공유 스튜디오 & 위성 코스 릴스 모듈 (Worker 8, OTA sync)
  * Mounts to: #slot-sns-main
  * Modes:
  *  1) 카드 스튜디오 (4종 템플릿, 1080x1350 고화질 PNG 저장 / Web Share)
