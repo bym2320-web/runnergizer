@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RUNNERGIZER — Direct Samsung Health (Health Connect) & Watch Sync Engine
+   KKULRUN (꿀런) — Direct Samsung Health (Health Connect) & Watch Sync Engine
    Mount slots: #slot-home-sync, #slot-gear-sync
    Direct Connect: Samsung Health (Health Connect SDK), Garmin Connect,
                    Nike Run Club (NRC), Strava, Apple HealthKit
@@ -18,7 +18,7 @@
       color: '#EF4444',
       os: 'ios',
       icon: '❤️',
-      guide: '아이폰 건강 앱 → 공유 → 앱 → 러너자이져 운동·심박·경로 읽기 허용'
+      guide: '아이폰 건강 앱 → 공유 → 앱 → 꿀런 운동·심박·수면 읽기 허용'
     },
     {
       id: 'samsung',
@@ -27,7 +27,7 @@
       color: '#10B981',
       os: 'android',
       icon: '💚',
-      guide: '삼성헬스 앱 → 설정 → 헬스 커넥트 켜기 후 러너자이져 권한 허용'
+      guide: '삼성헬스 앱 → 설정 → 헬스 커넥트 켜기 후 꿀런 권한 허용'
     },
     {
       id: 'garmin',
@@ -1244,11 +1244,49 @@
     } catch (_) {}
   };
 
+  function applyNativeRecovery(recovery) {
+    const RG = getRG();
+    if (!RG || !RG.state || !recovery || typeof recovery !== 'object') return false;
+    const sleepHours = (recovery.sleepHours != null && Number.isFinite(Number(recovery.sleepHours)))
+      ? Number(Number(recovery.sleepHours).toFixed(1))
+      : null;
+    const hrvMs = (recovery.hrvMs != null && Number.isFinite(Number(recovery.hrvMs)))
+      ? Math.round(Number(recovery.hrvMs))
+      : null;
+    const restingHr = (recovery.restingHr != null && Number.isFinite(Number(recovery.restingHr)))
+      ? Math.round(Number(recovery.restingHr))
+      : null;
+    if (sleepHours === null && hrvMs === null && restingHr === null) return false;
+
+    const today = (typeof RG.todayYmd === 'function') ? RG.todayYmd() : formatToday().date;
+    const recDate = String(recovery.date || today).slice(0, 10) || today;
+    const prev = (RG.state.condition && RG.state.condition.date === recDate) ? RG.state.condition : {};
+    RG.state.condition = {
+      date: recDate,
+      mood: prev.mood || null,
+      sleepHours: sleepHours !== null ? sleepHours : (prev.sleepHours != null ? prev.sleepHours : null),
+      hrvMs: hrvMs !== null ? hrvMs : (prev.hrvMs != null ? prev.hrvMs : null),
+      restingHr: restingHr !== null ? restingHr : (prev.restingHr != null ? prev.restingHr : null),
+      source: 'hc'
+    };
+    if (typeof RG.save === 'function') RG.save(true);
+    if (typeof RG.renderHomeConclusion === 'function') RG.renderHomeConclusion();
+    if (typeof RG.emit === 'function') {
+      RG.emit('rg:condition-changed', RG.state.condition);
+    } else {
+      window.dispatchEvent(new CustomEvent('rg:condition-changed', { detail: RG.state.condition }));
+    }
+    return true;
+  }
+
   window.onRunnergizerNativeSync = function (payloadJson) {
     isSyncing = false;
     try {
       const data = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
       const RG = getRG();
+      if (data && data.recovery) {
+        applyNativeRecovery(data.recovery);
+      }
       if (data && data.ok) {
         const list = Array.isArray(data.workouts) && data.workouts.length
           ? data.workouts
@@ -1352,10 +1390,10 @@
     const RG = getRG();
     if (!RG || !RG.state) return;
     const today = formatToday().date;
-    const fileName = `runnergizer-backup-${today}.json`;
+    const fileName = `kkulrun-backup-${today}.json`;
     const payload = JSON.stringify({
-      app: 'RUNNERGIZER',
-      schemaVersion: 2,
+      app: 'KKULRUN',
+      schemaVersion: 3,
       exportedAt: new Date().toISOString(),
       state: RG.state
     }, null, 2);
@@ -1376,7 +1414,7 @@
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      if (RG.toast) RG.toast('💾 러너자이져 백업 파일(JSON)을 저장했어요!');
+      if (RG.toast) RG.toast('💾 꿀런 백업 파일(JSON)을 저장했어요!');
     } catch (err) {
       if (RG.toast) RG.toast(`백업 저장 오류: ${err.message}`);
     }
@@ -1389,7 +1427,7 @@
       const parsed = JSON.parse(String(rawText || '').trim());
       const incoming = (parsed && parsed.state && typeof parsed.state === 'object') ? parsed.state : parsed;
       if (!incoming || typeof incoming !== 'object' || (!Array.isArray(incoming.workouts) && !incoming.profile)) {
-        throw new Error('올바른 러너자이져 백업(JSON) 파일이 아닙니다.');
+        throw new Error('올바른 꿀런 백업(JSON) 파일이 아닙니다.');
       }
       Object.assign(RG.state, incoming);
       RG.state.hasEnteredApp = true;

@@ -5,6 +5,8 @@
     <!-- 기본 네트워크 & 위성 지도 타일 로드용 (HTTPS 전용) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 대회 접수 알림용 (Android 13+ 선택 권한) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Android Health Connect 공식 권한 (삼성헬스·가민·나이키·스트라바 직접 연동)
          주의: 민감 위험 권한은 일절 요구하지 않음 -->
@@ -18,6 +20,10 @@
     <uses-permission android:name="android.permission.health.READ_ELEVATION_GAINED" />
     <uses-permission android:name="android.permission.health.READ_SPEED" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+    <!-- 선택 회복 지표 권한 (수면·HRV·안정심박: 미허용 시에도 러닝 동기화 정상 동작) -->
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
 
     <!-- Android 11+ 패키지 가시성: Health Connect 및 설치된 러닝/헬스 앱 감지 -->
     <queries>
@@ -49,7 +55,7 @@
         android:usesCleartextTraffic="false"
         tools:targetApi="35">
 
-        <!-- 러너자이져 메인 WebView 액티비티 -->
+        <!-- 꿀런 (KKULRUN) 메인 WebView 액티비티 -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
@@ -98,6 +104,11 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
             </intent-filter>
         </activity-alias>
+
+        <!-- 꿀런 대회 접수 알림 BroadcastReceiver -->
+        <receiver
+            android:name=".bridge.RaceAlertReceiver"
+            android:exported="false" />
 
         <!-- SNS 이미지/동영상 파일 공유용 FileProvider -->
         <provider

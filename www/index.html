@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#FC4C02">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>RUNNERGIZER — 지치지 않는 AI 러닝 코치</title>
+  <title>꿀런 (KKULRUN) · 내 손안의 러닝 친구</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icons/icon-512.png">
@@ -20,16 +20,16 @@
 <body>
 
   <!-- ========================================================================
-       1. SPLASH SCREEN (초기 로딩 — 마스코트 + 에너지 링 + 0→100% 배터리 충전)
+       1. SPLASH SCREEN (초고속 로딩 — 꿀런 마스코트)
        ======================================================================== -->
-  <section id="screen-splash" aria-label="러너자이져 로딩 화면">
+  <section id="screen-splash" aria-label="꿀런 로딩 화면">
     <div class="rg-splash-glow-1"></div>
     <div class="rg-splash-glow-2"></div>
 
     <div class="rg-splash-top">
       <span class="rg-splash-pill">
         <span class="rg-pulse-dot"></span>
-        POWERING UP ENGINE
+        KKULRUN
       </span>
       <button type="button" id="btn-skip-splash" class="rg-skip-btn">
         <span>건너뛰기</span>
@@ -39,40 +39,17 @@
 
     <div class="rg-splash-center">
       <div class="rg-splash-stage">
-        <!-- Running Mascot + Energy Rings + Lightning Arcs -->
         <div class="rg-splash-mascot-wrap">
           <div class="rg-energy-ring"></div>
           <div class="rg-energy-ring ring-2"></div>
-          <div class="rg-energy-ring ring-3"></div>
-          <img src="assets/mascots/run.webp" alt="러너자이져 달리는 마스코트" class="rg-mascot-runner">
-          <svg class="rg-bolt-arc" viewBox="0 0 140 180" fill="none" aria-hidden="true">
-            <path d="M16 82 L4 68 L15 64 L6 46 L25 58 L15 64 Z" fill="#FDE047" stroke="#FC4C02" stroke-width="1.4"/>
-            <path d="M108 76 L130 62 L123 82 L149 72 L126 96 L132 82 Z" fill="#FACC15" stroke="#FC4C02" stroke-width="1.4"/>
-            <path d="M102 98 C122 90, 134 104, 152 92" stroke="#FF7A40" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 4"/>
-            <path d="M106 64 C124 54, 136 66, 152 56" stroke="#FDE047" stroke-width="2.4" stroke-linecap="round"/>
-          </svg>
-        </div>
-
-        <!-- Charging Battery -->
-        <div class="rg-splash-battery-col">
-          <div id="splash-battery-cap" class="rg-battery-cap"></div>
-          <div class="rg-battery-shell">
-            <div class="rg-battery-ticks" aria-hidden="true">
-              <span></span><span></span><span></span><span></span>
-            </div>
-            <div id="splash-battery-fill" class="rg-battery-fill"></div>
-            <div class="rg-battery-pct">
-              <span id="splash-pct" class="rg-battery-pct-num">0%</span>
-              <span class="rg-battery-pct-label">ENERGY</span>
-            </div>
-          </div>
+          <img src="assets/mascots/run.png" alt="꿀런 달리는 마스코트" class="rg-mascot-runner">
         </div>
       </div>
 
       <div class="rg-splash-brand">
-        <h1 class="rg-splash-title">RUNNERGIZER</h1>
-        <div class="rg-splash-slogan">RUNNERGIZER - RUNNERS NEVER TIRE</div>
-        <p id="splash-sub" class="rg-splash-sub">지치지 않는 러너의 에너지를 충전하고 있어요</p>
+        <h1 class="rg-splash-title">꿀런</h1>
+        <div class="rg-splash-slogan">KKULRUN</div>
+        <p id="splash-sub" class="rg-splash-sub">매일 오늘 뭐 할지 한마디로 알려주는 러닝 친구</p>
       </div>
     </div>
 
@@ -81,72 +58,51 @@
         <div id="splash-bar" class="rg-splash-bar-fill"></div>
       </div>
       <div class="rg-splash-meta">
-        <span>AI MARATHON COACHING SYSTEM</span>
+        <span>KKULRUN · SMART RUNNING COACH</span>
         <span id="splash-meta-pct" class="rg-splash-meta-pct">0%</span>
       </div>
     </div>
   </section>
 
   <!-- ========================================================================
-       2. WELCOME SCREEN (첫 페이지 — 마스코트 + 오렌지 배터리 카드 + 시작하기)
+       2. WELCOME SCREEN (인트로 보기용 — 꿀런 소개)
        ======================================================================== -->
-  <section id="screen-welcome" class="rg-hidden" aria-label="러너자이져 웰컴 화면">
+  <section id="screen-welcome" class="rg-hidden" aria-label="꿀런 웰컴 화면">
     <div class="rg-welcome-frame">
       <div class="rg-welcome-top">
         <span class="rg-welcome-chip">
           <span class="rg-pulse-dot"></span>
-          RUNNER'S AI ADVISOR
+          KKULRUN · 꿀런
         </span>
-        <div class="rg-mini-battery">
-          <span class="rg-mini-battery-icon"><i></i></span>
-          <span>100%</span>
-        </div>
+        <span class="rg-welcome-pill-sub">오늘의 러닝 친구 🐷</span>
       </div>
 
       <div class="rg-welcome-hero">
-        <div class="rg-welcome-visual">
-          <img src="assets/mascots/welcome.webp" alt="러너자이져 마스코트" class="rg-welcome-mascot">
-          <div class="rg-welcome-battery-wrap">
-            <div class="rg-welcome-battery-cap"></div>
-            <div class="rg-welcome-battery-body">
-              <div class="rg-welcome-battery-inner">
-                <div class="rg-welcome-zap" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                </div>
-                <div class="rg-welcome-battery-copy">
-                  <span class="rg-welcome-battery-eyebrow">UNSTOPPABLE</span>
-                  <div class="rg-welcome-battery-main">RUN<br>WITHOUT<br>LIMITS</div>
-                </div>
-                <div class="rg-welcome-battery-foot">
-                  <span style="width:6px;height:6px;border-radius:50%;background:#FFFFFF;"></span>
-                  <span>INFINITE POWER</span>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div class="rg-welcome-visual rg-welcome-visual-clean">
+          <img src="assets/mascots/welcome.png" alt="꿀런 마스코트" class="rg-welcome-mascot-solo">
         </div>
 
-        <h1 class="rg-welcome-title">RUNNERGIZER</h1>
-        <p class="rg-welcome-formula">RUNNER × ENERGIZER</p>
+        <h1 class="rg-welcome-title">꿀런</h1>
+        <p class="rg-welcome-formula">KKULRUN</p>
 
         <div class="rg-welcome-quote">
-          “지치지 않고 끊임없이 목표를 위해 달려나간다”
+          “매일 오늘 뭐 할지 한마디로 알려주는 러닝 친구”
         </div>
 
         <div class="rg-welcome-pillars">
-          <div class="rg-welcome-pillar"><b>01</b><span>실시간연동</span></div>
-          <div class="rg-welcome-pillar"><b>02</b><span>AI 코치</span></div>
-          <div class="rg-welcome-pillar"><b>03</b><span>주간플랜</span></div>
-          <div class="rg-welcome-pillar"><b>04</b><span>위성SNS</span></div>
+          <div class="rg-welcome-pillar"><b>01</b><span>3초 결론</span></div>
+          <div class="rg-welcome-pillar"><b>02</b><span>워치연동</span></div>
+          <div class="rg-welcome-pillar"><b>03</b><span>존2 플랜</span></div>
+          <div class="rg-welcome-pillar"><b>04</b><span>대회알림</span></div>
         </div>
       </div>
 
       <div class="rg-welcome-cta-wrap">
         <button type="button" id="btn-enter-app" class="rg-welcome-cta">
-          <span>시작하기</span>
+          <span>꿀런 시작하기</span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
         </button>
-        <p class="rg-welcome-hint">애플건강 · 삼성헬스 · 가민 · NRC · 스트라바 기록을 한 번에</p>
+        <p class="rg-welcome-hint">삼성헬스 · 애플건강 · 가민 · NRC · 스트라바 기록을 한 번에</p>
       </div>
     </div>
   </section>
@@ -158,16 +114,12 @@
 
     <!-- Sticky Header -->
     <header class="rg-header">
-      <button type="button" id="rg-brand-home" class="rg-brand-btn" aria-label="러너자이져 홈">
-        <span class="rg-brand-mark" aria-hidden="true">
-          <span class="rg-brand-bat">
-            <span class="rg-brand-bat-core">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="#FFFFFF"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            </span>
-          </span>
-          <span class="rg-brand-bat-tip"></span>
+      <button type="button" id="rg-brand-home" class="rg-brand-btn" aria-label="꿀런 홈">
+        <img src="assets/icons/icon-192.png" class="rg-brand-icon" alt="꿀런">
+        <span class="rg-brand-name-wrap">
+          <span class="rg-brand-text">꿀런</span>
+          <span class="rg-brand-sub">KKULRUN</span>
         </span>
-        <span class="rg-brand-text">RUNNERGIZER</span>
       </button>
 
       <div class="rg-header-actions">
@@ -176,7 +128,7 @@
           <span id="rg-header-dday">목표 설정</span>
         </button>
         <button type="button" id="rg-profile-btn" class="rg-avatar-btn" title="프로필 설정" aria-label="프로필 설정">
-          <img src="assets/mascots/profile.webp" alt="프로필">
+          <img src="assets/mascots/profile.png" alt="프로필">
         </button>
       </div>
     </header>
@@ -186,37 +138,42 @@
 
       <!-- TAB 1: HOME (홈) -->
       <section id="view-home" class="rg-view is-active" aria-label="홈">
-        <!-- Core Shell Home Hero Card -->
-        <div class="rg-home-hero">
-          <div class="rg-home-hero-top">
-            <div>
-              <div class="rg-hero-eyebrow">
-                <span>⚡</span>
-                <span>RUNNERS NEVER TIRE</span>
+        <!-- 3초 결론 Hero Card (오늘 뭐 할지 한마디 + 3초 컨디션 입력) -->
+        <div id="rg-home-conclusion"></div>
+
+        <!-- 세부 지표 (1탭으로 접기/펼치기 가능) -->
+        <div id="rg-home-detail-wrap" class="rg-home-detail-wrap is-collapsed">
+          <div class="rg-home-hero">
+            <div class="rg-home-hero-top">
+              <div>
+                <div class="rg-hero-eyebrow">
+                  <span>🐷</span>
+                  <span>이번 주 러닝 요약</span>
+                </div>
+                <h2 id="rg-hero-nick" class="rg-hero-greeting">러너님, 오늘도 기분 좋게 달려볼까요?</h2>
               </div>
-              <h2 id="rg-hero-nick" class="rg-hero-greeting">러너자이져님, 오늘도 달려볼까요?</h2>
+              <img src="assets/mascots/run.png" alt="꿀런 마스코트" class="rg-hero-mascot">
             </div>
-            <img src="assets/mascots/run.webp" alt="러너자이져 마스코트" class="rg-hero-mascot">
-          </div>
 
-          <div class="rg-hero-stats">
-            <div>
-              <span class="rg-hero-stat-label">이번 주 거리</span>
-              <span id="rg-hero-week-km" class="rg-hero-stat-val accent">0.0<span class="rg-hero-stat-unit">km</span></span>
+            <div class="rg-hero-stats">
+              <div>
+                <span class="rg-hero-stat-label">이번 주 거리</span>
+                <span id="rg-hero-week-km" class="rg-hero-stat-val accent">0.0<span class="rg-hero-stat-unit">km</span></span>
+              </div>
+              <div>
+                <span class="rg-hero-stat-label">최근 페이스</span>
+                <span id="rg-hero-last-pace" class="rg-hero-stat-val">-'--"</span>
+              </div>
+              <div>
+                <span class="rg-hero-stat-label">누적 기록</span>
+                <span id="rg-hero-run-count" class="rg-hero-stat-val">0<span class="rg-hero-stat-unit">회</span></span>
+              </div>
             </div>
-            <div>
-              <span class="rg-hero-stat-label">최근 페이스</span>
-              <span id="rg-hero-last-pace" class="rg-hero-stat-val">-'--"</span>
-            </div>
-            <div>
-              <span class="rg-hero-stat-label">누적 기록</span>
-              <span id="rg-hero-run-count" class="rg-hero-stat-val">0<span class="rg-hero-stat-unit">회</span></span>
-            </div>
-          </div>
 
-          <div id="rg-hero-goal-bar" class="rg-hero-goal-bar" role="button" tabindex="0">
-            <span id="rg-hero-goal-name" class="rg-hero-goal-name">🎯 목표 대회를 설정해 보세요</span>
-            <span id="rg-hero-goal-dday" class="rg-hero-goal-tag">목표 설정</span>
+            <div id="rg-hero-goal-bar" class="rg-hero-goal-bar" role="button" tabindex="0">
+              <span id="rg-hero-goal-name" class="rg-hero-goal-name">🎯 목표 대회를 설정해 보세요</span>
+              <span id="rg-hero-goal-dday" class="rg-hero-goal-tag">목표 설정</span>
+            </div>
           </div>
         </div>
 
@@ -307,6 +264,9 @@
     </nav>
 
   </div>
+
+  <!-- 1분 컷 온보딩 모달 (신규 유저 전용) -->
+  <div id="rg-onboarding-modal" class="rg-onboarding-overlay rg-hidden" role="dialog" aria-modal="true" aria-label="꿀런 시작 설정"></div>
 
   <!-- Global Modal Root & Toast -->
   <div id="rg-modal-root" aria-live="polite"></div>

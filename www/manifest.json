@@ -1,7 +1,7 @@
 {
-  "name": "RUNNERGIZER — 러너자이져",
-  "short_name": "러너자이져",
-  "description": "지치지 않는 러너를 위한 AI 러닝 코치 · 실시간 동기화 · 위성 코스 SNS 스튜디오",
+  "name": "꿀런 (KKULRUN)",
+  "short_name": "꿀런",
+  "description": "매일 오늘 뭐 할지 한마디로 알려주는 존2 · 일상 러닝 코치 · 대회 접수 알림",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "portrait",

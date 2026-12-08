@@ -1,8 +1,13 @@
 package com.runnergizer.app
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -25,6 +30,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.health.connect.client.HealthConnectClient
@@ -38,6 +44,7 @@ import androidx.webkit.WebViewAssetLoader
 import com.runnergizer.app.bridge.GpxNativeParser
 import com.runnergizer.app.bridge.HealthBridge
 import com.runnergizer.app.bridge.HealthConnectHelper
+import com.runnergizer.app.bridge.RaceAlertReceiver
 import com.runnergizer.app.bridge.ReelVideoEncoder
 import com.runnergizer.app.ota.OtaUpdateManager
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +53,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -82,6 +91,11 @@ class MainActivity : AppCompatActivity() {
     private val activeReelEncoders = ConcurrentHashMap<String, ReelVideoEncoder>()
     @Volatile
     private var lastSavedReelFile: File? = null
+
+    // Android 13+ 알림 런타임 권한 요청 런처 (마라톤 대회 접수 알림용)
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> }
 
     // 삼성헬스 GPX 폴더 1회 연결 (이후 기록 동기화 시 폴더 내 GPX 자동 스캔·병합!)
     private val gpxFolderPickerLauncher = registerForActivityResult(
@@ -187,7 +201,7 @@ class MainActivity : AppCompatActivity() {
             contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(json.toByteArray(StandardCharsets.UTF_8))
             }
-            Toast.makeText(this, "러너자이져 백업 파일(JSON)이 저장되었어요 ⚡", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "꿀런 백업 파일(JSON)이 저장되었어요 🐷", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Toast.makeText(this, "백업 저장 실패: ${e.message}", Toast.LENGTH_LONG).show()
         }
@@ -767,7 +781,7 @@ class MainActivity : AppCompatActivity() {
     fun saveStateBackupFile(fileName: String, jsonContent: String) {
         pendingBackupJson = jsonContent
         try {
-            exportStateBackupLauncher.launch(fileName.ifBlank { "runnergizer_backup.json" })
+            exportStateBackupLauncher.launch(fileName.ifBlank { "kkulrun_backup.json" })
         } catch (_: Exception) {
             Toast.makeText(this, "백업 파일 저장 창을 열지 못했어요.", Toast.LENGTH_SHORT).show()
         }
@@ -826,7 +840,7 @@ class MainActivity : AppCompatActivity() {
                     dispatchJsCallback("window.onRunnergizerReelVideoSaved", errJson)
                     return@launch
                 }
-                val safeMp4Name = fileName.ifBlank { "runnergizer_reel.mp4" }
+                val safeMp4Name = fileName.ifBlank { "kkulrun_reel.mp4" }
                     .replace(Regex("\\.(webm|mp4)$", RegexOption.IGNORE_CASE), "") + ".mp4"
                 lastSavedReelFile = mp4File
                 saveMediaBytes(safeMp4Name, bytes, durationMs)
@@ -918,7 +932,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun saveMediaBytes(fileName: String, bytes: ByteArray, durationMs: Long = 0L) {
         try {
-            val safeName = fileName.ifBlank { "runnergizer_reel.png" }
+            val safeName = fileName.ifBlank { "kkulrun_reel.png" }
             val lower = safeName.lowercase()
             val isVideo = lower.endsWith(".mp4") || lower.endsWith(".webm")
             val mime = when {
@@ -935,9 +949,9 @@ class MainActivity : AppCompatActivity() {
                     MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
                 }
                 val relDir = if (isVideo) {
-                    "${Environment.DIRECTORY_MOVIES}/Runnergizer"
+                    "${Environment.DIRECTORY_MOVIES}/KKULRUN"
                 } else {
-                    "${Environment.DIRECTORY_PICTURES}/Runnergizer"
+                    "${Environment.DIRECTORY_PICTURES}/KKULRUN"
                 }
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
@@ -958,8 +972,8 @@ class MainActivity : AppCompatActivity() {
                     contentResolver.update(uri, values, null, null)
                     Toast.makeText(
                         this,
-                        if (isVideo) "🎬 갤러리(Movies/Runnergizer)에 전체 동영상이 저장되었어요!"
-                        else "📸 갤러리(Pictures/Runnergizer)에 이미지가 저장되었어요!",
+                        if (isVideo) "🎬 갤러리(Movies/KKULRUN)에 전체 동영상이 저장되었어요!"
+                        else "📸 갤러리(Pictures/KKULRUN)에 이미지가 저장되었어요!",
                         Toast.LENGTH_LONG
                     ).show()
                     return
@@ -990,7 +1004,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun shareMediaBytes(fileName: String, mimeType: String, bytes: ByteArray, caption: String) {
         try {
-            val safeName = fileName.ifBlank { "runnergizer_share.png" }.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val safeName = fileName.ifBlank { "kkulrun_share.png" }.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val shareDir = File(cacheDir, "shared_media").apply { mkdirs() }
             val outFile = File(shareDir, safeName)
             outFile.writeBytes(bytes)
@@ -1016,6 +1030,114 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent.createChooser(shareIntent, "SNS에 러닝 기록 공유"))
         } catch (e: Exception) {
             Toast.makeText(this, "SNS 공유 준비 실패: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                try {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    fun scheduleRaceAlert(
+        raceId: String,
+        raceName: String,
+        regOpenDate: String,
+        alertBody: String
+    ): Boolean {
+        if (raceId.isBlank() || regOpenDate.isBlank()) return false
+        val openDate = try {
+            LocalDate.parse(regOpenDate.trim())
+        } catch (_: Exception) {
+            return false
+        }
+        val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+        runOnUiThread { requestNotificationPermissionIfNeeded() }
+
+        val zone = ZoneId.systemDefault()
+        val nowMs = System.currentTimeMillis()
+        val baseReqCode = (raceId.hashCode() and 0x1FFFFFFF) * 2
+        val cleanName = raceName.ifBlank { "마라톤 대회" }
+        val cleanBody = alertBody.trim()
+
+        val dMinus1Ms = openDate.minusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val dDayMs = openDate.atTime(8, 30).atZone(zone).toInstant().toEpochMilli()
+
+        val schedules = listOf(
+            Triple(
+                baseReqCode,
+                dMinus1Ms,
+                "🐷 내일 접수 시작! $cleanName" to (
+                    if (cleanBody.isNotEmpty()) cleanBody
+                    else "내일($regOpenDate) $cleanName 접수가 시작돼요. 꿀런에서 미리 확인해 보세요!"
+                )
+            ),
+            Triple(
+                baseReqCode + 1,
+                dDayMs,
+                "🔥 오늘 접수 오픈! $cleanName" to (
+                    if (cleanBody.isNotEmpty()) cleanBody
+                    else "오늘 $cleanName 접수가 열려요! 늦기 전에 신청해 보세요."
+                )
+            )
+        )
+
+        var ok = true
+        for ((reqCode, triggerMs, copy) in schedules) {
+            val intent = Intent(this, RaceAlertReceiver::class.java).apply {
+                putExtra(RaceAlertReceiver.EXTRA_RACE_ID, raceId)
+                putExtra(RaceAlertReceiver.EXTRA_RACE_NAME, cleanName)
+                putExtra(RaceAlertReceiver.EXTRA_ALERT_TITLE, copy.first)
+                putExtra(RaceAlertReceiver.EXTRA_ALERT_BODY, copy.second)
+            }
+            val pi = PendingIntent.getBroadcast(
+                this,
+                reqCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            try {
+                if (triggerMs > nowMs + 5_000L) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi)
+                } else {
+                    am.cancel(pi)
+                }
+            } catch (_: Exception) {
+                ok = false
+            }
+        }
+        return ok
+    }
+
+    fun cancelRaceAlert(raceId: String): Boolean {
+        if (raceId.isBlank()) return false
+        val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+        val baseReqCode = (raceId.hashCode() and 0x1FFFFFFF) * 2
+        return try {
+            for (offset in 0..1) {
+                val intent = Intent(this, RaceAlertReceiver::class.java)
+                val pi = PendingIntent.getBroadcast(
+                    this,
+                    baseReqCode + offset,
+                    intent,
+                    PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+                )
+                if (pi != null) {
+                    am.cancel(pi)
+                    pi.cancel()
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

@@ -15,6 +15,9 @@ import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.records.StepsCadenceRecord
 import androidx.health.connect.client.records.StepsRecord
@@ -82,9 +85,12 @@ class HealthConnectHelper(private val context: Context) {
         /** 30일 이전 과거 기록(PB 계산용) 읽기 공식 권한 문자열 */
         const val PERMISSION_READ_HEALTH_DATA_HISTORY = "android.permission.health.READ_HEALTH_DATA_HISTORY"
 
-        /** GPS 경로 + 과거 기록 + 운동 칼로리 포함 전체 요청 권한 */
+        /** GPS 경로 + 과거 기록 + 운동 칼로리 + 선택 회복 지표(수면·HRV·안정심박) 포함 전체 요청 권한 */
         val ALL_PERMISSIONS: Set<String> = CORE_PERMISSIONS + setOf(
             HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+            HealthPermission.getReadPermission(SleepSessionRecord::class),
+            HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
+            HealthPermission.getReadPermission(RestingHeartRateRecord::class),
             PERMISSION_READ_EXERCISE_ROUTES,
             PERMISSION_READ_HEALTH_DATA_HISTORY
         )
@@ -177,6 +183,12 @@ class HealthConnectHelper(private val context: Context) {
             put("speedPermissionGranted", granted.contains(HealthPermission.getReadPermission(SpeedRecord::class)))
             put("routePermissionGranted", granted.contains(PERMISSION_READ_EXERCISE_ROUTES))
             put("historyPermissionGranted", granted.contains(PERMISSION_READ_HEALTH_DATA_HISTORY))
+            put(
+                "recoveryPermissionGranted",
+                granted.contains(HealthPermission.getReadPermission(SleepSessionRecord::class)) ||
+                    granted.contains(HealthPermission.getReadPermission(RestingHeartRateRecord::class)) ||
+                    granted.contains(HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class))
+            )
             put("grantedCount", granted.size)
             put("installedApps", apps)
         }.toString()
@@ -254,7 +266,7 @@ class HealthConnectHelper(private val context: Context) {
 
     /**
      * Health Connect에서 최근 30일 내 실제 러닝 운동 세션(최대 20건)을 조회해
-     * 러너자이져 표준 workout JSON 배열로 반환합니다.
+     * 꿀런 표준 workout JSON 배열과 선택 회복 지표(수면·HRV·안정심박)를 반환합니다.
      */
     suspend fun readLatestRunningWorkoutsJson(
         preferredPlatform: String,
@@ -315,11 +327,14 @@ class HealthConnectHelper(private val context: Context) {
                 }
                 .sortedByDescending { it.endTime }
 
+            val recoveryJson = readRecoverySummaryJson(client)
+
             if (allRunning.isEmpty()) {
                 return JSONObject().apply {
                     put("ok", false)
                     put("native", true)
                     put("empty", true)
+                    put("recovery", recoveryJson)
                     put(
                         "error",
                         "최근 ${effectiveDays}일간 Health Connect에 저장된 러닝 기록이 없습니다. 사용 중인 헬스 앱에서 헬스 커넥트 연동이 켜져 있는지 확인해 주세요."
@@ -352,6 +367,7 @@ class HealthConnectHelper(private val context: Context) {
                 put("sessionCount", workoutsArr.length())
                 put("workouts", workoutsArr)
                 put("personalBests", pbJson)
+                put("recovery", recoveryJson)
                 if (workoutsArr.length() > 0) {
                     put("workout", workoutsArr.getJSONObject(0))
                 }
@@ -1325,6 +1341,86 @@ class HealthConnectHelper(private val context: Context) {
             cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
             sin(dLon / 2) * sin(dLon / 2)
         return r * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+    }
+
+    /**
+     * 선택 회복 지표(수면·HRV·안정심박)를 각각 독립 try/catch로 안전하게 조회합니다.
+     * 가민(HRV 미지원) 또는 권한 미허용 시에도 러닝 동기화를 절대 방해하지 않습니다.
+     */
+    private suspend fun readRecoverySummaryJson(client: HealthConnectClient): JSONObject {
+        val now = Instant.now()
+        val zone = ZoneId.systemDefault()
+        val todayStr = DATE_FMT.format(now.atZone(zone))
+
+        val sleepHours: Double? = try {
+            val cutoff24h = now.minus(24L, ChronoUnit.HOURS)
+            val resp = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = SleepSessionRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(now.minus(36L, ChronoUnit.HOURS), now)
+                )
+            )
+            val relevant = resp.records
+                .filter { !it.endTime.isBefore(cutoff24h) && it.endTime.isAfter(it.startTime) }
+                .sortedBy { it.startTime }
+            if (relevant.isEmpty()) {
+                null
+            } else {
+                var totalSec = 0L
+                var curStart = relevant.first().startTime
+                var curEnd = relevant.first().endTime
+                for (i in 1 until relevant.size) {
+                    val rec = relevant[i]
+                    if (!rec.startTime.isAfter(curEnd)) {
+                        if (rec.endTime.isAfter(curEnd)) curEnd = rec.endTime
+                    } else {
+                        totalSec += Duration.between(curStart, curEnd).seconds.coerceAtLeast(0L)
+                        curStart = rec.startTime
+                        curEnd = rec.endTime
+                    }
+                }
+                totalSec += Duration.between(curStart, curEnd).seconds.coerceAtLeast(0L)
+                val hrs = totalSec / 3600.0
+                if (hrs in 0.5..20.0) (hrs * 10.0).roundToInt() / 10.0 else null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+
+        val hrvMs: Int? = try {
+            val resp = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = HeartRateVariabilityRmssdRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(now.minus(48L, ChronoUnit.HOURS), now)
+                )
+            )
+            val latest = resp.records.maxByOrNull { it.time }
+            val v = latest?.heartRateVariabilityMillis?.roundToInt()
+            if (v != null && v in 1..300) v else null
+        } catch (_: Throwable) {
+            null
+        }
+
+        val restingHr: Int? = try {
+            val resp = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = RestingHeartRateRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(now.minus(48L, ChronoUnit.HOURS), now)
+                )
+            )
+            val latest = resp.records.maxByOrNull { it.time }
+            val v = latest?.beatsPerMinute?.toInt()
+            if (v != null && v in 30..130) v else null
+        } catch (_: Throwable) {
+            null
+        }
+
+        return JSONObject().apply {
+            put("date", todayStr)
+            put("sleepHours", sleepHours ?: JSONObject.NULL)
+            put("hrvMs", hrvMs ?: JSONObject.NULL)
+            put("restingHr", restingHr ?: JSONObject.NULL)
+        }
     }
 
     private fun errorJson(msg: String): String {

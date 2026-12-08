@@ -1,5 +1,5 @@
 /**
- * RUNNERGIZER — 워커 6: 신발 마일리지 & 글로벌 신상 DB 매니저
+ * KKULRUN (꿀런) — 신발 마일리지 & 글로벌 신상 DB 매니저
  * 마운트 슬롯: #slot-gear-shoes
  * 이벤트:
  *   - 수신: rg:workout-synced, rg:state-changed, rg:tab-changed
@@ -187,7 +187,7 @@
     if (R && typeof R.mascot === 'function') {
       return R.mascot('shoe');
     }
-    return 'assets/mascots/shoe.webp';
+    return 'assets/mascots/shoe.png';
   }
 
   function toast(msg) {
@@ -598,6 +598,7 @@
       '.rg-sh-badge{font-size:10px;font-weight:800;padding:3px 7px;border-radius:6px;letter-spacing:-0.01em;}',
       '.rg-sh-badge-brand{background:var(--rg-surface-2,#F3F4F6);color:var(--rg-ink,#111827);}',
       '.rg-sh-badge-cat{background:var(--rg-orange-soft,rgba(252,76,2,0.1));color:var(--rg-orange,#FC4C02);}',
+      '.rg-sh-badge-noncarbon{background:rgba(16,185,129,0.12);color:#059669;}',
       '.rg-sh-badge-new{background:var(--rg-dark,#111827);color:#FF7A3D;}',
       '.rg-sh-badge-default{background:var(--rg-orange,#FC4C02);color:#ffffff;}',
       '.rg-sh-badge-warn{background:var(--rg-yellow-soft,rgba(245,158,11,0.16));color:#D97706;}',
@@ -682,7 +683,7 @@
     html.push('  <div class="rg-sh-hero-top">');
     html.push('    <img class="rg-sh-mascot" src="' + esc(getMascotSrc()) + '" alt="신발 마스코트" onerror="this.style.display=\'none\'">');
     html.push('    <div style="flex:1;min-width:0;">');
-    html.push('      <h3 class="rg-sh-hero-title">스마트 신발장</h3>');
+    html.push('      <h3 class="rg-sh-hero-title">꿀런 스마트 신발장</h3>');
     html.push('      <span class="rg-sh-weight-pill ' + esc(weightAdj.tone) + '">⚖️ ' + esc(weightAdj.deltaText) + '</span>');
     html.push('    </div>');
     html.push('  </div>');
@@ -858,11 +859,23 @@
     return true;
   }
 
+  function isNonCarbonDaily(item) {
+    if (!item) return false;
+    if (item.category === '레이싱(카본)') return false;
+    var note = String(item.note || '');
+    var hasNoPlate = note.indexOf('노카본') !== -1 || note.indexOf('노플레이트') !== -1 || note.indexOf('플레이트 없이') !== -1;
+    if (hasNoPlate) return true;
+    if (note.indexOf('카본') !== -1) return false;
+    return item.category === '데일리' || item.category === '맥스쿠션' || item.category === '템포';
+  }
+
   function renderCatalogResultsHtml(weightAdj) {
     var filtered = catalog.filter(function (item) {
       if (uiState.catalogBrand !== '전체' && item.brand !== uiState.catalogBrand) return false;
       if (uiState.catalogCategory === '2026 NEW') {
         if (item.releaseTag !== '2026 NEW') return false;
+      } else if (uiState.catalogCategory === '🌿 노카본·데일리') {
+        if (!isNonCarbonDaily(item)) return false;
       } else if (uiState.catalogCategory !== '전체' && item.category !== uiState.catalogCategory) {
         return false;
       }
@@ -889,6 +902,7 @@
       out.push('    <div class="rg-sh-badges">');
       out.push('      <span class="rg-sh-badge rg-sh-badge-brand">' + esc(item.brand) + '</span>');
       out.push('      <span class="rg-sh-badge rg-sh-badge-cat">' + esc(item.category) + '</span>');
+      if (isNonCarbonDaily(item)) out.push('<span class="rg-sh-badge rg-sh-badge-noncarbon">🌿 노카본·데일리</span>');
       if (item.releaseTag === '2026 NEW') out.push('<span class="rg-sh-badge rg-sh-badge-new">2026 NEW</span>');
       out.push('    </div>');
       out.push('    <div style="font-size:14.5px;font-weight:800;color:var(--text,#111827);">' + esc(item.model) + '</div>');
@@ -916,7 +930,7 @@
 
     // 카테고리 칩
     out.push('<div class="rg-sh-chips">');
-    var catOptions = ['전체', '2026 NEW'].concat(CATEGORIES);
+    var catOptions = ['전체', '🌿 노카본·데일리', '2026 NEW'].concat(CATEGORIES);
     for (var c = 0; c < catOptions.length; c++) {
       var ct = catOptions[c];
       out.push('<button type="button" class="rg-sh-chip ' + (uiState.catalogCategory === ct ? 'active' : '') + '" data-sh-action="filter-cat" data-val="' + esc(ct) + '">' + esc(ct) + '</button>');

@@ -1,6 +1,7 @@
 /**
- * RUNNERGIZER (러너자이져) — Core State, Event Bus, Module Registry & App Shell Controller
+ * KKULRUN (꿀런) — Core State, Event Bus, Module Registry & App Shell Controller
  * Shared Global Contract: window.RG
+ * (Backward-compatible localStorage key: runnergizer_state_v3)
  */
 (function () {
   'use strict';
@@ -19,6 +20,10 @@
     var m = String(d.getMonth() + 1).padStart(2, '0');
     var day = String(d.getDate()).padStart(2, '0');
     return y + '-' + m + '-' + day;
+  }
+
+  function todayYmd() {
+    return isoDateOffset(0);
   }
 
   function formatPace(secPerKm) {
@@ -107,6 +112,17 @@
         plan: 'weekly',
         gear: 'shoes'
       },
+      condition: {
+        date: '',
+        mood: null,
+        sleepHours: null,
+        hrvMs: null,
+        restingHr: null,
+        source: null
+      },
+      trainingFocus: 'everyday',
+      savedRaces: [],
+      onboardingDone: false,
       hasEnteredApp: false
     };
   }
@@ -130,10 +146,76 @@
   var _booted = false;
   var _saving = false;
   var _toastTimer = null;
+  var _homeDetailsExpanded = false;
+  var _obState = {
+    step: 1,
+    goalPick: '10k',
+    trainingFocus: 'race',
+    mood: null
+  };
+
+  function getTodayConditionState() {
+    var today = todayYmd();
+    var raw = (RG.state && RG.state.condition && typeof RG.state.condition === 'object')
+      ? RG.state.condition
+      : null;
+    if (!raw || raw.date !== today) {
+      return {
+        date: today,
+        mood: null,
+        sleepHours: null,
+        hrvMs: null,
+        restingHr: null,
+        source: null
+      };
+    }
+    return {
+      date: today,
+      mood: raw.mood || null,
+      sleepHours: raw.sleepHours != null && isFinite(Number(raw.sleepHours)) ? Number(raw.sleepHours) : null,
+      hrvMs: raw.hrvMs != null && isFinite(Number(raw.hrvMs)) ? Number(raw.hrvMs) : null,
+      restingHr: raw.restingHr != null && isFinite(Number(raw.restingHr)) ? Number(raw.restingHr) : null,
+      source: raw.source || null
+    };
+  }
+
+  function findRecentRaceWithinDays(maxDays) {
+    var state = RG.state || {};
+    var best = null;
+
+    function consider(dateStr, name) {
+      if (!dateStr) return;
+      var diff = calcDDay(dateStr); // negative means past
+      if (diff === null) return;
+      var daysAgo = -diff;
+      if (daysAgo >= 0 && daysAgo <= maxDays) {
+        if (!best || daysAgo < best.daysAgo) {
+          best = { daysAgo: daysAgo, name: name || '최근 대회', date: dateStr };
+        }
+      }
+    }
+
+    if (state.goals && state.goals.recentRace && state.goals.recentRace.date) {
+      consider(state.goals.recentRace.date, state.goals.recentRace.name);
+    }
+    if (Array.isArray(state.completedRaces)) {
+      state.completedRaces.forEach(function (r) {
+        if (r && r.date) consider(r.date, r.name || r.title);
+      });
+    }
+    if (state.primaryGoal && state.primaryGoal.date) {
+      var pgDiff = calcDDay(state.primaryGoal.date);
+      if (pgDiff !== null && pgDiff < 0 && -pgDiff <= maxDays) {
+        consider(state.primaryGoal.date, state.primaryGoal.name);
+      }
+    }
+    return best;
+  }
 
   var RG = {
-    version: '2.0.0',
+    version: '2.2.0',
     state: createDefaultState(),
+    todayYmd: todayYmd,
     fmt: {
       pace: formatPace,
       duration: formatDuration,
@@ -152,7 +234,288 @@
       if (window.RG_MASCOTS && window.RG_MASCOTS[safe]) {
         return window.RG_MASCOTS[safe];
       }
-      return 'assets/mascots/' + safe + '.webp';
+      return 'assets/mascots/' + safe + '.png';
+    },
+
+    setDailyCondition: function (mood) {
+      var valid = ['good', 'normal', 'tired'];
+      var nextMood = valid.indexOf(mood) !== -1 ? mood : null;
+      var today = todayYmd();
+      var prev = (RG.state && RG.state.condition && RG.state.condition.date === today)
+        ? RG.state.condition
+        : {};
+      var hasHcMetrics = (prev.sleepHours != null || prev.hrvMs != null || prev.restingHr != null);
+      RG.state.condition = {
+        date: today,
+        mood: nextMood,
+        sleepHours: prev.sleepHours != null ? prev.sleepHours : null,
+        hrvMs: prev.hrvMs != null ? prev.hrvMs : null,
+        restingHr: prev.restingHr != null ? prev.restingHr : null,
+        source: hasHcMetrics ? (prev.source || 'hc') : 'manual'
+      };
+      RG.save();
+      RG.renderHomeConclusion();
+      RG.emit('rg:condition-changed', RG.state.condition);
+    },
+
+    getDailyConclusion: function () {
+      var state = RG.state || {};
+      var cond = getTodayConditionState();
+      var workouts = Array.isArray(state.workouts) ? state.workouts : [];
+      var today = todayYmd();
+      var goal = state.primaryGoal || null;
+      var dDay = (goal && goal.date) ? calcDDay(goal.date) : null;
+      var focus = state.trainingFocus || (goal && goal.name ? 'race' : 'everyday');
+
+      var metricParts = [];
+      if (cond.sleepHours != null) metricParts.push('수면 ' + Number(cond.sleepHours).toFixed(1) + 'h');
+      if (cond.restingHr != null) metricParts.push('안정심박 ' + Math.round(cond.restingHr) + 'bpm');
+      if (cond.hrvMs != null) metricParts.push('HRV ' + Math.round(cond.hrvMs) + 'ms');
+      var metricsLine = metricParts.length
+        ? metricParts.join(' · ')
+        : '컨디션 한 번 탭하면 오늘 코칭이 바로 맞춰져요';
+
+      var recentRace = findRecentRaceWithinDays(7);
+      if (recentRace && recentRace.daysAgo <= 4) {
+        return {
+          headline: '완주 직후 회복이 최고야! 오늘은 가볍게 걷기나 푹 쉬자 🐷',
+          detail: recentRace.name + ' 완주 후 ' + (recentRace.daysAgo === 0 ? '당일' : recentRace.daysAgo + '일차') + '예요. 근육 회복과 수분·수면에 집중해요.',
+          badge: '회복 우선',
+          tone: 'recovery',
+          mascotKey: 'calendar',
+          metricsLine: metricsLine
+        };
+      }
+
+      if (recentRace && recentRace.daysAgo <= 7) {
+        return {
+          headline: '회복이 잘 되고 있어! 오늘은 20~25분 아주 가볍게 몸만 풀어볼까? 🐷',
+          detail: recentRace.name + ' 완주 후 첫 리커버리 조깅은 대화 가능한 존2 페이스로 부담 없이 시작해요.',
+          badge: '리커버리 런',
+          tone: 'recovery',
+          mascotKey: 'coach',
+          metricsLine: metricsLine
+        };
+      }
+
+      var todayRuns = workouts.filter(function (w) { return w && w.date === today; });
+      if (todayRuns.length > 0) {
+        var todayKm = todayRuns.reduce(function (sum, w) { return sum + Number(w.distanceKm || w.distance || 0); }, 0);
+        return {
+          headline: '오늘 벌써 ' + todayKm.toFixed(1) + 'km 완주! 이제 푹 쉬고 스트레칭하자 🐷',
+          detail: '오늘 운동은 충분해요. 수분 보충과 5분 하체 스트레칭으로 내일 컨디션을 지켜요.',
+          badge: '오늘 완료',
+          tone: 'go',
+          mascotKey: 'welcome',
+          metricsLine: metricsLine
+        };
+      }
+
+      if ((cond.sleepHours != null && cond.sleepHours < 6) || cond.mood === 'tired') {
+        var sleepNote = (cond.sleepHours != null && cond.sleepHours < 6)
+          ? '수면이 ' + Number(cond.sleepHours).toFixed(1) + '시간으로 짧았어요. 심박 140 이하로 살살 가거나 하루 쉬어도 좋아요.'
+          : '피곤한 날엔 무리한 속도 훈련보다 편한 호흡의 가벼운 조깅이나 휴식이 훨씬 이득이에요.';
+        return {
+          headline: '어제 컨디션이 살짝 피곤했네! 오늘은 존2로 30분만 살살 뛰거나 쉬자 🐷',
+          detail: sleepNote,
+          badge: '존2 가볍게',
+          tone: 'easy',
+          mascotKey: 'coach',
+          metricsLine: metricsLine
+        };
+      }
+
+      if (cond.mood === 'good' || (cond.sleepHours != null && cond.sleepHours >= 7.2 && cond.mood !== 'normal')) {
+        var goDetail = (goal && goal.name && dDay !== null && dDay >= 0)
+          ? goal.name + ' ' + formatDDay(goal.date) + '! 오늘 예정된 훈련을 자신 있게 소화해 봐요.'
+          : '몸이 가벼운 날이에요. 5분 워밍업 후 리듬감 있게 즐겁게 달려보세요!';
+        return {
+          headline: '컨디션 최고! 오늘 계획대로 신나게 달려볼까? 🔥',
+          detail: goDetail,
+          badge: '최상 컨디션',
+          tone: 'go',
+          mascotKey: 'run',
+          metricsLine: metricsLine
+        };
+      }
+
+      if (focus === 'everyday') {
+        return {
+          headline: '오늘도 부담 없이 즐런! 편한 호흡으로 25~35분 가볍게 뛰어보자 🏃',
+          detail: workouts.length
+            ? '대화할 수 있는 존2 페이스가 지구력과 기분을 가장 잘 올려줘요.'
+            : '워치를 연동하거나 20분 가볍게 뛰고 첫 기록을 남겨 보세요!',
+          badge: '일상 즐런',
+          tone: 'easy',
+          mascotKey: 'run',
+          metricsLine: metricsLine
+        };
+      }
+
+      if (goal && goal.name && dDay !== null && dDay >= 0) {
+        return {
+          headline: goal.name + ' ' + formatDDay(goal.date) + '! 오늘은 존2 리듬으로 꾸준히 쌓아보자 🐷',
+          detail: '아래에서 오늘 컨디션을 한 번 탭하면 주간 플랜 강도까지 바로 맞춰드려요.',
+          badge: '대회 준비',
+          tone: 'go',
+          mascotKey: 'coach',
+          metricsLine: metricsLine
+        };
+      }
+
+      return {
+        headline: '오늘 뭐 할지 고민 끝! 편한 존2로 30분 가볍게 시작해 볼까? 🐷',
+        detail: workouts.length
+          ? '오늘 컨디션을 한 번 탭하면 내 몸 상태에 딱 맞게 코칭해 드려요.'
+          : '워치 기록을 불러오거나 오늘 컨디션을 눌러 맞춤 코칭을 받아보세요.',
+        badge: '오늘의 결론',
+        tone: 'easy',
+        mascotKey: 'coach',
+        metricsLine: metricsLine
+      };
+    },
+
+    renderHomeConclusion: function () {
+      var container = document.getElementById('rg-home-conclusion');
+      if (!container) return;
+
+      var c = RG.getDailyConclusion();
+      var cond = getTodayConditionState();
+      var state = RG.state || {};
+      var workouts = Array.isArray(state.workouts) ? state.workouts : [];
+      var focus = state.trainingFocus || ((state.primaryGoal && state.primaryGoal.name) ? 'race' : 'everyday');
+
+      // Weekly km preview for 1-tap toggle bar
+      var now = new Date();
+      var weekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+      var weeklyKm = 0;
+      workouts.forEach(function (w) {
+        if (!w || !w.date) return;
+        var parts = String(w.date).split('-');
+        if (parts.length === 3) {
+          var wd = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+          if (wd >= weekAgo) weeklyKm += Number(w.distanceKm || w.distance || 0);
+        }
+      });
+
+      var hasHcMetrics = (cond.sleepHours != null || cond.restingHr != null || cond.hrvMs != null);
+      var chipsHtml = '';
+      if (hasHcMetrics) {
+        var chips = [];
+        if (cond.sleepHours != null) chips.push('<span class="rg-recovery-chip">🌙 수면 ' + Number(cond.sleepHours).toFixed(1) + 'h</span>');
+        if (cond.restingHr != null) chips.push('<span class="rg-recovery-chip">❤️ 안정심박 ' + Math.round(cond.restingHr) + 'bpm</span>');
+        if (cond.hrvMs != null) chips.push('<span class="rg-recovery-chip">📈 HRV ' + Math.round(cond.hrvMs) + 'ms</span>');
+        chipsHtml = '<div class="rg-recovery-chips">' + chips.join('') + '</div>';
+      }
+
+      var moods = [
+        { id: 'tired', label: '😴 피곤' },
+        { id: 'normal', label: '😐 보통' },
+        { id: 'good', label: '🔥 최고' }
+      ];
+
+      container.innerHTML =
+        '<div class="rg-conclusion-card tone-' + escapeAttr(c.tone || 'easy') + '">' +
+          '<div class="rg-conclusion-top">' +
+            '<span class="rg-conclusion-badge">' + escapeHtml(c.badge) + '</span>' +
+            '<button type="button" class="rg-conclusion-focus-pill" id="rg-toggle-focus-pill" title="일상 즐런 / 대회 준비 전환">' +
+              (focus === 'everyday' ? '🌿 일상 즐런' : '🎯 대회 준비') +
+            '</button>' +
+          '</div>' +
+          '<div class="rg-conclusion-main">' +
+            '<img src="' + escapeAttr(RG.mascot(c.mascotKey)) + '" alt="꿀런 코치" class="rg-conclusion-mascot">' +
+            '<div class="rg-conclusion-copy">' +
+              '<h2 class="rg-conclusion-headline">' + escapeHtml(c.headline) + '</h2>' +
+              '<p class="rg-conclusion-detail">' + escapeHtml(c.detail) + '</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="rg-cond-section">' +
+            '<div class="rg-cond-label-row">' +
+              '<span class="rg-cond-label">오늘 컨디션 3초 체크</span>' +
+              (!hasHcMetrics ? '<span class="rg-cond-metrics-inline">' + escapeHtml(c.metricsLine) + '</span>' : '<span class="rg-cond-metrics-inline">헬스 커넥트 자동 반영</span>') +
+            '</div>' +
+            '<div class="rg-cond-pills" role="group" aria-label="오늘 컨디션 선택">' +
+              moods.map(function (m) {
+                var active = cond.mood === m.id ? ' is-active' : '';
+                return '<button type="button" class="rg-cond-pill' + active + '" data-cond-mood="' + m.id + '">' + m.label + '</button>';
+              }).join('') +
+            '</div>' +
+            chipsHtml +
+          '</div>' +
+          '<button type="button" class="rg-conclusion-toggle" id="rg-toggle-home-detail">' +
+            '<span>이번 주 ' + weeklyKm.toFixed(1) + 'km · 누적 ' + workouts.length + '회</span>' +
+            '<span class="rg-conclusion-toggle-cta">' + (_homeDetailsExpanded ? '세부 지표 접기 ▲' : '세부 지표 보기 ▼') + '</span>' +
+          '</button>' +
+        '</div>';
+
+      // Bind mood pills
+      container.querySelectorAll('[data-cond-mood]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var m = btn.getAttribute('data-cond-mood');
+          RG.setDailyCondition(m);
+          var msg = m === 'tired'
+            ? '😴 오늘은 무리하지 말고 가볍게 가자!'
+            : (m === 'good' ? '🔥 최상 컨디션 반영! 오늘 계획대로 달려봐요!' : '😐 보통 컨디션 반영! 존2 리듬으로 편하게 가요.');
+          RG.toast(msg);
+        });
+      });
+
+      // Bind focus toggle pill
+      var focusBtn = container.querySelector('#rg-toggle-focus-pill');
+      if (focusBtn) {
+        focusBtn.addEventListener('click', function () {
+          var nextFocus = focus === 'everyday' ? 'race' : 'everyday';
+          RG.state.trainingFocus = nextFocus;
+          RG.save();
+          RG.renderHomeConclusion();
+          RG.toast(nextFocus === 'everyday' ? '🌿 일상 즐런 모드로 전환했어요!' : '🎯 대회 준비 모드로 전환했어요!');
+        });
+      }
+
+      // Bind 1-tap detail toggle
+      var detailWrap = document.getElementById('rg-home-detail-wrap');
+      if (detailWrap) {
+        detailWrap.classList.toggle('is-collapsed', !_homeDetailsExpanded);
+      }
+      var toggleBtn = container.querySelector('#rg-toggle-home-detail');
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', function () {
+          _homeDetailsExpanded = !_homeDetailsExpanded;
+          var wrap = document.getElementById('rg-home-detail-wrap');
+          if (wrap) wrap.classList.toggle('is-collapsed', !_homeDetailsExpanded);
+          var cta = toggleBtn.querySelector('.rg-conclusion-toggle-cta');
+          if (cta) cta.textContent = _homeDetailsExpanded ? '세부 지표 접기 ▲' : '세부 지표 보기 ▼';
+        });
+      }
+    },
+
+    openOnboardingModal: function () {
+      var overlay = document.getElementById('rg-onboarding-modal');
+      if (!overlay) return;
+      _obState = {
+        step: 1,
+        goalPick: RG.state.trainingFocus === 'everyday' ? 'everyday' : '10k',
+        trainingFocus: RG.state.trainingFocus || 'race',
+        mood: getTodayConditionState().mood || null
+      };
+      overlay.classList.remove('rg-hidden');
+      document.body.style.overflow = 'hidden';
+      renderOnboardingStep();
+    },
+
+    closeOnboardingModal: function (markDone) {
+      var overlay = document.getElementById('rg-onboarding-modal');
+      if (overlay) {
+        overlay.classList.add('rg-hidden');
+        overlay.innerHTML = '';
+      }
+      document.body.style.overflow = '';
+      if (markDone) {
+        RG.state.onboardingDone = true;
+        RG.state.hasEnteredApp = true;
+        RG.save();
+        RG.renderAll();
+      }
     },
 
     load: function () {
@@ -181,8 +544,10 @@
                 }
                 if (legacy.primaryGoal && legacy.primaryGoal.id !== 'race-daegu-2027') {
                   def.primaryGoal = legacy.primaryGoal;
+                  def.trainingFocus = 'race';
                 }
                 if (legacy.hasEnteredApp) def.hasEnteredApp = true;
+                if (def.hasEnteredApp || def.workouts.length > 0) def.onboardingDone = true;
               }
             } catch (_) {}
           }
@@ -198,6 +563,7 @@
         RG.state = Object.assign({}, def, parsed);
         RG.state.profile = Object.assign({}, def.profile, parsed.profile || {});
         RG.state.subTabs = Object.assign({}, def.subTabs, parsed.subTabs || {});
+        RG.state.condition = Object.assign({}, def.condition, parsed.condition || {});
         RG.state.syncConfig = Object.assign({}, def.syncConfig, parsed.syncConfig || {});
         RG.state.syncConfig.connected = Object.assign(
           {},
@@ -215,6 +581,17 @@
         if (!Array.isArray(RG.state.goals)) RG.state.goals = [];
         if (!Array.isArray(RG.state.completedRaces)) RG.state.completedRaces = [];
         if (!Array.isArray(RG.state.feed)) RG.state.feed = [];
+        if (!Array.isArray(RG.state.savedRaces)) RG.state.savedRaces = [];
+        if (parsed.trainingFocus === 'race' || parsed.trainingFocus === 'everyday') {
+          RG.state.trainingFocus = parsed.trainingFocus;
+        } else {
+          RG.state.trainingFocus = (RG.state.primaryGoal && RG.state.primaryGoal.name) ? 'race' : 'everyday';
+        }
+        if (typeof parsed.onboardingDone === 'boolean') {
+          RG.state.onboardingDone = parsed.onboardingDone;
+        } else {
+          RG.state.onboardingDone = Boolean(RG.state.hasEnteredApp || RG.state.workouts.length > 0);
+        }
         if (RG.state.subTabs && RG.state.subTabs.gear === 'ideas') RG.state.subTabs.gear = 'shoes';
       } catch (e) {
         console.warn('[RG] load fallback to defaults:', e);
@@ -330,6 +707,7 @@
 
     renderAll: function () {
       updateShellChrome();
+      RG.renderHomeConclusion();
       for (var i = 0; i < _moduleOrder.length; i++) {
         var name = _moduleOrder[i];
         var mod = _modules[name];
@@ -444,8 +822,8 @@
           '<div style="display:flex;align-items:center;gap:10px;">' +
             '<img src="' + RG.mascot('profile') + '" alt="프로필 마스코트" style="width:42px;height:42px;object-fit:contain;">' +
             '<div>' +
-              '<h3 class="rg-modal-title">러너 프로필 설정</h3>' +
-              '<div style="font-size:11.5px;color:var(--rg-muted);">신체·PB 정보는 AI 코치와 신발 수명 계산에 반영돼요</div>' +
+              '<h3 class="rg-modal-title">꿀런 프로필 설정</h3>' +
+              '<div style="font-size:11.5px;color:var(--rg-muted);">신체·PB 정보는 오늘의 코칭과 신발 수명 계산에 반영돼요</div>' +
             '</div>' +
           '</div>' +
           '<button type="button" class="rg-modal-x" id="rg-prof-close" aria-label="닫기">✕</button>' +
@@ -453,7 +831,7 @@
         '<form id="rg-profile-form" class="rg-form-grid">' +
           '<div class="rg-field full">' +
             '<label for="pf-nick">러너 별명</label>' +
-            '<input id="pf-nick" class="rg-input" type="text" maxlength="16" value="' + escapeAttr(p.nickname || '러너자이져') + '" required>' +
+            '<input id="pf-nick" class="rg-input" type="text" maxlength="16" value="' + escapeAttr(p.nickname || '러너') + '" required>' +
           '</div>' +
           '<div class="rg-field">' +
             '<label for="pf-weight">체중 (kg)</label>' +
@@ -489,7 +867,8 @@
           '</div>' +
           '<div class="rg-field full" style="display:flex;gap:8px;margin-top:6px;">' +
             '<button type="submit" class="rg-btn rg-btn-primary" style="flex:1;">저장하기</button>' +
-            '<button type="button" id="rg-replay-intro-btn" class="rg-btn rg-btn-secondary">인트로 보기</button>' +
+            '<button type="button" id="rg-replay-onboarding-btn" class="rg-btn rg-btn-secondary">초기 설정</button>' +
+            '<button type="button" id="rg-replay-intro-btn" class="rg-btn rg-btn-ghost">인트로</button>' +
           '</div>' +
           '<div class="rg-field full" style="text-align:center;margin-top:4px;">' +
             '<button type="button" id="rg-reset-all-btn" style="background:none;border:0;color:#9CA3AF;font-size:11.5px;text-decoration:underline;">모든 데이터 초기화 (처음부터 시작)</button>' +
@@ -519,6 +898,14 @@
         });
       }
 
+      var replayObBtn = document.getElementById('rg-replay-onboarding-btn');
+      if (replayObBtn) {
+        replayObBtn.addEventListener('click', function () {
+          RG.closeModal();
+          RG.openOnboardingModal();
+        });
+      }
+
       var replayBtn = document.getElementById('rg-replay-intro-btn');
       if (replayBtn) {
         replayBtn.addEventListener('click', function () {
@@ -535,10 +922,11 @@
             localStorage.removeItem(LEGACY_STORAGE_KEY);
             RG.state = createDefaultState();
             RG.state.hasEnteredApp = true;
+            RG.state.onboardingDone = true;
             RG.save();
             RG.closeModal();
             RG.renderAll();
-            RG.toast('깨끗한 초기 상태로 비웠어요 ⚡');
+            RG.toast('깨끗한 초기 상태로 비웠어요 🐷');
           }
         });
       }
@@ -547,18 +935,18 @@
       if (form) {
         form.addEventListener('submit', function (e) {
           e.preventDefault();
-          RG.state.profile.nickname = (document.getElementById('pf-nick').value || '러너자이져').trim();
+          RG.state.profile.nickname = (document.getElementById('pf-nick').value || '러너').trim();
           RG.state.profile.weight = Number(document.getElementById('pf-weight').value) || 70;
           RG.state.profile.height = Number(document.getElementById('pf-height').value) || 175;
           RG.state.profile.age = Number(document.getElementById('pf-age').value) || 34;
-          RG.state.profile.weeklyGoalKm = Number(document.getElementById('pf-wgoal').value) || 40;
+          RG.state.profile.weeklyGoalKm = Number(document.getElementById('pf-wgoal').value) || 35;
           RG.state.profile.pb10k = (document.getElementById('pf-pb10k').value || '').trim();
           RG.state.profile.pbHalf = (document.getElementById('pf-pbhalf').value || '').trim();
           RG.state.profile.pbFull = (document.getElementById('pf-pbfull').value || '').trim();
           RG.save();
           RG.closeModal();
           RG.renderAll();
-          RG.toast('프로필 저장 완료 ⚡');
+          RG.toast('프로필 저장 완료 🐷');
         });
       }
     },
@@ -578,6 +966,211 @@
 
   function escapeAttr(str) {
     return String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  /* --------------------------------------------------------------------------
+     1분 컷 온보딩 모달 렌더러 (#rg-onboarding-modal)
+     -------------------------------------------------------------------------- */
+  function renderOnboardingStep() {
+    var overlay = document.getElementById('rg-onboarding-modal');
+    if (!overlay) return;
+
+    var step = _obState.step;
+    var dotsHtml = [1, 2, 3].map(function (n) {
+      var cls = n === step ? ' is-active' : (n < step ? ' is-done' : '');
+      return '<span class="rg-ob-dot' + cls + '"></span>';
+    }).join('');
+
+    var bodyHtml = '';
+    if (step === 1) {
+      var choices = [
+        { id: '10k', ico: '🏃', name: '10K 입문 · 기록 단축', desc: '주 3회 부담 없이 10K 완주·기록 도전', tag: '인기', focus: 'race', km: 25, days: 3 },
+        { id: 'everyday', ico: '🌿', name: '목표 없이 일상 즐런', desc: '대회 부담 ZERO · 건강과 기분을 위한 존2 러닝', tag: '부담 ZERO', focus: 'everyday', km: 20, days: 3 },
+        { id: 'half', ico: '🏅', name: '하프 마라톤 (21.1K)', desc: '주 4회 지구력·지속주 밸런스 플랜', tag: '', focus: 'race', km: 35, days: 4 },
+        { id: 'full', ico: '🔥', name: '풀 마라톤 (42.195K)', desc: '장거리 LSD와 컨디션 관리 집중 플랜', tag: '', focus: 'race', km: 50, days: 4 }
+      ];
+      bodyHtml =
+        '<div class="rg-ob-head">' +
+          '<img src="' + escapeAttr(RG.mascot('welcome')) + '" alt="꿀런" class="rg-ob-mascot">' +
+          '<div>' +
+            '<div class="rg-ob-step-tag">STEP 1 / 3 · 목표 선택</div>' +
+            '<h3 class="rg-ob-title">어떤 러닝을 하고 싶으세요?</h3>' +
+            '<p class="rg-ob-sub">나중에 언제든 바꿀 수 있어요.</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="rg-ob-choice-list">' +
+          choices.map(function (ch) {
+            var sel = _obState.goalPick === ch.id ? ' is-selected' : '';
+            return '<button type="button" class="rg-ob-choice' + sel + '" data-ob-goal="' + ch.id + '">' +
+              '<div class="rg-ob-choice-left">' +
+                '<span class="rg-ob-choice-ico">' + ch.ico + '</span>' +
+                '<div>' +
+                  '<div class="rg-ob-choice-name">' + ch.name + '</div>' +
+                  '<div class="rg-ob-choice-desc">' + ch.desc + '</div>' +
+                '</div>' +
+              '</div>' +
+              (ch.tag ? '<span class="rg-ob-choice-tag">' + ch.tag + '</span>' : '') +
+            '</button>';
+          }).join('') +
+        '</div>' +
+        '<div class="rg-ob-actions">' +
+          '<button type="button" class="rg-ob-primary" id="rg-ob-next-1">다음으로 →</button>' +
+        '</div>';
+    } else if (step === 2) {
+      bodyHtml =
+        '<div class="rg-ob-head">' +
+          '<img src="' + escapeAttr(RG.mascot('coach')) + '" alt="꿀런" class="rg-ob-mascot">' +
+          '<div>' +
+            '<div class="rg-ob-step-tag">STEP 2 / 3 · 워치 · 헬스 앱 연결</div>' +
+            '<h3 class="rg-ob-title">워치 기록을 자동으로 불러올까요?</h3>' +
+            '<p class="rg-ob-sub">러닝 기록과 수면·심박을 연결하면 오늘 코칭이 훨씬 정확해져요.</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="rg-ob-watch-box">' +
+          '<div class="rg-ob-watch-pills">' +
+            '<span class="rg-ob-watch-pill">💚 삼성헬스</span>' +
+            '<span class="rg-ob-watch-pill">⌚ 가민 커넥트</span>' +
+            '<span class="rg-ob-watch-pill">❤️ 애플워치</span>' +
+            '<span class="rg-ob-watch-pill">🔥 스트라바</span>' +
+            '<span class="rg-ob-watch-pill">✔️ NRC</span>' +
+          '</div>' +
+          '<div style="font-size:12px;color:var(--rg-muted);line-height:1.5;">' +
+            '안드로이드는 <b>헬스 커넥트</b>로 한 번에 연결돼요. 모든 건강 데이터는 내 폰 안에만 안전하게 저장됩니다.' +
+          '</div>' +
+        '</div>' +
+        '<div class="rg-ob-actions">' +
+          '<button type="button" class="rg-ob-primary" id="rg-ob-connect-hc">⚡ 헬스 커넥트 바로 연결하기</button>' +
+          '<button type="button" class="rg-ob-secondary" id="rg-ob-next-2">나중에 연결할게요 →</button>' +
+        '</div>';
+    } else {
+      var moodItems = [
+        { id: 'tired', emoji: '😴', label: '피곤해요' },
+        { id: 'normal', emoji: '😐', label: '보통이에요' },
+        { id: 'good', emoji: '🔥', label: '최고예요!' }
+      ];
+      bodyHtml =
+        '<div class="rg-ob-head">' +
+          '<img src="' + escapeAttr(RG.mascot('run')) + '" alt="꿀런" class="rg-ob-mascot">' +
+          '<div>' +
+            '<div class="rg-ob-step-tag">STEP 3 / 3 · 오늘 컨디션 3초 체크</div>' +
+            '<h3 class="rg-ob-title">지금 몸 상태는 어때요?</h3>' +
+            '<p class="rg-ob-sub">탭 한 번으로 오늘 딱 맞는 러닝 결론을 바로 띄워드릴게요!</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="rg-ob-mood-grid">' +
+          moodItems.map(function (m) {
+            var sel = _obState.mood === m.id ? ' is-selected' : '';
+            return '<button type="button" class="rg-ob-mood-card' + sel + '" data-ob-mood="' + m.id + '">' +
+              '<span class="rg-ob-mood-emoji">' + m.emoji + '</span>' +
+              '<span class="rg-ob-mood-label">' + m.label + '</span>' +
+            '</button>';
+          }).join('') +
+        '</div>' +
+        '<div class="rg-ob-actions">' +
+          '<button type="button" class="rg-ob-primary" id="rg-ob-finish">🐷 꿀런 시작하기!</button>' +
+        '</div>';
+    }
+
+    overlay.innerHTML =
+      '<div class="rg-onboarding-card">' +
+        '<div class="rg-ob-top">' +
+          '<div class="rg-ob-dots">' + dotsHtml + '</div>' +
+          '<button type="button" class="rg-ob-skip" id="rg-ob-skip-all">건너뛰기</button>' +
+        '</div>' +
+        bodyHtml +
+      '</div>';
+
+    var skipBtn = overlay.querySelector('#rg-ob-skip-all');
+    if (skipBtn) {
+      skipBtn.addEventListener('click', function () {
+        RG.closeOnboardingModal(true);
+      });
+    }
+
+    if (step === 1) {
+      overlay.querySelectorAll('[data-ob-goal]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-ob-goal');
+          _obState.goalPick = id;
+          _obState.trainingFocus = (id === 'everyday') ? 'everyday' : 'race';
+          renderOnboardingStep();
+        });
+      });
+      var next1 = overlay.querySelector('#rg-ob-next-1');
+      if (next1) {
+        next1.addEventListener('click', function () {
+          var presetMap = {
+            '10k': { focus: 'race', km: 25, days: 3 },
+            'everyday': { focus: 'everyday', km: 20, days: 3 },
+            'half': { focus: 'race', km: 35, days: 4 },
+            'full': { focus: 'race', km: 50, days: 4 }
+          };
+          var p = presetMap[_obState.goalPick] || presetMap['everyday'];
+          RG.state.trainingFocus = p.focus;
+          if (RG.state.profile) {
+            RG.state.profile.weeklyGoalKm = p.km;
+            RG.state.profile.runDaysPerWeek = p.days;
+          }
+          RG.save(true);
+          _obState.step = 2;
+          renderOnboardingStep();
+        });
+      }
+    } else if (step === 2) {
+      var hcBtn = overlay.querySelector('#rg-ob-connect-hc');
+      if (hcBtn) {
+        hcBtn.addEventListener('click', function () {
+          try {
+            if (window.RunnergizerNative && typeof window.RunnergizerNative.syncTodayRuns === 'function') {
+              window.RunnergizerNative.syncTodayRuns('samsung');
+            } else if (window.RGSyncEngine && typeof window.RGSyncEngine.runRealtimeSync === 'function') {
+              window.RGSyncEngine.runRealtimeSync();
+            } else {
+              RG.toast('앱의 [신발·더보기 → 기기연동]에서 언제든 연결할 수 있어요!');
+            }
+          } catch (_) {}
+          _obState.step = 3;
+          renderOnboardingStep();
+        });
+      }
+      var next2 = overlay.querySelector('#rg-ob-next-2');
+      if (next2) {
+        next2.addEventListener('click', function () {
+          _obState.step = 3;
+          renderOnboardingStep();
+        });
+      }
+    } else {
+      overlay.querySelectorAll('[data-ob-mood]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          _obState.mood = btn.getAttribute('data-ob-mood');
+          renderOnboardingStep();
+        });
+      });
+      var finishBtn = overlay.querySelector('#rg-ob-finish');
+      if (finishBtn) {
+        finishBtn.addEventListener('click', function () {
+          RG.state.onboardingDone = true;
+          RG.state.hasEnteredApp = true;
+          if (_obState.mood) {
+            RG.setDailyCondition(_obState.mood);
+          } else {
+            RG.save();
+          }
+          RG.closeOnboardingModal(false);
+          RG.navigate('home');
+          RG.toast('🐷 꿀런 준비 완료! 오늘도 기분 좋게 달려봐요!');
+        });
+      }
+    }
   }
 
   function safeRun(modName, fnName, fn) {
@@ -617,7 +1210,7 @@
 
     // Home Hero Greeting & Stats
     var nickEl = document.getElementById('rg-hero-nick');
-    if (nickEl) nickEl.textContent = (profile.nickname || '러너자이져') + '님, 오늘도 달려볼까요?';
+    if (nickEl) nickEl.textContent = (profile.nickname || '러너') + '님, 오늘도 기분 좋게 달려볼까요?';
 
     // Weekly km (last 7 days)
     var now = new Date();
@@ -651,7 +1244,7 @@
   }
 
   /* --------------------------------------------------------------------------
-     Splash Animation (0% -> 100% Battery Charge) & Welcome Transition
+     Fast Splash Animation & 1-Minute Onboarding / Welcome Transition
      -------------------------------------------------------------------------- */
   var _splashRaf = null;
   var _splashDone = false;
@@ -665,65 +1258,56 @@
     var welcome = document.getElementById('screen-welcome');
     var shell = document.getElementById('app-shell');
 
-    var showWelcome = forceWelcome || !RG.state.hasEnteredApp;
-
-    if (showWelcome) {
+    if (forceWelcome) {
       if (welcome) welcome.classList.remove('rg-hidden', 'is-leaving');
       if (shell) shell.classList.add('rg-hidden');
     } else {
       if (welcome) welcome.classList.add('rg-hidden');
       if (shell) shell.classList.remove('rg-hidden');
+      if (!RG.state.onboardingDone) {
+        RG.openOnboardingModal();
+      }
     }
 
     if (splash) {
       splash.classList.add('is-leaving');
       setTimeout(function () {
         splash.classList.add('rg-hidden');
-      }, 460);
+      }, 280);
     }
   }
 
   function runSplashAnimation(forceWelcome) {
     _splashDone = false;
-    var fill = document.getElementById('splash-battery-fill');
-    var cap = document.getElementById('splash-battery-cap');
-    var pctNum = document.getElementById('splash-pct');
     var pctMeta = document.getElementById('splash-meta-pct');
     var bar = document.getElementById('splash-bar');
     var sub = document.getElementById('splash-sub');
 
-    if (cap) cap.classList.remove('is-full');
-
-    var duration = 2000;
+    var isReturning = !forceWelcome && Boolean(RG.state.onboardingDone || RG.state.hasEnteredApp);
+    var duration = isReturning ? 350 : 680;
     var startTs = null;
 
     function tick(ts) {
       if (!startTs) startTs = ts;
       var elapsed = ts - startTs;
       var raw = Math.min(1, elapsed / duration);
-      // Ease out cubic for snappy athletic charge feel
-      var eased = 1 - Math.pow(1 - raw, 2.4);
+      var eased = 1 - Math.pow(1 - raw, 2.2);
       var pct = Math.min(100, Math.round(eased * 100));
 
-      if (fill) fill.style.height = pct + '%';
       if (bar) bar.style.width = pct + '%';
-      if (pctNum) pctNum.textContent = pct + '%';
       if (pctMeta) pctMeta.textContent = pct + '%';
 
       if (sub) {
-        if (pct < 40) sub.textContent = '지치지 않는 러너의 에너지를 충전하고 있어요';
-        else if (pct < 82) sub.textContent = 'AI 코치 & 실시간 러닝 엔진 연결 중';
-        else sub.textContent = '100% CHARGED! 달릴 준비 완료 ⚡';
+        if (pct < 80) sub.textContent = '매일 오늘 뭐 할지 한마디로 알려주는 러닝 친구';
+        else sub.textContent = '달릴 준비 완료! 🐷';
       }
-
-      if (pct >= 98 && cap) cap.classList.add('is-full');
 
       if (raw < 1 && !_splashDone) {
         _splashRaf = requestAnimationFrame(tick);
       } else if (!_splashDone) {
         setTimeout(function () {
           finishSplash(forceWelcome);
-        }, 280);
+        }, isReturning ? 40 : 120);
       }
     }
 
@@ -814,10 +1398,16 @@
     });
 
     // Global Event Bus Sync Listeners
-    ['rg:workout-synced', 'rg:goal-changed', 'rg:shoe-updated', 'rg:plan-updated', 'rg:state-changed'].forEach(function (evName) {
+    ['rg:workout-synced', 'rg:goal-changed', 'rg:shoe-updated', 'rg:plan-updated', 'rg:state-changed', 'rg:condition-changed'].forEach(function (evName) {
       window.addEventListener(evName, function () {
         updateShellChrome();
+        RG.renderHomeConclusion();
       });
+    });
+    window.addEventListener('rg:tab-changed', function (e) {
+      if (e && e.detail && e.detail.tab === 'home') {
+        RG.renderHomeConclusion();
+      }
     });
   }
 
@@ -838,6 +1428,7 @@
     });
 
     updateShellChrome();
+    RG.renderHomeConclusion();
 
     // Mark booted & init/render all registered modules
     _booted = true;

@@ -1,6 +1,6 @@
 /* ==========================================================================
-   RUNNERGIZER (러너자이져) — Core Design System & Mobile App Shell Theme
-   Strava Orange (#FC4C02) · Athletic Minimalism · Mascot-Infused UI
+   KKULRUN (꿀런) — Core Design System & Mobile App Shell Theme
+   Warm Coral Orange (#FC4C02) · Friendly Running Coach · Mascot-Infused UI
    ========================================================================== */
 
 :root {
@@ -829,52 +829,68 @@ img {
 .rg-brand-btn {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   background: none;
   border: 0;
   padding: 4px 0;
 }
 
-.rg-brand-mark {
+.rg-brand-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  object-fit: cover;
+  box-shadow: 0 2px 8px rgba(252, 76, 2, 0.22);
+  border: 1px solid rgba(252, 76, 2, 0.18);
+  flex-shrink: 0;
+}
+
+.rg-brand-name-wrap {
   display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.rg-brand-bat {
-  width: 28px;
-  height: 19px;
-  border-radius: 6px;
-  background: var(--rg-dark);
-  padding: 2.5px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rg-brand-bat-core {
-  width: 100%;
-  height: 100%;
-  border-radius: 3.5px;
-  background: linear-gradient(90deg, #FFB020, #FC4C02);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rg-brand-bat-tip {
-  width: 3px;
-  height: 8px;
-  border-radius: 0 2px 2px 0;
-  background: var(--rg-dark);
+  align-items: baseline;
+  gap: 5px;
 }
 
 .rg-brand-text {
-  font-family: var(--rg-font-display);
-  font-size: 16px;
+  font-family: var(--rg-font-sans);
+  font-size: 18px;
   font-weight: 900;
-  letter-spacing: 0.04em;
+  letter-spacing: -0.03em;
   color: var(--rg-dark);
+  line-height: 1;
+}
+
+.rg-brand-sub {
+  font-family: var(--rg-font-display);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--rg-orange);
+  line-height: 1;
+}
+
+.rg-welcome-pill-sub {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--rg-muted);
+}
+
+.rg-welcome-visual-clean {
+  width: 196px;
+  height: 196px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(252, 76, 2, 0.14) 0%, rgba(252, 76, 2, 0) 70%);
+}
+
+.rg-welcome-mascot-solo {
+  width: 164px;
+  height: 164px;
+  object-fit: contain;
+  filter: drop-shadow(0 14px 24px rgba(252, 76, 2, 0.2));
+  animation: rgFloatSoft 3.2s ease-in-out infinite;
 }
 
 .rg-header-actions {
@@ -1515,4 +1531,503 @@ img {
   .rg-modal-sheet {
     border-radius: 26px;
   }
+}
+
+/* ==========================================================================
+   7. KKULRUN 3초 결론 HERO CARD & COLLAPSIBLE DETAILS
+   ========================================================================== */
+.rg-conclusion-card {
+  position: relative;
+  border-radius: var(--rg-radius-lg);
+  background: var(--rg-surface);
+  border: 1.5px solid var(--rg-orange-border);
+  padding: 16px 16px 13px;
+  box-shadow: 0 10px 28px rgba(17, 24, 39, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.rg-conclusion-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #FC4C02, #FF9F1C);
+}
+
+.rg-conclusion-card.tone-go {
+  border-color: rgba(252, 76, 2, 0.32);
+  background: linear-gradient(180deg, #FFF9F5 0%, #FFFFFF 44%);
+}
+.rg-conclusion-card.tone-go::before {
+  background: linear-gradient(90deg, #FC4C02, #FF7A1A);
+}
+
+.rg-conclusion-card.tone-easy {
+  border-color: rgba(16, 185, 129, 0.32);
+  background: linear-gradient(180deg, #F3FDF8 0%, #FFFFFF 44%);
+}
+.rg-conclusion-card.tone-easy::before {
+  background: linear-gradient(90deg, #10B981, #34D399);
+}
+
+.rg-conclusion-card.tone-recovery {
+  border-color: rgba(59, 130, 246, 0.3);
+  background: linear-gradient(180deg, #F4F8FF 0%, #FFFFFF 44%);
+}
+.rg-conclusion-card.tone-recovery::before {
+  background: linear-gradient(90deg, #3B82F6, #60A5FA);
+}
+
+.rg-conclusion-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rg-conclusion-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--rg-radius-pill);
+  font-size: 11.5px;
+  font-weight: 800;
+  background: var(--rg-orange-soft);
+  color: var(--rg-orange);
+}
+.rg-conclusion-card.tone-easy .rg-conclusion-badge {
+  background: #ECFDF5;
+  color: #059669;
+}
+.rg-conclusion-card.tone-recovery .rg-conclusion-badge {
+  background: #EFF6FF;
+  color: #2563EB;
+}
+
+.rg-conclusion-focus-pill {
+  border: 1px solid var(--rg-border);
+  background: var(--rg-surface-2);
+  color: var(--rg-ink-2);
+  border-radius: var(--rg-radius-pill);
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  transition: border-color 0.15s, background 0.15s;
+}
+.rg-conclusion-focus-pill:active {
+  transform: scale(0.96);
+}
+
+.rg-conclusion-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rg-conclusion-mascot {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  flex-shrink: 0;
+  border-radius: 18px;
+  background: rgba(252, 76, 2, 0.06);
+  padding: 4px;
+  filter: drop-shadow(0 6px 12px rgba(17, 24, 39, 0.1));
+}
+
+.rg-conclusion-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.rg-conclusion-headline {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 900;
+  line-height: 1.38;
+  letter-spacing: -0.025em;
+  color: var(--rg-ink);
+  word-break: keep-all;
+}
+
+.rg-conclusion-detail {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--rg-muted);
+  font-weight: 500;
+}
+
+.rg-cond-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--rg-border);
+}
+
+.rg-cond-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rg-cond-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--rg-ink-2);
+}
+
+.rg-cond-metrics-inline {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--rg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rg-cond-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.rg-cond-pill {
+  height: 38px;
+  border-radius: 12px;
+  border: 1.5px solid var(--rg-border);
+  background: var(--rg-surface-2);
+  color: var(--rg-ink-2);
+  font-size: 12.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: all 0.16s ease;
+}
+.rg-cond-pill:active {
+  transform: scale(0.96);
+}
+.rg-cond-pill.is-active {
+  background: linear-gradient(135deg, #FC4C02 0%, #FF6E30 100%);
+  border-color: #FC4C02;
+  color: #FFFFFF;
+  box-shadow: 0 5px 14px rgba(252, 76, 2, 0.28);
+}
+
+.rg-recovery-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rg-recovery-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: var(--rg-radius-pill);
+  background: #F3F4F6;
+  color: var(--rg-ink-2);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.rg-conclusion-toggle {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--rg-border-soft);
+  background: transparent;
+  padding: 9px 2px 0;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rg-muted);
+}
+.rg-conclusion-toggle-cta {
+  color: var(--rg-orange);
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.rg-home-detail-wrap.is-collapsed {
+  display: none;
+}
+
+/* ==========================================================================
+   8. 1분 컷 ONBOARDING MODAL (#rg-onboarding-modal)
+   ========================================================================== */
+.rg-onboarding-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 360;
+  background: rgba(11, 15, 23, 0.66);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px + var(--rg-safe-top)) 16px calc(16px + var(--rg-safe-bottom));
+  animation: rgFadeIn 0.22s ease;
+}
+
+.rg-onboarding-card {
+  width: 100%;
+  max-width: 428px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--rg-surface);
+  border-radius: 28px;
+  padding: 20px 20px 22px;
+  box-shadow: 0 24px 60px rgba(11, 15, 23, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: rgFadeUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rg-ob-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rg-ob-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rg-ob-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #E5E7EB;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.rg-ob-dot.is-active {
+  width: 24px;
+  background: var(--rg-orange);
+}
+.rg-ob-dot.is-done {
+  background: #FDBA74;
+}
+
+.rg-ob-skip {
+  border: 0;
+  background: transparent;
+  color: var(--rg-muted);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 6px;
+}
+
+.rg-ob-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rg-ob-mascot {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+  flex-shrink: 0;
+  border-radius: 16px;
+  background: var(--rg-orange-soft);
+  padding: 4px;
+}
+
+.rg-ob-step-tag {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--rg-orange);
+  margin-bottom: 2px;
+}
+
+.rg-ob-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  color: var(--rg-ink);
+}
+
+.rg-ob-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--rg-muted);
+  line-height: 1.45;
+}
+
+.rg-ob-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.rg-ob-choice {
+  width: 100%;
+  text-align: left;
+  border: 1.5px solid var(--rg-border);
+  background: var(--rg-surface-2);
+  border-radius: 16px;
+  padding: 13px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: all 0.16s ease;
+}
+.rg-ob-choice:active {
+  transform: scale(0.985);
+}
+.rg-ob-choice.is-selected {
+  border-color: var(--rg-orange);
+  background: var(--rg-orange-soft);
+  box-shadow: 0 6px 16px rgba(252, 76, 2, 0.12);
+}
+
+.rg-ob-choice-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rg-ob-choice-ico {
+  font-size: 22px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.rg-ob-choice-name {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--rg-ink);
+}
+
+.rg-ob-choice-desc {
+  font-size: 11.5px;
+  color: var(--rg-muted);
+  margin-top: 1px;
+}
+
+.rg-ob-choice-tag {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(252, 76, 2, 0.14);
+  color: var(--rg-orange);
+}
+
+.rg-ob-watch-box {
+  background: #F9FAFB;
+  border: 1px solid var(--rg-border);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rg-ob-watch-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rg-ob-watch-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid var(--rg-border);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--rg-ink-2);
+}
+
+.rg-ob-mood-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+}
+
+.rg-ob-mood-card {
+  border: 1.5px solid var(--rg-border);
+  background: var(--rg-surface-2);
+  border-radius: 18px;
+  padding: 16px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.16s ease;
+}
+.rg-ob-mood-card:active {
+  transform: scale(0.96);
+}
+.rg-ob-mood-card.is-selected {
+  border-color: var(--rg-orange);
+  background: var(--rg-orange-soft);
+  box-shadow: 0 8px 18px rgba(252, 76, 2, 0.16);
+}
+.rg-ob-mood-emoji {
+  font-size: 28px;
+  line-height: 1;
+}
+.rg-ob-mood-label {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--rg-ink);
+}
+
+.rg-ob-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.rg-ob-primary {
+  width: 100%;
+  height: 50px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #FC4C02 0%, #FF6E30 100%);
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 900;
+  box-shadow: 0 8px 20px rgba(252, 76, 2, 0.28);
+}
+.rg-ob-primary:active {
+  transform: scale(0.98);
+}
+
+.rg-ob-secondary {
+  width: 100%;
+  height: 42px;
+  border: 1px solid var(--rg-border);
+  border-radius: 14px;
+  background: var(--rg-surface);
+  color: var(--rg-ink-2);
+  font-size: 13px;
+  font-weight: 700;
 }

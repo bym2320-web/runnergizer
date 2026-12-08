@@ -246,6 +246,16 @@ class HealthBridge(
     }
 
     @JavascriptInterface
+    fun scheduleRaceAlert(raceId: String, raceName: String, regOpenDate: String, alertBody: String): Boolean {
+        return activity.scheduleRaceAlert(raceId, raceName, regOpenDate, alertBody)
+    }
+
+    @JavascriptInterface
+    fun cancelRaceAlert(raceId: String): Boolean {
+        return activity.cancelRaceAlert(raceId)
+    }
+
+    @JavascriptInterface
     fun shareWorkoutText(title: String, text: String) {
         activity.runOnUiThread {
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -253,7 +263,7 @@ class HealthBridge(
                 putExtra(Intent.EXTRA_SUBJECT, title)
                 putExtra(Intent.EXTRA_TEXT, text)
             }
-            activity.startActivity(Intent.createChooser(intent, "러너자이져 기록 공유"))
+            activity.startActivity(Intent.createChooser(intent, "꿀런 기록 공유"))
         }
     }
 

@@ -1,5 +1,5 @@
 /**
- * RUNNERGIZER — Worker 4: AI Running Coach Engine & UI
+ * KKULRUN (꿀런) — AI 러닝 친구 코치 엔진 & UI (ai-coach.js)
  * Owned file: www/js/modules/ai-coach.js
  *
  * Mounts:
@@ -7,7 +7,7 @@
  *  - #slot-coach-main    (Full AI Coach tab)
  *
  * Events listened:
- *  - rg:workout-synced, rg:goal-changed, rg:state-changed, rg:shoe-updated, rg:tab-changed
+ *  - rg:workout-synced, rg:goal-changed, rg:state-changed, rg:condition-changed, rg:shoe-updated, rg:tab-changed
  */
 (function () {
   'use strict';
@@ -111,6 +111,26 @@
     return 0;
   }
 
+  function todayYmd() {
+    var now = new Date();
+    return now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
+  }
+
+  function getTodayCondition(state) {
+    var st = state || getRG().state || {};
+    var c = st.condition;
+    if (!c || typeof c !== 'object') return null;
+    if (c.date !== todayYmd()) return null;
+    return {
+      date: c.date,
+      mood: c.mood || null,
+      sleepHours: (c.sleepHours != null && isFinite(Number(c.sleepHours))) ? Number(c.sleepHours) : null,
+      hrvMs: (c.hrvMs != null && isFinite(Number(c.hrvMs))) ? Math.round(Number(c.hrvMs)) : null,
+      restingHr: (c.restingHr != null && isFinite(Number(c.restingHr))) ? Math.round(Number(c.restingHr)) : null,
+      source: c.source || null
+    };
+  }
+
   function parseDistanceKm(val) {
     if (typeof val === 'number' && isFinite(val) && val > 0) return val;
     if (typeof val === 'string') {
@@ -120,7 +140,7 @@
       var m = s.match(/(\d+(?:\.\d+)?)/);
       if (m) return parseFloat(m[1]);
     }
-    return 42.195;
+    return 10;
   }
 
   function distanceToLabel(km) {
@@ -183,11 +203,11 @@
 
   function normalizeGoal(raw) {
     var g = raw || {};
-    var name = g.name || g.raceName || g.title || '목표 마라톤 대회';
-    var distKm = parseDistanceKm(g.distanceKm || g.distance || g.category || 42.195);
-    var defaultTarget = distKm >= 40 ? 3 * 3600 + 45 * 60 :
-                        distKm >= 20 ? 1 * 3600 + 45 * 60 :
-                        distKm >= 9 ? 48 * 60 : 23 * 60;
+    var name = g.name || g.raceName || g.title || '나만의 10K 목표';
+    var distKm = parseDistanceKm(g.distanceKm || g.distance || g.category || 10);
+    var defaultTarget = distKm >= 40 ? 3 * 3600 + 55 * 60 :
+                        distKm >= 20 ? 1 * 3600 + 50 * 60 :
+                        distKm >= 9 ? 50 * 60 : 25 * 60;
     var targetSec = parseTimeToSec(g.targetSec || g.targetTimeSec || g.targetTime || g.goalTime) || defaultTarget;
     var dDay = daysUntil(g.date || g.raceDate);
     return {
@@ -340,7 +360,7 @@
       elevGain: Math.round(elevGain),
       calories: Number(raw.calories || Math.round(distKm * 65)),
       shoeId: raw.shoeId || null,
-      source: raw.source || raw.provider || 'Runnergizer',
+      source: raw.source || raw.provider || '꿀런',
       splits: splits,
       estimatedSplits: estimatedSplits,
       raw: raw
@@ -576,6 +596,23 @@
     });
     // Blend current run (45%) + best recent indicator (55%) for realistic current fitness
     var blendedPredSec = Math.round(predictedGoalSec * 0.45 + bestRecentPred * 0.55);
+
+    // 10K · 하프 · 풀 3종목 예상 기록 동시 산출 (10K/하프 일급 대우!)
+    function predictForDist(targetKm) {
+      var curP = estimateRaceEquivalentSec(w, profile, targetKm);
+      var bestP = curP;
+      allWorkouts.slice(0, 8).forEach(function (rw) {
+        if (rw.distanceKm >= 3) {
+          var p = estimateRaceEquivalentSec(rw, profile, targetKm);
+          if (p > 0 && p < bestP) bestP = p;
+        }
+      });
+      return Math.round(curP * 0.45 + bestP * 0.55);
+    }
+    var predicted10kSec = predictForDist(10);
+    var predictedHalfSec = predictForDist(21.0975);
+    var predictedFullSec = predictForDist(42.195);
+
     var gapToGoalSec = blendedPredSec - goal.targetSec; // negative = ahead of goal!
     var gapPct = (gapToGoalSec / Math.max(1, goal.targetSec)) * 100;
 
@@ -663,7 +700,7 @@
     var strongestAxis = sortedAxes[0];
     var weakestAxis = sortedAxes[sortedAxes.length - 1];
 
-    // Weekly load & condition check
+    // Weekly load & today's condition check (수면·HRV·안정심박·오늘 기분 통합)
     var nowMs = Date.now();
     var recent7d = allWorkouts.filter(function (rw) {
       var t = new Date(rw.date).getTime();
@@ -671,13 +708,50 @@
     });
     var weekKm = Number(recent7d.reduce(function (a, rw) { return a + rw.distanceKm; }, 0).toFixed(1));
     var weekRuns = recent7d.length;
-    var condition = { status: '양호 · 훈련 적기', color: '#10B981', pct: 82, note: '최근 7일 ' + weekRuns + '회 · ' + weekKm + 'km 누적' };
+    var todayCond = getTodayCondition(st);
+    var condSignals = [];
+    if (todayCond) {
+      if (todayCond.mood === 'good') condSignals.push('기분 🔥 최고');
+      else if (todayCond.mood === 'normal') condSignals.push('기분 😐 보통');
+      else if (todayCond.mood === 'tired') condSignals.push('기분 😴 피곤');
+      if (todayCond.sleepHours !== null) condSignals.push('수면 ' + todayCond.sleepHours.toFixed(1) + '시간');
+      if (todayCond.restingHr !== null) condSignals.push('안정심박 ' + todayCond.restingHr + 'bpm');
+      if (todayCond.hrvMs !== null) condSignals.push('HRV ' + todayCond.hrvMs + 'ms');
+    }
+
+    var condition = { status: '양호 · 즐런 딱 좋은 날', color: '#10B981', pct: 82, note: '최근 7일 ' + weekRuns + '회 · ' + weekKm + 'km 누적', signals: condSignals, todayCond: todayCond };
     if (hrPct >= 90 || driftPct >= 8 || weekKm >= 75) {
-      condition = { status: '피로 누적 · 회복 우선', color: '#F59E0B', pct: 58, note: '심박 부하·주간 볼륨(' + weekKm + 'km)이 높아 하루 가벼운 회복 필요' };
+      condition = { status: '피로 신호 체크 · 쉬엄쉬엄', color: '#F59E0B', pct: 60, note: '심박 부하·주간 거리(' + weekKm + 'km)가 높아 가볍게 회복하는 게 좋아', signals: condSignals, todayCond: todayCond };
     } else if (totalScore >= 86 && driftPct <= 4.5) {
-      condition = { status: '최상 · 레이스 폼', color: '#FC4C02', pct: 94, note: '심폐 회복력과 페이스 탄력이 모두 올라온 상태' };
+      condition = { status: '최상 · 리듬 굿', color: '#FC4C02', pct: 92, note: '심폐 회복력과 페이스 탄력이 모두 올라온 상태야', signals: condSignals, todayCond: todayCond };
     } else if (weekRuns <= 1) {
-      condition = { status: '시동 거는 중', color: '#0EA5E9', pct: 74, note: '최근 7일 ' + weekKm + 'km · 리듬을 깨우기 좋은 시점' };
+      condition = { status: '시동 거는 중', color: '#0EA5E9', pct: 76, note: '최근 7일 ' + weekKm + 'km · 가볍게 몸을 깨우기 좋은 타이밍!', signals: condSignals, todayCond: todayCond };
+    }
+
+    // Apply today's recorded condition (Sleep / HRV / Mood) directly into readiness
+    if (todayCond) {
+      var lowSleep = todayCond.sleepHours !== null && todayCond.sleepHours < 6;
+      var lowHrv = todayCond.hrvMs !== null && todayCond.hrvMs < 35;
+      var isTiredMood = todayCond.mood === 'tired';
+      var isGoodMood = todayCond.mood === 'good';
+
+      if (lowSleep || isTiredMood || lowHrv) {
+        condition.pct = clamp(condition.pct - (lowSleep ? 18 : 14), 38, 68);
+        condition.status = '피로 신호 체크 · 가볍게 쉬자';
+        condition.color = '#F59E0B';
+        var reasonTxt = lowSleep
+          ? ('어제 수면 ' + todayCond.sleepHours.toFixed(1) + '시간으로 잠이 부족했어')
+          : (isTiredMood ? '오늘 컨디션이 피곤한 편이야' : ('HRV(' + todayCond.hrvMs + 'ms)가 평소보다 낮아'));
+        condition.note = reasonTxt + ' · 오늘은 존2 25분 슬로우 조깅이나 휴식을 추천해!';
+      } else if (isGoodMood) {
+        condition.pct = clamp(condition.pct + 8, 70, 98);
+        condition.status = '최상 · 컨디션 굿 🔥';
+        condition.color = '#FC4C02';
+        condition.note = (todayCond.sleepHours !== null ? ('수면 ' + todayCond.sleepHours.toFixed(1) + '시간 푹 잤네! ') : '') + '오늘 리듬 좋으면 즐겁게 달려보자!';
+      } else if (todayCond.sleepHours !== null && todayCond.sleepHours >= 7.5) {
+        condition.pct = clamp(condition.pct + 5, 65, 95);
+        condition.note = '수면 ' + todayCond.sleepHours.toFixed(1) + '시간 · ' + condition.note;
+      }
     }
 
     var result = {
@@ -689,6 +763,7 @@
       axes: axes,
       strongestAxis: strongestAxis,
       weakestAxis: weakestAxis,
+      todayCond: todayCond,
       metrics: {
         stdPace: Math.round(stdPace),
         cvPct: Number(cvPct.toFixed(1)),
@@ -712,6 +787,9 @@
         gapSavedSec: gapSavedSec,
         gainPerKm: Number(gainPerKm.toFixed(1)),
         predictedGoalSec: blendedPredSec,
+        predicted10kSec: predicted10kSec,
+        predictedHalfSec: predictedHalfSec,
+        predictedFullSec: predictedFullSec,
         gapToGoalSec: gapToGoalSec,
         weekKm: weekKm,
         weekRuns: weekRuns
@@ -738,20 +816,25 @@
     var rpPace = formatPace(g.targetPaceSec);
     var ltPace = formatPace(Math.max(210, g.targetPaceSec - 15));
 
-    // ---- 1) One-liner Headline (for Home & Hero) ----
+    // ---- 1) One-liner Headline (for Home & Hero — 러닝 잘 아는 친구 톤 + 컨디션 반영) ----
+    var tc = an.todayCond;
     var headline = '';
-    if (m.pacePattern === 'negative') {
-      headline = '후반에 ' + Math.abs(m.splitDeltaSec) + '초 끌어올린 깔끔한 네거티브! 체력 안배 감각이 올라왔어요.';
+    if (tc && ((tc.sleepHours !== null && tc.sleepHours < 6) || tc.mood === 'tired')) {
+      headline = tc.sleepHours !== null && tc.sleepHours < 6
+        ? ('어제 수면이 ' + tc.sleepHours.toFixed(1) + '시간으로 조금 부족했네! 오늘은 무리하지 말고 존2 25분 슬로우 조깅이나 푹 쉬는 게 최고야 🐷')
+        : '오늘 컨디션이 조금 무겁네! 기록 신경 쓰지 말고 가볍게 몸만 풀거나 푹 쉬어도 완전 좋아 🐷';
+    } else if (m.pacePattern === 'negative') {
+      headline = '후반에 ' + Math.abs(m.splitDeltaSec) + '초 끌어올린 깔끔한 네거티브! 체력 안배 감각 진짜 좋아졌어 🐷';
     } else if (m.pacePattern === 'overpace_fade') {
-      headline = '초반 ' + m.earlyOverpaceSec + '초 과속 여파가 후반에 왔어요. 첫 2km만 참아도 기록이 확 달라져요.';
+      headline = '초반 ' + m.earlyOverpaceSec + '초 과속 여파가 후반에 왔네. 첫 2km만 살짝 아끼면 기록이 확 편해질 거야!';
     } else if (m.hasHr && m.driftPct > 6.0) {
-      headline = '심박 드리프트가 +' + m.driftPct + '%까지 뛰었어요. 지금은 속도보다 유산소 지구력 바닥을 다질 때예요.';
+      headline = '후반 심박 드리프트가 +' + m.driftPct + '% 올라갔네. 요즘은 속도보다 편한 존2 유산소 기초를 다져보자!';
     } else if (m.hasCadence && m.cadence < 170) {
-      headline = '케이던스 ' + m.cadence + 'spm으로 보폭이 살짝 길어요. 발 구름만 6회 올려도 무릎이 훨씬 편해져요.';
+      headline = '케이던스 ' + m.cadence + 'spm으로 보폭이 살짝 길어. 발 구름만 조금 가볍게 하면 무릎이 훨씬 편해져!';
     } else if (an.totalScore >= 88) {
-      headline = w.distanceKm + 'km를 ' + formatPace(w.avgPaceSec) + '로 흔들림 없이 밀어냈네요. 실전 감각이 단단해요.';
+      headline = w.distanceKm + 'km를 ' + formatPace(w.avgPaceSec) + '로 흔들림 없이 달렸네! 리듬이 아주 탄탄해 🔥';
     } else {
-      headline = w.distanceKm + 'km 완주! 평균 ' + formatPace(w.avgPaceSec) + ' 흐름은 좋은데, ' + an.weakestAxis.shortLabel + '만 잡으면 한 단계 더 올라가요.';
+      headline = w.distanceKm + 'km 오운완! 평균 ' + formatPace(w.avgPaceSec) + ' 흐름 좋고, ' + an.weakestAxis.shortLabel + '만 챙기면 더 편해질 거야!';
     }
 
     // ---- 2) Card 1: Strength (잘한 점) ----
@@ -767,8 +850,8 @@
       strengthBody = '평균 ' + w.avgHr + 'bpm(Zone ' + m.hrZone + ')에 드리프트가 +' + m.driftPct + '%뿐이에요. 후반까지 심장이 여유를 잃지 않았다는 확실한 증거예요.';
       strengthChip = '드리프트 +' + m.driftPct + '%';
     } else if (m.hasCadence && m.cadence >= 176 && m.cadence <= 188) {
-      strengthTitle = '부상 적은 고효율 리듬 유지';
-      strengthBody = '평균 ' + m.cadence + 'spm, 보폭 ' + m.strideCm + 'cm로 지면 접촉이 경쾌해요. 후반 피로가 와도 폼이 무너지지 않는 좋은 습관이에요.';
+      strengthTitle = '관절 부담이 적은 경쾌한 리듬';
+      strengthBody = '평균 ' + m.cadence + 'spm, 보폭 ' + m.strideCm + 'cm로 착지가 가벼워요. 후반에 피로가 와도 폼이 무너지지 않는 좋은 습관이에요.';
       strengthChip = m.cadence + ' spm';
     } else if (m.gainPerKm >= 7 && an.axes[3].score >= 16) {
       strengthTitle = '오르막에서도 페이스를 안 놓쳤어요';
@@ -818,12 +901,17 @@
       priorityTask = g.distanceLabel + ' 목표 페이스(' + rpPace + ') 지속 주행 거리 점진 확장';
     }
 
-    // ---- 4) Card 3: Concrete Next Prescription (다음 훈련 처방) ----
+    // ---- 4) Card 3: Concrete Next Guide (다음 러닝 가이드) ----
     var rxTitle = '';
     var rxBody = '';
     var rxChip = '';
 
-    if (m.hasHr && (m.driftPct > 6.0 || m.hrPct > 89)) {
+    if (tc && ((tc.sleepHours !== null && tc.sleepHours < 6) || tc.mood === 'tired')) {
+      var z2Soft = Math.round(p.estMaxHr * 0.72);
+      rxTitle = '존2 슬로우 조깅 25분 또는 푹 쉬기';
+      rxBody = '오늘 피로 신호가 보여요. 억지로 달리기보단 ' + easyHigh + ' 안팎의 편한 호흡(심박 ' + z2Soft + 'bpm 이하)으로 25분만 가볍게 풀거나 하루 푹 쉬는 게 훨씬 이득이에요!';
+      rxChip = '컨디션 회복 우선';
+    } else if (m.hasHr && (m.driftPct > 6.0 || m.hrPct > 89)) {
       var z2Cap = Math.round(p.estMaxHr * 0.76);
       rxTitle = 'Zone 2 이지런 7km + 스트라이드';
       rxBody = easyLow + '~' + easyHigh + ' 페이스로 심박 ' + z2Cap + 'bpm 이하를 꼭 지키며 7km 뛰세요. 끝나고 80m 가벼운 질주 4회로 다리 탄력만 깨워주세요.';
@@ -965,7 +1053,7 @@
         return '최근 착용 신발은 ' + (activeShoe.brand ? activeShoe.brand + ' ' : '') + (activeShoe.model || '내 러닝화') + ' (' + curM + '/' + maxLife + 'km, 잔여 ' + left + 'km)예요.\n' +
           (left < 100 ? '쿠션 수명이 거의 다 됐어요! 장거리 전에 새 데일리화를 로테이션으로 들이는 걸 추천해요.' : '아직 쿠션 탄력이 넉넉해요. 템포/레이스 날과 데일리 조깅 날 신발을 번갈아 신으면 수명이 훨씬 오래가요.');
       }
-      return '아직 등록된 신발이 없네요! 하단 [신발·더보기] 탭에서 신발을 등록해 두면 마일리지와 부상 위험까지 같이 챙겨드릴게요.';
+      return '아직 등록된 신발이 없네요! 하단 [장비·연동] 탭에서 신발을 등록해 두면 마일리지와 교체 타이밍까지 같이 챙겨드릴게요.';
     }
 
     // 7. Nutrition / Hydration / Weather
@@ -1262,6 +1350,15 @@
       '.rgc-priority{background:linear-gradient(135deg, rgba(252,76,2,0.11), rgba(255,154,60,0.08));border:1px solid rgba(252,76,2,0.24);border-radius:14px;padding:12px 14px;display:flex;align-items:flex-start;gap:10px;}' +
       '.rgc-priority-badge{background:#FC4C02;color:#FFF;font-size:10px;font-weight:900;padding:3px 7px;border-radius:8px;flex-shrink:0;margin-top:2px;}' +
       '.rgc-priority-text{font-size:12.5px;font-weight:700;line-height:1.45;}' +
+      '.rgc-pred-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;}' +
+      '.rgc-pred-item{background:var(--rg-bg,#F8FAFC);border:1px solid var(--rg-border,rgba(15,23,42,0.08));border-radius:12px;padding:9px 8px;text-align:center;}' +
+      '.rgc-pred-item.is-hi{background:rgba(252,76,2,0.08);border-color:rgba(252,76,2,0.34);}' +
+      '.rgc-pred-dist{font-size:10.5px;font-weight:800;color:#FC4C02;}' +
+      '.rgc-pred-time{font-family:"Montserrat",sans-serif;font-size:15px;font-weight:900;color:var(--rg-ink,#111827);margin-top:2px;}' +
+      '.rgc-pred-pace{font-size:10px;color:var(--rg-muted,#64748B);margin-top:1px;}' +
+      '.rgc-cond-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;}' +
+      '.rgc-cond-chip{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(15,23,42,0.06);color:var(--rg-ink-2,#334155);}' +
+      '.rgc-disclaimer{font-size:11px;color:var(--rg-muted,#94A3B8);text-align:center;padding:4px 8px;line-height:1.45;}' +
 
       /* Interactive Q&A */
       '.rgc-qa-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}' +
@@ -1336,10 +1433,10 @@
       el.innerHTML = '' +
         '<div class="rgc-home-card">' +
           '<div class="rgc-home-top">' +
-            '<img class="rgc-mascot-sm" src="' + escapeHtml(mascot) + '" alt="AI 코치" onerror="this.style.display=\'none\'"/>' +
+            '<img class="rgc-mascot-sm" src="' + escapeHtml(mascot) + '" alt="꿀런 AI 코치" onerror="this.style.display=\'none\'"/>' +
             '<div>' +
-              '<div class="rgc-kicker">AI RUNNING COACH</div>' +
-              '<p class="rgc-home-headline">첫 러닝을 동기화하면 5대 지표 채점과 맞춤 처방을 바로 뽑아드릴게요!</p>' +
+              '<div class="rgc-kicker">KKULRUN AI COACH</div>' +
+              '<p class="rgc-home-headline">첫 러닝을 연동하면 5대 지표 분석과 오늘 컨디션 맞춤 가이드를 바로 챙겨줄게 🐷</p>' +
             '</div>' +
           '</div>' +
           '<div class="rgc-home-foot">' +
@@ -1360,13 +1457,16 @@
       m.hasHr ? ('심박 ' + w.avgHr + 'bpm · 드리프트 ' + (m.driftPct >= 0 ? '+' : '') + m.driftPct + '%') : ('GAP ' + formatPace(m.gapSec)),
       m.hasCadence ? ('케이던스 ' + m.cadence + 'spm') : ('거리 ' + w.distanceKm + 'km')
     ];
+    if (latestAn.condition && latestAn.condition.signals && latestAn.condition.signals.length) {
+      pills.unshift(latestAn.condition.signals.slice(0, 2).join(' · '));
+    }
 
     el.innerHTML = '' +
       '<div class="rgc-home-card">' +
         '<div class="rgc-home-top">' +
-          '<img class="rgc-mascot-sm" src="' + escapeHtml(mascot) + '" alt="AI 코치" onerror="this.style.display=\'none\'"/>' +
+          '<img class="rgc-mascot-sm" src="' + escapeHtml(mascot) + '" alt="꿀런 AI 코치" onerror="this.style.display=\'none\'"/>' +
           '<div style="flex:1;min-width:0;">' +
-            '<div class="rgc-kicker">AI COACH BRIEFING · ' + escapeHtml(w.date) + '</div>' +
+            '<div class="rgc-kicker">KKULRUN COACH BRIEFING · ' + escapeHtml(w.date) + '</div>' +
             '<p class="rgc-home-headline">' + escapeHtml(latestAn.briefing.headline) + '</p>' +
           '</div>' +
           '<div class="rgc-score-pill">' +
@@ -1486,7 +1586,7 @@
         '</div>' +
         '<div class="rgc-brief-card warn">' +
           '<div class="rgc-brief-top">' +
-            '<span class="rgc-brief-kind" style="color:#FC4C02;">⚡ 아쉬운 점 (솔직한 쓴소리)</span>' +
+            '<span class="rgc-brief-kind" style="color:#FC4C02;">💡 아쉬운 포인트 (피로 신호 체크)</span>' +
             '<span class="rgc-brief-chip">' + escapeHtml(br.critique.chip) + '</span>' +
           '</div>' +
           '<h3 class="rgc-brief-h">' + escapeHtml(br.critique.title) + '</h3>' +
@@ -1494,7 +1594,7 @@
         '</div>' +
         '<div class="rgc-brief-card plan">' +
           '<div class="rgc-brief-top">' +
-            '<span class="rgc-brief-kind" style="color:#2563EB;">🎯 다음 훈련 처방</span>' +
+            '<span class="rgc-brief-kind" style="color:#2563EB;">🐷 다음 러닝 가이드</span>' +
             '<span class="rgc-brief-chip">' + escapeHtml(br.prescription.chip) + '</span>' +
           '</div>' +
           '<h3 class="rgc-brief-h">' + escapeHtml(br.prescription.title) + '</h3>' +
@@ -1594,26 +1694,50 @@
       ? (g.dDay > 0 ? 'D-' + g.dDay : (g.dDay === 0 ? 'D-DAY' : '종료'))
       : '일정 미정';
 
+    var condSignalsHtml = (an.condition && an.condition.signals && an.condition.signals.length)
+      ? '<div class="rgc-cond-chips">' +
+          an.condition.signals.map(function (sig) { return '<span class="rgc-cond-chip">' + escapeHtml(sig) + '</span>'; }).join('') +
+        '</div>'
+      : '';
+
     var goalCardHtml = '' +
       '<div class="rgc-card">' +
         '<div class="rgc-sec-head">' +
-          '<h3 class="rgc-sec-title">목표 대회 예측 & 컨디션</h3>' +
+          '<h3 class="rgc-sec-title">10K · 하프 · 풀 예상 기록 & 컨디션</h3>' +
           '<span class="rgc-chip rgc-chip-orange">' + escapeHtml(g.name) + ' · ' + dDayBadge + '</span>' +
+        '</div>' +
+        '<div class="rgc-pred-strip">' +
+          '<div class="rgc-pred-item ' + (g.distanceKm <= 10.5 ? 'is-hi' : '') + '">' +
+            '<div class="rgc-pred-dist">🔥 10K 예상</div>' +
+            '<div class="rgc-pred-time">' + formatDuration(m.predicted10kSec) + '</div>' +
+            '<div class="rgc-pred-pace">' + formatPace(Math.round(m.predicted10kSec / 10)) + '/km</div>' +
+          '</div>' +
+          '<div class="rgc-pred-item ' + (g.distanceKm > 10.5 && g.distanceKm < 40 ? 'is-hi' : '') + '">' +
+            '<div class="rgc-pred-dist">🏅 하프 예상</div>' +
+            '<div class="rgc-pred-time">' + formatDuration(m.predictedHalfSec) + '</div>' +
+            '<div class="rgc-pred-pace">' + formatPace(Math.round(m.predictedHalfSec / 21.0975)) + '/km</div>' +
+          '</div>' +
+          '<div class="rgc-pred-item ' + (g.distanceKm >= 40 ? 'is-hi' : '') + '">' +
+            '<div class="rgc-pred-dist">풀코스 예상</div>' +
+            '<div class="rgc-pred-time">' + formatDuration(m.predictedFullSec) + '</div>' +
+            '<div class="rgc-pred-pace">' + formatPace(Math.round(m.predictedFullSec / 42.195)) + '/km</div>' +
+          '</div>' +
         '</div>' +
         '<div class="rgc-goal-grid">' +
           '<div class="rgc-stat-box">' +
-            '<div class="rgc-stat-lbl">Riegel 예상 완주 (' + escapeHtml(g.distanceLabel) + ')</div>' +
+            '<div class="rgc-stat-lbl">목표 대회 예상 (' + escapeHtml(g.distanceLabel) + ')</div>' +
             '<div class="rgc-stat-val">' + formatDuration(m.predictedGoalSec) + '</div>' +
             '<div class="rgc-stat-sub">' + gapBadge + '</div>' +
           '</div>' +
           '<div class="rgc-stat-box">' +
-            '<div class="rgc-stat-lbl">현재 컨디션 · 최근 7일</div>' +
+            '<div class="rgc-stat-lbl">컨디션 참고 가이드 (' + an.condition.pct + '%)</div>' +
             '<div class="rgc-stat-val" style="color:' + an.condition.color + ';font-size:15px;">' + escapeHtml(an.condition.status) + '</div>' +
             '<div class="rgc-stat-sub" style="color:var(--rg-muted,#64748B);">' + escapeHtml(an.condition.note) + '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="rgc-priority">' +
-          '<span class="rgc-priority-badge">1순위 과제</span>' +
+        condSignalsHtml +
+        '<div class="rgc-priority" style="margin-top:10px;">' +
+          '<span class="rgc-priority-badge">꿀런 추천</span>' +
           '<div class="rgc-priority-text">' + escapeHtml(br.priorityTask) + '</div>' +
         '</div>' +
       '</div>';
@@ -1647,6 +1771,8 @@
         '</form>' +
       '</div>';
 
+    var disclaimerHtml = '<div class="rgc-disclaimer">※ 참고용 러닝 가이드이며 통증이 지속되면 무리하지 말고 충분히 휴식하세요.</div>';
+
     el.innerHTML = '<div class="rgc-wrap">' +
       pickerHtml +
       heroHtml +
@@ -1655,6 +1781,7 @@
       splitCardHtml +
       goalCardHtml +
       qaCardHtml +
+      disclaimerHtml +
     '</div>';
 
     bindMainEvents(el, an);
@@ -1761,6 +1888,10 @@
     });
 
     window.addEventListener('rg:state-changed', function () {
+      render();
+    });
+
+    window.addEventListener('rg:condition-changed', function () {
       render();
     });
 

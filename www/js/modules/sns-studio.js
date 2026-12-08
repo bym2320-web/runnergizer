@@ -1,10 +1,9 @@
 /**
- * RUNNERGIZER — SNS 공유 스튜디오 & 위성 코스 릴스 모듈 (Worker 8, OTA sync)
+ * KKULRUN (꿀런) — SNS 공유 스튜디오 & 위성 코스 릴스 모듈 (sns-studio.js)
  * Mounts to: #slot-sns-main
  * Modes:
- *  1) 카드 스튜디오 (4종 템플릿, 1080x1350 고화질 PNG 저장 / Web Share)
- *  2) 위성 코스 릴스 (Esri 위성 타일 + 폴백 지형 + 1km 페이스 막대 + GPS 네온 경로 + 이중 라인 그래프 + WebM 동영상 녹화)
- *  3) 러너 크루 피드 (신체정보 비공개 보호 + 응원/에너지 리액션 + 댓글)
+ *  1) 기록 카드 (4종 템플릿, 1080x1350 고화질 PNG 저장 / Web Share / 꿀런 찰칵 캐릭터)
+ *  2) 위성 코스 릴스 (Esri 위성 타일 + 폴백 지형 + 1km 페이스 막대 + GPS 네온 경로 + 상승고도/페이스/심박 그래프 + MP4/WebM 동영상 녹화)
  */
 (function () {
   'use strict';
@@ -19,21 +18,21 @@
   const REEL_H = 1280;
 
   const COMMENT_PRESETS = [
-    '완충 완료! 퍼펙트 러닝 🔋⚡',
-    '오늘도 지치지 않았다 🔥',
+    '오늘도 꿀런 완료! 찰칵 📸🐷',
+    '가볍게 즐런! 기분 최고 🔥',
     '목표 대회 D-Day 향해 질주 🏁',
-    '심박 안정 · 페이스 완벽 컨트롤 ⚡'
+    '심박 안정 · 페이스 딱 좋았다 ✨'
   ];
 
-  const FEED_TAGS = ['#완충러닝', '#오운완', '#대회준비', '#LSD', '#야간런'];
+  const FEED_TAGS = ['#꿀런', '#오운완', '#즐런', '#10K', '#야간런'];
 
   // Internal UI & animation state
   const ui = {
-    subMode: 'card', // 'card' | 'reel' | 'feed'
+    subMode: 'card', // 'card' | 'reel'
     selectedWorkoutIdx: 0,
     // Card studio options
     template: 'mascot', // 'mascot' | 'photo' | 'poster' | 'minimal'
-    comment: '완충 완료! 퍼펙트 러닝 🔋⚡',
+    comment: '오늘도 꿀런 완료! 찰칵 📸🐷',
     photoDataUrl: null,
     photoImg: null,
     photoScrim: 'normal', // 'light' | 'normal' | 'dark'
@@ -46,11 +45,12 @@
     },
     // Reel studio options
     mapMode: 'satellite', // 'satellite' | 'dark'
-    reelTheme: 'pace', // 'pace' (삼성헬스/영상 스타일 페이스 컬러) | 'energy' (러너자이져 오렌지)
+    reelTheme: 'pace', // 'pace' (삼성헬스/영상 스타일 페이스 컬러) | 'energy' (꿀런 오렌지)
     speed: 1, // 0.75 | 1 | 1.5 | 2
     progress: 0.72, // 0..1 preview position
     showStatsEditor: false,
     showElevationGraph: true,
+    showReelMascot: false,
     isPlaying: false,
     isRecording: false,
     recordElapsed: 0,
@@ -523,7 +523,7 @@
       };
     }
     return {
-      name: 'RUNNERGIZER',
+      name: 'KKULRUN',
       dist: '',
       date: '',
       dDay: ''
@@ -533,7 +533,7 @@
   function getProfileNickname() {
     const RG = getRG();
     const p = RG?.state?.profile;
-    return (p && (p.nickname || p.name)) || '러너자이져';
+    return (p && (p.nickname || p.name)) || '꿀런 러너';
   }
 
   function getMascotPath(key) {
@@ -631,69 +631,63 @@
   }
 
   function drawLightningIcon(ctx, x, y, size) {
+    // KKULRUN clean orange accent camera-dot badge (no lightning/battery icon)
     ctx.save();
     const g = ctx.createLinearGradient(x, y, x + size, y + size);
     g.addColorStop(0, '#FF8A3D');
     g.addColorStop(1, '#FC4C02');
-    roundRectPath(ctx, x, y, size, size, size * 0.28);
+    roundRectPath(ctx, x, y, size, size, size * 0.3);
     ctx.fillStyle = g;
     ctx.fill();
 
-    // Lightning bolt
-    ctx.fillStyle = '#FFFFFF';
+    // Cute minimalist KKULRUN pig-snout / twin-dot emblem
+    const cx = x + size * 0.5;
+    const cy = y + size * 0.52;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.beginPath();
-    ctx.moveTo(x + size * 0.56, y + size * 0.18);
-    ctx.lineTo(x + size * 0.28, y + size * 0.54);
-    ctx.lineTo(x + size * 0.49, y + size * 0.54);
-    ctx.lineTo(x + size * 0.42, y + size * 0.84);
-    ctx.lineTo(x + size * 0.72, y + size * 0.46);
-    ctx.lineTo(x + size * 0.52, y + size * 0.46);
-    ctx.closePath();
+    ctx.ellipse(cx, cy, size * 0.30, size * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#FC4C02';
+    ctx.beginPath();
+    ctx.ellipse(cx - size * 0.10, cy, size * 0.055, size * 0.085, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + size * 0.10, cy, size * 0.055, size * 0.085, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
   function drawFallbackMascotVector(ctx, cx, cy, h) {
     ctx.save();
-    // Glowing battery hero badge fallback
-    const w = h * 0.62;
-    const x = cx - w / 2;
-    const y = cy - h / 2;
-
-    const aura = ctx.createRadialGradient(cx, cy, h * 0.05, cx, cy, h * 0.55);
-    aura.addColorStop(0, 'rgba(252,76,2,0.45)');
+    // Soft KKULRUN orange circular mascot emblem fallback (no battery icon)
+    const r = h * 0.36;
+    const aura = ctx.createRadialGradient(cx, cy, r * 0.15, cx, cy, r * 1.45);
+    aura.addColorStop(0, 'rgba(252,76,2,0.42)');
     aura.addColorStop(1, 'rgba(252,76,2,0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(cx, cy, h * 0.55, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r * 1.45, 0, Math.PI * 2);
     ctx.fill();
 
-    // Battery cap
-    roundRectPath(ctx, cx - w * 0.22, y + h * 0.04, w * 0.44, h * 0.08, 8);
-    ctx.fillStyle = '#CBD5E1';
-    ctx.fill();
-
-    // Battery body
-    const bodyGrad = ctx.createLinearGradient(x, y + h * 0.12, x + w, y + h * 0.86);
-    bodyGrad.addColorStop(0, '#FF7A26');
+    const bodyGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    bodyGrad.addColorStop(0, '#FF9A52');
     bodyGrad.addColorStop(1, '#FC4C02');
-    roundRectPath(ctx, x + w * 0.08, y + h * 0.12, w * 0.84, h * 0.74, 28);
     ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
     ctx.lineWidth = 4;
     ctx.stroke();
 
-    // Bolt inside
+    // Cute snout & camera-snap accent
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.moveTo(cx + w * 0.08, cy - h * 0.16);
-    ctx.lineTo(cx - w * 0.18, cy + h * 0.04);
-    ctx.lineTo(cx - w * 0.01, cy + h * 0.04);
-    ctx.lineTo(cx - w * 0.08, cy + h * 0.24);
-    ctx.lineTo(cx + w * 0.18, cy - h * 0.02);
-    ctx.lineTo(cx + w * 0.02, cy - h * 0.02);
-    ctx.closePath();
+    ctx.ellipse(cx, cy + r * 0.06, r * 0.46, r * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FC4C02';
+    ctx.beginPath();
+    ctx.ellipse(cx - r * 0.16, cy + r * 0.06, r * 0.09, r * 0.14, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + r * 0.16, cy + r * 0.06, r * 0.09, r * 0.14, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -835,7 +829,7 @@
     ctx.font = '800 34px "Montserrat", "Pretendard", sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillText('RUNNERGIZER', 138, 84);
+    ctx.fillText('KKULRUN', 138, 84);
 
     // Right date pill
     const datePillText = `${formatDateDot(w.date)}  ·  ${w.timeOfDay}`;
@@ -1033,7 +1027,7 @@
     ctx.textAlign = ui.toggles.ai ? 'right' : 'center';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 30px "Pretendard", sans-serif';
-    const cmt = (ui.comment || '').trim() || '완충 완료! 퍼펙트 러닝 🔋⚡';
+    const cmt = (ui.comment || '').trim() || '오늘도 꿀런 완료! 찰칵 📸🐷';
     const maxCmtW = ui.toggles.ai ? boxW - pad * 2 - 290 : boxW - pad * 2;
     const trimmedCmt = fitTextToWidth(ctx, cmt, maxCmtW);
     ctx.fillText(trimmedCmt, ui.toggles.ai ? boxX + boxW - pad : boxX + boxW / 2, footY + 2);
@@ -1114,7 +1108,7 @@
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.font = '800 32px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText('RUNNERGIZER', 132, 87);
+    ctx.fillText('KKULRUN', 132, 87);
 
     // Target Race D-Day translucent orange pill top right
     const tagTxt = `${goal.name.slice(0, 12)} · ${goal.dDay}`;
@@ -1216,7 +1210,7 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 30px "Pretendard", sans-serif';
-    const cmt = fitTextToWidth(ctx, ui.comment || '오늘도 지치지 않았다 🔥', ui.toggles.ai ? 680 : 940);
+    const cmt = fitTextToWidth(ctx, ui.comment || '오늘도 꿀런 완료! 찰칵 📸🐷', ui.toggles.ai ? 680 : 940);
     ctx.fillText(cmt, 72, footY);
 
     if (ui.toggles.ai) {
@@ -1258,19 +1252,19 @@
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText('RUN', 38, 120);
-    ctx.fillText('NEVER', 38, 310);
-    ctx.fillText('TIRE', 38, 500);
+    ctx.fillText('HAPPY', 38, 310);
+    ctx.fillText('KKUL', 38, 500);
     ctx.restore();
 
     // Top bar
     ctx.fillStyle = '#111827';
-    roundRectPath(ctx, 64, 58, 290, 58, 29);
+    roundRectPath(ctx, 64, 58, 280, 58, 29);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '800 26px "Montserrat", sans-serif';
-    ctx.fillText('⚡ RUNNERGIZER', 209, 88);
+    ctx.font = '800 26px "Montserrat", "Pretendard", sans-serif';
+    ctx.fillText('🐷 KKULRUN', 204, 88);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FFFFFF';
@@ -1370,7 +1364,7 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = '#111827';
     ctx.font = '800 32px "Pretendard", sans-serif';
-    const cmt = fitTextToWidth(ctx, ui.comment || 'RUNNERS NEVER TIRE ⚡', 650);
+    const cmt = fitTextToWidth(ctx, ui.comment || '오늘도 즐겁게 꿀런 🐷', 650);
     ctx.fillText(cmt, 68, 1274);
 
     if (ui.toggles.ai) {
@@ -1400,7 +1394,7 @@
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.font = '900 30px "Montserrat", sans-serif';
-    ctx.fillText('RUNNERGIZER', 136, 94);
+    ctx.fillText('KKULRUN · 꿀런', 136, 94);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#64748B';
@@ -1543,7 +1537,7 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = '#0F172A';
     ctx.font = '800 30px "Pretendard", sans-serif';
-    ctx.fillText(fitTextToWidth(ctx, ui.comment || '완충 완료! 퍼펙트 러닝 🔋⚡', 640), 72, 1272);
+    ctx.fillText(fitTextToWidth(ctx, ui.comment || '오늘도 꿀런 완료! 찰칵 📸🐷', 640), 72, 1272);
 
     if (ui.toggles.ai) {
       roundRectPath(ctx, CARD_W - 292, 1238, 220, 64, 32);
@@ -1963,7 +1957,7 @@
       ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
       ctx.font = '600 19px "Pretendard", sans-serif';
       ctx.fillText('삼성헬스 기록 우측 상단 ⋮ → GPX 파일로 경로 공유', REEL_W / 2, 586);
-      ctx.fillText('→ [러너자이져] 선택 시 GPS·상승고도가 자동 합쳐져요!', REEL_W / 2, 618);
+      ctx.fillText('→ [꿀런] 선택 시 GPS·상승고도가 자동 합쳐져요!', REEL_W / 2, 618);
       ctx.restore();
     }
 
@@ -2396,11 +2390,28 @@
     // 4. Synced Triple Telemetry Graph (Elevation + Pace + Heart Rate)
     drawReelDualGraph(ctx, w, p);
 
-    // 5. Subtle RUNNERGIZER Watermark
+    // 5. Optional 찰칵 Mascot Sticker on Reel
+    if (ui.showReelMascot) {
+      const mImg = loadMascotImage('sns', () => {
+        if (ui.subMode === 'reel' && !ui.isPlaying) renderReelFrame(ui.progress);
+      });
+      if (mImg) {
+        const aspect = mImg.width / Math.max(1, mImg.height);
+        const drawH = 148;
+        const drawW = drawH * aspect;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.55)';
+        ctx.shadowBlur = 18;
+        ctx.drawImage(mImg, REEL_W - 34 - drawW, 772, drawW, drawH);
+        ctx.restore();
+      }
+    }
+
+    // 6. Subtle KKULRUN Watermark
     ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(255, 138, 61, 0.88)';
-    ctx.font = '800 18px "Montserrat", sans-serif';
-    ctx.fillText('⚡ RUNNERGIZER', REEL_W - 42, 1252);
+    ctx.fillStyle = 'rgba(255, 138, 61, 0.92)';
+    ctx.font = '800 18px "Montserrat", "Pretendard", sans-serif';
+    ctx.fillText('🐷 KKULRUN · 꿀런', REEL_W - 42, 1252);
   }
 
   function buildElevationSeries(w, N) {
@@ -2721,7 +2732,7 @@
       syncReelScrubberUI();
     }
     const w = getSelectedWorkout();
-    const filename = `runnergizer-satellite-${formatDateDot(w.date).replace(/\./g, '')}.png`;
+    const filename = `kkulrun-satellite-${formatDateDot(w.date).replace(/\./g, '')}.png`;
     try {
       canvas.toBlob((blob) => {
         if (!blob) {
@@ -2763,7 +2774,7 @@
       ui.nativeReelSessionId = '';
       if (data && data.ok) {
         ui.hasNativeReelVideo = true;
-        ui.lastRecordedFilename = data.fileName || 'runnergizer-reel.mp4';
+        ui.lastRecordedFilename = data.fileName || 'kkulrun-reel.mp4';
         syncReelControlsUI();
         toast(`🎬 전체 코스 릴스 MP4(${data.durationSec || 13}초) 저장 완료! 인스타·카톡에 바로 올릴 수 있어요 🔥`);
       } else {
@@ -2835,7 +2846,7 @@
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
 
-      const filename = `runnergizer-reel-${formatDateDot(w.date).replace(/\./g, '')}.mp4`;
+      const filename = `kkulrun-reel-${formatDateDot(w.date).replace(/\./g, '')}.mp4`;
       toast('📦 고화질 MP4 파일 마무리 및 갤러리 저장 중...');
       nat.finishReelVideo(sessionId, filename);
       return true;
@@ -2900,7 +2911,7 @@
         const ext = mime.includes('mp4') ? 'mp4' : 'webm';
         const blob = new Blob(ui.recordedChunks, { type: mime });
         const w = getSelectedWorkout();
-        const filename = `runnergizer-reel-${formatDateDot(w.date).replace(/\./g, '')}.${ext}`;
+        const filename = `kkulrun-reel-${formatDateDot(w.date).replace(/\./g, '')}.${ext}`;
         ui.lastRecordedBlob = blob;
         ui.lastRecordedFilename = filename;
         ui.isRecording = false;
@@ -3061,8 +3072,8 @@
     if (!canvas) return;
     const w = getSelectedWorkout();
     if (!w) return;
-    const filename = `runnergizer-card-${formatDateDot(w.date).replace(/\./g, '')}.png`;
-    const shareText = `${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}/km · ${formatDuration(w.durationSec)}\n${ui.comment} #러너자이져 #RUNNERGIZER`;
+    const filename = `kkulrun-card-${formatDateDot(w.date).replace(/\./g, '')}.png`;
+    const shareText = `${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}/km · ${formatDuration(w.durationSec)}\n${ui.comment} #꿀런 #KKULRUN #오운완 #즐런`;
 
     const handleBlob = async (blob) => {
       if (!blob) {
@@ -3081,14 +3092,14 @@
           const file = new File([blob], filename, { type: 'image/png' });
           if (navigator.canShare && navigator.canShare({ files: [file] })) {
             await navigator.share({
-              title: 'RUNNERGIZER 러닝 기록',
+              title: '꿀런(KKULRUN) 러닝 기록',
               text: shareText,
               files: [file]
             });
-            toast('SNS 공유 완료! 🔥');
+            toast('SNS 공유 완료! 🐷');
             return;
           }
-          await navigator.share({ title: 'RUNNERGIZER 러닝 기록', text: shareText });
+          await navigator.share({ title: '꿀런(KKULRUN) 러닝 기록', text: shareText });
           toast('기록 텍스트 공유 완료!');
           return;
         } catch (err) {
@@ -3114,7 +3125,7 @@
   async function shareRecordedVideo() {
     const w = getSelectedWorkout();
     if (!w) return;
-    const caption = `${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}/km 완주! #러너자이져 #RUNNERGIZER`;
+    const caption = `${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}/km 완주! #꿀런 #KKULRUN #오운완 #즐런`;
 
     // 안드로이드 APK 네이티브 H.264 MP4 파일 즉시 FileProvider 공유!
     if (ui.hasNativeReelVideo && window.RunnergizerNative && typeof window.RunnergizerNative.shareLastReelVideo === 'function') {
@@ -3141,7 +3152,7 @@
     if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({
-          title: 'RUNNERGIZER 코스 릴스',
+          title: '꿀런(KKULRUN) 코스 릴스',
           text: caption,
           files: [file]
         });
@@ -3375,7 +3386,7 @@
       }
       .rg-sns-seg {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(2, 1fr);
         gap: 6px;
         padding: 5px;
         border-radius: 16px;
@@ -3825,7 +3836,7 @@
   // ---------------------------------------------------------------------------
   function buildCardModeHtml() {
     const tpls = [
-      { id: 'mascot', icon: '🔋', label: '마스코트 찰칵' },
+      { id: 'mascot', icon: '📸', label: '찰칵 캐릭터' },
       { id: 'photo', icon: '📷', label: '내 사진 합성' },
       { id: 'poster', icon: '🔥', label: '오렌지 포스터' },
       { id: 'minimal', icon: '✨', label: '미니멀 클린' }
@@ -3835,7 +3846,7 @@
       { key: 'cadence', label: '케이던스' },
       { key: 'shoe', label: '신발' },
       { key: 'ai', label: 'AI 점수' },
-      { key: 'mascot', label: '마스코트' }
+      { key: 'mascot', label: '찰칵 캐릭터' }
     ];
 
     return `
@@ -3908,9 +3919,6 @@
         <div class="rg-sns-actions">
           <button type="button" id="rg-sns-save-png" class="rg-sns-btn rg-sns-btn-primary">📥 PNG 고화질 저장</button>
           <button type="button" id="rg-sns-share-png" class="rg-sns-btn rg-sns-btn-dark">📤 SNS 바로 공유</button>
-          <button type="button" id="rg-sns-post-crew" class="rg-sns-btn rg-sns-btn-outline" style="grid-column:1/-1;">
-            🔥 러너 크루 피드에 올리기
-          </button>
         </div>
       </div>
     `;
@@ -3976,7 +3984,7 @@
           </div>
           <div class="rg-sns-pill-switch">
             <button type="button" data-reeltheme="pace" class="${ui.reelTheme === 'pace' ? 'active' : ''}">🌈 페이스컬러</button>
-            <button type="button" data-reeltheme="energy" class="${ui.reelTheme === 'energy' ? 'active' : ''}">⚡ 오렌지</button>
+            <button type="button" data-reeltheme="energy" class="${ui.reelTheme === 'energy' ? 'active' : ''}">🐷 꿀런 오렌지</button>
           </div>
           <div class="rg-sns-pill-switch">
             ${[0.75, 1, 1.5, 2]
@@ -3993,6 +4001,9 @@
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <button type="button" id="rg-sns-reel-ele-toggle" class="rg-sns-mini-btn ${ui.showElevationGraph ? 'active' : ''}">
               ${ui.showElevationGraph ? '✓ ' : ''}▲ 상승고도 그래프
+            </button>
+            <button type="button" id="rg-sns-reel-mascot-toggle" class="rg-sns-mini-btn ${ui.showReelMascot ? 'active' : ''}">
+              ${ui.showReelMascot ? '✓ ' : ''}🐷 찰칵 스티커
             </button>
             ${
               w.routeNeedsConsent && w.hcSessionId
@@ -4164,6 +4175,9 @@
     if (!slot) return;
 
     injectStyles();
+    if (ui.subMode !== 'card' && ui.subMode !== 'reel') {
+      ui.subMode = 'card';
+    }
     if (ui.subMode !== 'reel') {
       stopReelAnimation();
     }
@@ -4174,8 +4188,8 @@
         <div class="rg-sns-wrap">
           <div class="rg-sns-header">
             <div class="rg-sns-title-group">
-              <h2 class="rg-sns-title">SNS 스튜디오</h2>
-              <span class="rg-sns-badge-live">⚡ HD · 릴스</span>
+              <h2 class="rg-sns-title">꿀런 SNS 스튜디오</h2>
+              <span class="rg-sns-badge-live">🐷 HD · 릴스</span>
             </div>
           </div>
           <div class="rg-sns-panel" style="text-align:center;padding:30px 18px;align-items:center;">
@@ -4207,8 +4221,8 @@
       <div class="rg-sns-wrap">
         <div class="rg-sns-header">
           <div class="rg-sns-title-group">
-            <h2 class="rg-sns-title">SNS 스튜디오</h2>
-            <span class="rg-sns-badge-live">⚡ HD · 릴스</span>
+            <h2 class="rg-sns-title">꿀런 SNS 스튜디오</h2>
+            <span class="rg-sns-badge-live">🐷 HD · 릴스</span>
           </div>
           ${workouts.length > 1 ? `<span style="font-size:11.5px;font-weight:700;color:var(--rg-muted,#6B7280);">총 ${workouts.length}건</span>` : ''}
         </div>
@@ -4289,17 +4303,14 @@
         })()}
 
         <div class="rg-sns-seg" role="tablist">
-          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'card' ? 'active' : ''}" data-submode="card">📸 카드 스튜디오</button>
-          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'reel' ? 'active' : ''}" data-submode="reel">🛰️ 위성 코스 릴스</button>
-          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'feed' ? 'active' : ''}" data-submode="feed">🔥 크루 피드</button>
+          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'card' ? 'active' : ''}" data-submode="card">📸 기록 카드</button>
+          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'reel' ? 'active' : ''}" data-submode="reel">🎬 위성 코스 릴스</button>
         </div>
 
         ${
-          ui.subMode === 'card'
-            ? buildCardModeHtml()
-            : ui.subMode === 'reel'
+          ui.subMode === 'reel'
             ? buildReelModeHtml()
-            : buildFeedModeHtml()
+            : buildCardModeHtml()
         }
       </div>
     `;
@@ -4529,6 +4540,16 @@
           ui.showElevationGraph = !ui.showElevationGraph;
           eleToggleBtn.classList.toggle('active', ui.showElevationGraph);
           eleToggleBtn.textContent = (ui.showElevationGraph ? '✓ ' : '') + '▲ 상승고도 그래프';
+          renderReelFrame(ui.progress);
+        });
+      }
+
+      const mascotToggleBtn = slot.querySelector('#rg-sns-reel-mascot-toggle');
+      if (mascotToggleBtn) {
+        mascotToggleBtn.addEventListener('click', () => {
+          ui.showReelMascot = !ui.showReelMascot;
+          mascotToggleBtn.classList.toggle('active', ui.showReelMascot);
+          mascotToggleBtn.textContent = (ui.showReelMascot ? '✓ ' : '') + '🐷 찰칵 스티커';
           renderReelFrame(ui.progress);
         });
       }

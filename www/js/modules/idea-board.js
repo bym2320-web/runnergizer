@@ -1,5 +1,5 @@
 /**
- * RUNNERGIZER — 트렌드 영감 메모 카드 보드 모듈
+ * KKULRUN (꿀런) — 트렌드 영감 메모 카드 보드 모듈
  * 마운트 슬롯: #slot-gear-ideas
  * 상태 저장: window.RG.state.ideas / window.RG.save()
  */
@@ -53,8 +53,8 @@
       id: 'idea-seed-4',
       tag: '디자인',
       title: '마스코트 감정 피드백',
-      body: '완주·신발 교체·응원 순간마다 번개 마스코트가 짧고 유쾌하게 말을 걸어요.',
-      source: '러너자이져',
+      body: '완주·신발 교체·응원 순간마다 꿀런 마스코트가 짧고 유쾌하게 말을 걸어요.',
+      source: '꿀런',
       pinned: false,
       createdAt: '2026-04-01'
     },
@@ -88,9 +88,9 @@
     {
       id: 'idea-seed-8',
       tag: 'SNS',
-      title: '안심 크루 번개 응원',
-      body: '체중·집 주변 위치는 자동 숨김, 크루 완주엔 🔥·⚡ 한 번으로 가볍게 응원.',
-      source: '러너자이져',
+      title: '안심 크루 응원',
+      body: '체중·집 주변 위치는 자동 숨김, 크루 완주엔 🔥·🐷 한 번으로 가볍게 응원.',
+      source: '꿀런',
       pinned: false,
       createdAt: '2026-04-01'
     },
@@ -99,7 +99,7 @@
       tag: '장비',
       title: '완주 직후 신발 매칭',
       body: '기록 동기화 직후 "오늘 신은 신발은?" 원탭 선택으로 마일리지 자동 누적.',
-      source: '러너자이져',
+      source: '꿀런',
       pinned: false,
       createdAt: '2026-04-01'
     },
@@ -447,7 +447,7 @@
     if (RG && typeof RG.mascot === 'function') {
       var src = RG.mascot('profile');
       if (src) {
-        return '<img src="' + escapeHtml(src) + '" alt="러너자이져" onerror="this.parentNode.textContent=\'⚡\'">';
+        return '<img src="' + escapeHtml(src) + '" alt="꿀런" onerror="this.parentNode.textContent=\'🐷\'">';
       }
     }
     return '⚡';
@@ -789,7 +789,7 @@
       '      <div>',
       '        <h3 class="rg-ib-hero-title">영감 보드</h3>',
       '        <p class="rg-ib-hero-sub">',
-      '          <span>지치지 않는 러닝 메모</span>',
+      '          <span>꿀런 러닝 메모</span>',
       '          <span class="rg-ib-stat-pill">' + ideas.length + '개 · 핀 ' + pinnedCount + '</span>',
       '        </p>',
       '      </div>',
@@ -804,7 +804,7 @@
       ideas.length > 0 ? [
         '  <div class="rg-ib-footer-bar">',
         '    <span>📌 핀 카드는 항상 맨 위에 고정</span>',
-        !hasAllDefaults ? '    <button type="button" class="rg-ib-reset-btn" data-ib-restore="1">기본 영감 복원</button>' : '<span>RUNNERS NEVER TIRE</span>',
+        !hasAllDefaults ? '    <button type="button" class="rg-ib-reset-btn" data-ib-restore="1">기본 영감 복원</button>' : '<span>KKULRUN · 꿀런</span>',
         '  </div>'
       ].join('\n') : '',
       '</section>'

@@ -1,12 +1,36 @@
-# 러너자이져 (RUNNERGIZER → 꿀런 KKULRUN 리브랜딩 진행 중) 개발 메모 & 진행 기록
+# 꿀런 (KKULRUN, 구 러너자이져) 개발 메모 & 진행 기록
 
-> 마지막 정리: 2026-12-08 (화) 17:33  
+> 마지막 정리: 2026-12-08 (화) 밤  
 > 저장소: https://github.com/bym2320-web/runnergizer  
-> 자동 OTA 주소: https://bym2320-web.github.io/runnergizer/ota-manifest.json (현재 라이브 `v2.1.16`)
+> 안전 백업(리브랜딩 직전 복구용): 브랜치 `backup/runnergizer-2026-12-08` · 태그 `backup-pre-kkulrun`  
+> 자동 OTA 주소: https://bym2320-web.github.io/runnergizer/ota-manifest.json
 
 ---
 
-## 0. 오늘(2026-12-08) 완료한 작업 & 리브랜딩 진행 기록
+## 0-1. 2026-12-08 밤 — **꿀런 (KKULRUN) Phase 0 + Phase 1 전면 리브랜딩 & MVP 업그레이드 완료** 🐷⚡
+- **안전 백업 선행**: 리브랜딩 직전 상태(`0ad04f6`)를 `backup/runnergizer-2026-12-08` 브랜치 + `backup-pre-kkulrun` 태그로 GitHub에 영구 보존.
+- **꿀런 3D 돼지 마스코트 8장 분류·누끼·아이콘 전면 교체**:
+  - 흰 배경 투명화(흰 양말·클립보드 보존) → `www/assets/mascots/*.png` + `www/js/mascots-data.js` 반영 (`run`/`hero`, `welcome`, `coach`, `calendar`/`community`, `shoe`, `profile`, `sns` 찰칵).
+  - 오렌지 배경 1장은 우하단 마크 제거 크롭 → 웹 아이콘(`icon-192/512/1024.png`) + 안드로이드 `mipmap-*` & 적응형 아이콘(`ic_launcher_foreground.png`) 전면 교체.
+- **전면 리브랜딩 & 톤 전환**: `러너자이져 / RUNNERGIZER` → `꿀런 / KKULRUN` (`strings.xml`, `manifest.json`, `index.html`, 전체 JS 모듈, SNS 워터마크·파일명·갤러리 폴더 `Movies/KKULRUN`·`Pictures/KKULRUN`). 기존 유저 데이터·OTA·Health Connect 브릿지(`RunnergizerNative`, `com.runnergizer.app`, `runnergizer_state_v3`)는 100% 하위 호환 유지.
+- **홈 '3초 결론' + 1분 컷 온보딩**:
+  - 홈 최상단 `#rg-home-conclusion` 카드에 꿀런 캐릭터 + 오늘의 한 줄 가이드 + 원탭 컨디션 체크(`😴 피곤 / 😐 보통 / 🔥 최고`) 배치, 세부 지표는 1탭 펼치기/접기로 정리.
+  - 스플래시 초단축(재방문 0.35초) + 최초 1회 3단계 온보딩(`① 목표·일상모드 선택 → ② 워치/헬스 커넥트 연결 → ③ 3초 컨디션 체크`).
+- **수면·HRV·안정시 심박 선택 연동 + 3초 컨디션 폴백**:
+  - `HealthConnectHelper.kt`에 `SleepSessionRecord`, `HeartRateVariabilityRmssdRecord`, `RestingHeartRateRecord` 독립 안전 조회 추가(가민 등 HRV 미지원 기기/권한 거절 시에도 러닝 동기화 절대 중단 없음).
+  - `sync-engine.js` → `RG.state.condition` 자동 병합 및 `rg:condition-changed` 이벤트로 홈·플랜·AI 코치 즉시 반영.
+- **10K 주력 & 일상 즐런 모드 + 완주 후 다음 대회 추천**:
+  - `weekly-plan.js`에 `🎯 대회 준비 모드` / `🌿 일상 즐런 모드` 전환 토글 추가, 기본 추천 거리 10K 중심화, 완주 직후 다음 10K·하프 추천 카드 추가.
+  - `ai-coach.js`를 친구 같은 존2 톤 + 비의료 안내 표현으로 개편, 10K·하프·풀 예상 기록 3종 표시.
+  - `shoe-mileage.js`에 `🌿 노카본·데일리` 빠른 필터 추가.
+- **대회 접수일(`regOpenDate`) 데이터 & 로컬 푸시 알림**:
+  - `korea-races.json` & `races-db.js` 전체 117개 대회에 접수 시작일(`regOpenDate`) 추가 + `⭐ 접수 알림` / `🔔 알림 ON` 토글.
+  - `RaceAlertReceiver.kt` + `MainActivity.kt` + `HealthBridge.kt`에 접수 D-1(09:00)·당일(08:30) 로컬 푸시 알림 구현 (`setAndAllowWhileIdle` 안전 사용, 하루 최대 2건 피로 방지 제한).
+- **SNS 탭 정리**: 로컬 가짜 크루 피드를 제거해 **📸 기록 카드 · 🎬 위성 코스 릴스** 2탭 스튜디오로 집중, `🐷 KKULRUN · 꿀런` 워터마크 + 찰칵 스티커 반영.
+
+---
+
+## 0. 오늘(2026-12-08) 낮 완료한 작업 & 리브랜딩 준비 기록
 
 ### ① SNS 스튜디오 · 위성 코스 릴스 대폭 개선 (`v2.1.10` ~ `v2.1.16`)
 - **과거 기록 8개 표시 제한 해제** (`sns-studio.js`): 8개까지만 보이던 제한을 풀어 전체 러닝 기록 선택 가능 + 7건 이상 시 상단 전체 기록 드롭다운 추가 + GPS 포함 기록 `📍` 표시.
