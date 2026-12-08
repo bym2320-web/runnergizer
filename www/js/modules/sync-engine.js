@@ -1279,7 +1279,7 @@
           return;
         }
       }
-      if (data && data.error) {
+      if (data && data.error && !(data.empty && data.dateTargeted)) {
         if (RG && RG.toast) RG.toast(data.error);
       }
       render();
