@@ -1352,6 +1352,8 @@ class HealthConnectHelper(private val context: Context) {
         val zone = ZoneId.systemDefault()
         val todayStr = DATE_FMT.format(now.atZone(zone))
 
+        var deepMin: Int? = null
+        var remMin: Int? = null
         val sleepHours: Double? = try {
             val cutoff24h = now.minus(24L, ChronoUnit.HOURS)
             val resp = client.readRecords(
@@ -1367,8 +1369,19 @@ class HealthConnectHelper(private val context: Context) {
                 null
             } else {
                 var totalSec = 0L
+                var deepSec = 0L
+                var remSec = 0L
                 var curStart = relevant.first().startTime
                 var curEnd = relevant.first().endTime
+                for (rec in relevant) {
+                    for (st in rec.stages) {
+                        val sSec = Duration.between(st.startTime, st.endTime).seconds.coerceAtLeast(0L)
+                        when (st.stage) {
+                            SleepSessionRecord.STAGE_TYPE_DEEP -> deepSec += sSec
+                            SleepSessionRecord.STAGE_TYPE_REM -> remSec += sSec
+                        }
+                    }
+                }
                 for (i in 1 until relevant.size) {
                     val rec = relevant[i]
                     if (!rec.startTime.isAfter(curEnd)) {
@@ -1380,6 +1393,8 @@ class HealthConnectHelper(private val context: Context) {
                     }
                 }
                 totalSec += Duration.between(curStart, curEnd).seconds.coerceAtLeast(0L)
+                if (deepSec > 0L) deepMin = (deepSec / 60L).toInt()
+                if (remSec > 0L) remMin = (remSec / 60L).toInt()
                 val hrs = totalSec / 3600.0
                 if (hrs in 0.5..20.0) (hrs * 10.0).roundToInt() / 10.0 else null
             }
@@ -1418,6 +1433,8 @@ class HealthConnectHelper(private val context: Context) {
         return JSONObject().apply {
             put("date", todayStr)
             put("sleepHours", sleepHours ?: JSONObject.NULL)
+            put("deepMin", deepMin ?: JSONObject.NULL)
+            put("remMin", remMin ?: JSONObject.NULL)
             put("hrvMs", hrvMs ?: JSONObject.NULL)
             put("restingHr", restingHr ?: JSONObject.NULL)
         }

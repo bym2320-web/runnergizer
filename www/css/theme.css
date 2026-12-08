@@ -246,14 +246,65 @@ img {
   max-width: 340px;
 }
 
+.rg-splash-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 340px;
+  overflow: visible;
+}
+
+.rg-splash-streaks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.rg-splash-streak {
+  position: absolute;
+  left: -40%;
+  height: 3px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent 0%, rgba(252, 76, 2, 0.9) 65%, rgba(255, 200, 87, 0.95) 100%);
+  opacity: 0;
+  animation: rgSplashStreak 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.rg-splash-streak.s1 { top: 34%; width: 110px; animation-delay: 0.04s; }
+.rg-splash-streak.s2 { top: 52%; width: 150px; height: 4px; animation-delay: 0.12s; }
+.rg-splash-streak.s3 { top: 68%; width: 90px; animation-delay: 0.2s; }
+
+@keyframes rgSplashStreak {
+  0%   { transform: translateX(-20px); opacity: 0; }
+  25%  { opacity: 0.95; }
+  100% { transform: translateX(340px); opacity: 0; }
+}
+
 .rg-splash-mascot-wrap {
   position: relative;
-  width: 140px;
-  height: 184px;
+  width: 156px;
+  height: 186px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.rg-splash-shadow {
+  position: absolute;
+  bottom: 14px;
+  width: 78px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(252, 76, 2, 0.42) 0%, transparent 72%);
+  animation: rgSplashShadow 0.52s ease-in-out infinite alternate;
+}
+
+@keyframes rgSplashShadow {
+  0%   { transform: scaleX(0.84); opacity: 0.55; }
+  100% { transform: scaleX(1.12); opacity: 0.95; }
 }
 
 .rg-energy-ring {
@@ -280,11 +331,27 @@ img {
 .rg-mascot-runner {
   position: relative;
   z-index: 4;
-  width: 124px;
+  width: 138px;
   height: auto;
   object-fit: contain;
-  filter: drop-shadow(0 12px 24px rgba(252, 76, 2, 0.35));
-  animation: rgMascotRun 0.85s ease-in-out infinite;
+  filter: drop-shadow(0 14px 26px rgba(252, 76, 2, 0.36));
+  animation: rgKkulrunDashIn 0.72s cubic-bezier(0.22, 1, 0.36, 1) both, rgMascotRun 0.56s ease-in-out 0.68s infinite;
+}
+
+@keyframes rgKkulrunDashIn {
+  0%   { transform: translateX(-110px) translateY(10px) rotate(-9deg) scale(0.82); opacity: 0; }
+  55%  { transform: translateX(10px) translateY(-10px) rotate(4deg) scale(1.05); opacity: 1; }
+  80%  { transform: translateX(-3px) translateY(2px) rotate(-1.5deg) scale(0.99); opacity: 1; }
+  100% { transform: translateX(0) translateY(0) rotate(0deg) scale(1); opacity: 1; }
+}
+
+.rg-splash-brand {
+  animation: rgSplashPopUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+
+@keyframes rgSplashPopUp {
+  0%   { transform: translateY(16px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
 }
 
 .rg-bolt-arc {
@@ -1740,6 +1807,123 @@ img {
   color: var(--rg-ink-2);
   font-size: 11px;
   font-weight: 700;
+}
+
+/* 오늘 에너지 점수 & 수면 점수 2열 미니 카드 */
+.rg-score-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.rg-score-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: var(--rg-surface-2);
+  border: 1px solid var(--rg-border-soft);
+  text-align: left;
+}
+
+.rg-score-mini.is-clickable {
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.rg-score-mini.is-clickable:active {
+  transform: scale(0.98);
+}
+
+.rg-score-mini-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rg-score-mini-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--rg-muted);
+}
+
+.rg-score-mini-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: rgba(252, 76, 2, 0.1);
+  color: #FC4C02;
+}
+.rg-score-mini-tag.tone-good {
+  background: rgba(16, 185, 129, 0.13);
+  color: #059669;
+}
+.rg-score-mini-tag.tone-sleep {
+  background: rgba(99, 102, 241, 0.12);
+  color: #4F46E5;
+}
+.rg-score-mini-tag.tone-low {
+  background: rgba(245, 158, 11, 0.14);
+  color: #D97706;
+}
+.rg-score-mini-tag.tone-muted {
+  background: #E5E7EB;
+  color: #4B5563;
+}
+
+.rg-score-mini-val-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rg-score-mini-val {
+  font-family: var(--rg-font-num);
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: var(--rg-ink);
+  line-height: 1.1;
+}
+.rg-score-mini-val small {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--rg-muted);
+  margin-left: 1px;
+}
+
+.rg-score-mini-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--rg-muted);
+  white-space: nowrap;
+}
+
+.rg-score-bar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+.rg-score-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.3s ease;
+}
+.rg-score-bar-fill.energy {
+  background: linear-gradient(90deg, #FC4C02 0%, #FFB347 100%);
+}
+.rg-score-bar-fill.energy.tone-good {
+  background: linear-gradient(90deg, #10B981 0%, #34D399 100%);
+}
+.rg-score-bar-fill.sleep {
+  background: linear-gradient(90deg, #6366F1 0%, #38BDF8 100%);
 }
 
 .rg-conclusion-toggle {

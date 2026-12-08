@@ -1268,6 +1268,12 @@
     const restingHr = (recovery.restingHr != null && Number.isFinite(Number(recovery.restingHr)))
       ? Math.round(Number(recovery.restingHr))
       : null;
+    const deepMin = (recovery.deepMin != null && Number.isFinite(Number(recovery.deepMin)))
+      ? Math.round(Number(recovery.deepMin))
+      : null;
+    const remMin = (recovery.remMin != null && Number.isFinite(Number(recovery.remMin)))
+      ? Math.round(Number(recovery.remMin))
+      : null;
     if (sleepHours === null && hrvMs === null && restingHr === null) return false;
 
     const today = (typeof RG.todayYmd === 'function') ? RG.todayYmd() : formatToday().date;
@@ -1277,6 +1283,8 @@
       date: recDate,
       mood: prev.mood || null,
       sleepHours: sleepHours !== null ? sleepHours : (prev.sleepHours != null ? prev.sleepHours : null),
+      deepMin: deepMin !== null ? deepMin : (prev.deepMin != null ? prev.deepMin : null),
+      remMin: remMin !== null ? remMin : (prev.remMin != null ? prev.remMin : null),
       hrvMs: hrvMs !== null ? hrvMs : (prev.hrvMs != null ? prev.hrvMs : null),
       restingHr: restingHr !== null ? restingHr : (prev.restingHr != null ? prev.restingHr : null),
       source: 'hc'

@@ -375,6 +375,104 @@
       };
     },
 
+    computeReadinessScores: function () {
+      var cond = getTodayConditionState();
+      var state = RG.state || {};
+      var workouts = Array.isArray(state.workouts) ? state.workouts : [];
+      var now = new Date();
+      var todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+      // 1. Sleep Score (0..100) from Health Connect sleepHours + optional deep/REM stages
+      var hasSleep = (cond.sleepHours != null && Number.isFinite(Number(cond.sleepHours)));
+      var sleepScore = null;
+      var sleepLabel = '미연동';
+      var sleepSub = '';
+      if (hasSleep) {
+        var h = Number(cond.sleepHours);
+        if (h >= 7.2 && h <= 8.8) sleepScore = 92;
+        else if (h >= 6.5) sleepScore = Math.round(80 + (h - 6.5) * 16);
+        else if (h >= 5.5) sleepScore = Math.round(66 + (h - 5.5) * 14);
+        else if (h >= 4.5) sleepScore = Math.round(52 + (h - 4.5) * 14);
+        else if (h > 8.8) sleepScore = Math.max(76, Math.round(92 - (h - 8.8) * 6));
+        else sleepScore = Math.max(38, Math.round(40 + h * 2.5));
+
+        var deepMin = Number(cond.deepMin || 0);
+        var remMin = Number(cond.remMin || 0);
+        if ((deepMin + remMin) > 0 && h > 0) {
+          var qualityPct = ((deepMin + remMin) / (h * 60)) * 100;
+          if (qualityPct >= 35) sleepScore += 5;
+          else if (qualityPct < 20) sleepScore -= 4;
+        }
+        sleepScore = Math.max(35, Math.min(99, Math.round(sleepScore)));
+        sleepLabel = sleepScore >= 85 ? '꿀잠' : (sleepScore >= 70 ? '양호' : '부족');
+        sleepSub = h.toFixed(1) + '시간';
+      }
+
+      // 2. Energy Score (0..100) combining sleep + recent race/3-day load + RHR/HRV + mood
+      var energy = hasSleep ? Math.round(sleepScore * 0.55 + 36) : 78;
+
+      var completedRaces = Array.isArray(state.completedRaces) ? state.completedRaces : [];
+      var recentRaceDays = null;
+      var recentRaceDist = 0;
+      completedRaces.forEach(function (r) {
+        if (!r || !r.date) return;
+        var p = String(r.date).split('-');
+        if (p.length !== 3) return;
+        var rd = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+        var diff = Math.round((todayMid - rd) / 86400000);
+        if (diff >= 0 && diff <= 6 && (recentRaceDays === null || diff < recentRaceDays)) {
+          recentRaceDays = diff;
+          recentRaceDist = Number(r.distanceKm || 10);
+        }
+      });
+      if (recentRaceDays !== null) {
+        var racePenalty = recentRaceDist >= 30 ? Math.max(8, 26 - recentRaceDays * 4)
+          : (recentRaceDist >= 18 ? Math.max(5, 18 - recentRaceDays * 3) : Math.max(3, 12 - recentRaceDays * 2));
+        energy -= racePenalty;
+      }
+
+      var load3dKm = 0;
+      workouts.forEach(function (w) {
+        if (!w || !w.date) return;
+        var p = String(w.date).split('-');
+        if (p.length !== 3) return;
+        var wd = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+        var diff = Math.round((todayMid - wd) / 86400000);
+        if (diff >= 0 && diff <= 2) load3dKm += Number(w.distanceKm || w.distance || 0);
+      });
+      if (recentRaceDays === null && load3dKm > 15) {
+        energy -= Math.min(18, Math.round((load3dKm - 15) * 0.6));
+      }
+
+      if (cond.restingHr != null) {
+        var rhr = Number(cond.restingHr);
+        if (rhr <= 54) energy += 4;
+        else if (rhr >= 68) energy -= 6;
+      }
+      if (cond.hrvMs != null) {
+        var hrv = Number(cond.hrvMs);
+        if (hrv >= 60) energy += 5;
+        else if (hrv < 35) energy -= 7;
+      }
+
+      if (cond.mood === 'good') energy += 10;
+      else if (cond.mood === 'tired') energy -= 14;
+
+      energy = Math.max(32, Math.min(99, Math.round(energy)));
+      var energyLabel = energy >= 82 ? '충만' : (energy >= 66 ? '양호' : '회복 중');
+      var energySub = hasSleep ? '수면·활동 반영' : (recentRaceDays !== null ? '완주 회복 반영' : '컨디션·활동 반영');
+
+      return {
+        energyScore: energy,
+        energyLabel: energyLabel,
+        energySub: energySub,
+        sleepScore: sleepScore,
+        sleepLabel: sleepLabel,
+        sleepSub: sleepSub,
+        hasSleep: hasSleep
+      };
+    },
+
     renderHomeConclusion: function () {
       var container = document.getElementById('rg-home-conclusion');
       if (!container) return;
@@ -400,13 +498,54 @@
 
       var hasHcMetrics = (cond.sleepHours != null || cond.restingHr != null || cond.hrvMs != null);
       var chipsHtml = '';
-      if (hasHcMetrics) {
+      if (cond.restingHr != null || cond.hrvMs != null) {
         var chips = [];
-        if (cond.sleepHours != null) chips.push('<span class="rg-recovery-chip">🌙 수면 ' + Number(cond.sleepHours).toFixed(1) + 'h</span>');
         if (cond.restingHr != null) chips.push('<span class="rg-recovery-chip">❤️ 안정심박 ' + Math.round(cond.restingHr) + 'bpm</span>');
         if (cond.hrvMs != null) chips.push('<span class="rg-recovery-chip">📈 HRV ' + Math.round(cond.hrvMs) + 'ms</span>');
         chipsHtml = '<div class="rg-recovery-chips">' + chips.join('') + '</div>';
       }
+
+      var scores = RG.computeReadinessScores();
+      var energyTagCls = scores.energyScore >= 80 ? 'tone-good' : (scores.energyScore < 62 ? 'tone-low' : '');
+      var energyBarCls = scores.energyScore >= 80 ? 'tone-good' : '';
+      var sleepCardHtml = scores.hasSleep
+        ? '<div class="rg-score-mini">' +
+            '<div class="rg-score-mini-top">' +
+              '<span class="rg-score-mini-kicker">🌙 수면 점수</span>' +
+              '<span class="rg-score-mini-tag tone-sleep">' + escapeHtml(scores.sleepLabel) + '</span>' +
+            '</div>' +
+            '<div class="rg-score-mini-val-row">' +
+              '<span class="rg-score-mini-val">' + scores.sleepScore + '<small>점</small></span>' +
+              '<span class="rg-score-mini-sub">' + escapeHtml(scores.sleepSub) + '</span>' +
+            '</div>' +
+            '<div class="rg-score-bar-track"><div class="rg-score-bar-fill sleep" style="width:' + scores.sleepScore + '%;"></div></div>' +
+          '</div>'
+        : '<button type="button" class="rg-score-mini is-clickable" id="rg-open-sleep-sync">' +
+            '<div class="rg-score-mini-top">' +
+              '<span class="rg-score-mini-kicker">🌙 수면 점수</span>' +
+              '<span class="rg-score-mini-tag tone-muted">연동 →</span>' +
+            '</div>' +
+            '<div class="rg-score-mini-val-row">' +
+              '<span class="rg-score-mini-val" style="font-size:14px;color:var(--rg-muted);">수면 미연동</span>' +
+            '</div>' +
+            '<div class="rg-score-bar-track"><div class="rg-score-bar-fill sleep" style="width:0%;"></div></div>' +
+          '</button>';
+
+      var scoreGridHtml =
+        '<div class="rg-score-grid">' +
+          '<div class="rg-score-mini">' +
+            '<div class="rg-score-mini-top">' +
+              '<span class="rg-score-mini-kicker">⚡ 에너지 점수</span>' +
+              '<span class="rg-score-mini-tag ' + energyTagCls + '">' + escapeHtml(scores.energyLabel) + '</span>' +
+            '</div>' +
+            '<div class="rg-score-mini-val-row">' +
+              '<span class="rg-score-mini-val">' + scores.energyScore + '<small>점</small></span>' +
+              '<span class="rg-score-mini-sub">' + escapeHtml(scores.energySub) + '</span>' +
+            '</div>' +
+            '<div class="rg-score-bar-track"><div class="rg-score-bar-fill energy ' + energyBarCls + '" style="width:' + scores.energyScore + '%;"></div></div>' +
+          '</div>' +
+          sleepCardHtml +
+        '</div>';
 
       var moods = [
         { id: 'tired', label: '😴 피곤' },
@@ -430,6 +569,7 @@
             '</div>' +
           '</div>' +
           '<div class="rg-cond-section">' +
+            scoreGridHtml +
             '<div class="rg-cond-label-row">' +
               '<span class="rg-cond-label">오늘 컨디션</span>' +
             '</div>' +
@@ -446,6 +586,16 @@
             '<span class="rg-conclusion-toggle-cta">' + (_homeDetailsExpanded ? '접기 ▲' : '상세 ▼') + '</span>' +
           '</button>' +
         '</div>';
+
+      // Bind sleep sync shortcut when sleep not synced yet
+      var sleepSyncBtn = container.querySelector('#rg-open-sleep-sync');
+      if (sleepSyncBtn) {
+        sleepSyncBtn.addEventListener('click', function () {
+          RG.navigate('gear');
+          applySubTab('gear', 'sync');
+          RG.toast('삼성헬스·가민 기록 불러오기를 누르면 수면 점수가 자동 반영돼요!');
+        });
+      }
 
       // Bind mood pills
       container.querySelectorAll('[data-cond-mood]').forEach(function (btn) {
@@ -1293,7 +1443,7 @@
     var sub = document.getElementById('splash-sub');
 
     var isReturning = !forceWelcome && Boolean(RG.state.onboardingDone || RG.state.hasEnteredApp);
-    var duration = isReturning ? 350 : 680;
+    var duration = isReturning ? 1220 : 1380;
     var startTs = null;
 
     function tick(ts) {
@@ -1307,7 +1457,7 @@
       if (pctMeta) pctMeta.textContent = pct + '%';
 
       if (sub) {
-        if (pct < 80) sub.textContent = '치타처럼 안 뛰어도 돼, 내 페이스로 꿀런!';
+        if (pct < 72) sub.textContent = '치타처럼 안 뛰어도 돼, 내 페이스로 꿀런!';
         else sub.textContent = '오늘 꿀페이스 준비 완료! 🐷';
       }
 
@@ -1316,7 +1466,7 @@
       } else if (!_splashDone) {
         setTimeout(function () {
           finishSplash(forceWelcome);
-        }, isReturning ? 40 : 120);
+        }, 120);
       }
     }
 
@@ -1327,10 +1477,17 @@
      Wire Shell Events & Boot All Registered Modules
      -------------------------------------------------------------------------- */
   function bindShellControls() {
-    // Skip Splash
+    // Skip Splash (버튼 또는 스플래시 화면 어디든 탭하면 즉시 건너뛰기)
     var skipBtn = document.getElementById('btn-skip-splash');
     if (skipBtn) {
-      skipBtn.addEventListener('click', function () {
+      skipBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        finishSplash(false);
+      });
+    }
+    var splashScreenEl = document.getElementById('screen-splash');
+    if (splashScreenEl) {
+      splashScreenEl.addEventListener('click', function () {
         finishSplash(false);
       });
     }
