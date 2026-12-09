@@ -36,6 +36,8 @@
     initialized: false,
     rendering: false,
     homeGuideOpen: false,
+    selectedDayIdx: null,
+    showAllDays: false,
     expandedDayIdx: null,
     swapSourceIdx: null,
     showControlsPanel: false,
@@ -1818,8 +1820,20 @@
       '.rg-wp-swap-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #FFF4EE; border: 1.5px solid #FC4C02; color: #C2410C; border-radius: 14px; padding: 10px 13px; margin-bottom: 10px; font-size: 12.5px; font-weight: 700; }',
       '.rg-wp-swap-cancel { border: none; background: #FC4C02; color: #FFFFFF; border-radius: 8px; padding: 5px 10px; font-size: 11px; font-weight: 800; cursor: pointer; font-family: inherit; }',
 
-      /* 월~일 7일 카드 */
-      '.rg-wp-section-title { display: flex; align-items: center; justify-content: space-between; margin: 16px 2px 10px; font-size: 14px; font-weight: 800; }',
+      /* 월~일 가로 7일 스트립 + 선택 요일 1장 집중 카드 */
+      '.rg-wp-section-title { display: flex; align-items: center; justify-content: space-between; margin: 14px 2px 10px; font-size: 14px; font-weight: 800; }',
+      '.rg-wp-week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-bottom: 10px; }',
+      '.rg-wp-strip-day { border: 1.5px solid var(--rg-border-soft, rgba(17,24,39,0.08)); background: var(--rg-surface, #FFFFFF); border-radius: 13px; padding: 7px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; font-family: inherit; transition: all 0.14s ease; }',
+      '.rg-wp-strip-day:active { transform: scale(0.95); }',
+      '.rg-wp-strip-day.is-selected { border-color: #FC4C02; background: rgba(252,76,2,0.09); box-shadow: 0 3px 10px rgba(252,76,2,0.14); }',
+      '.rg-wp-strip-day.is-today:not(.is-selected) { border-color: rgba(17,24,39,0.28); }',
+      '.rg-wp-strip-day.is-swap-src { border: 2px dashed #FC4C02; background: rgba(252,76,2,0.14); }',
+      '.rg-wp-strip-dow { font-size: 10.5px; font-weight: 700; color: var(--rg-muted, #6B7280); line-height: 1.1; }',
+      '.rg-wp-strip-day.is-selected .rg-wp-strip-dow { color: #FC4C02; font-weight: 900; }',
+      '.rg-wp-strip-num { font-size: 13.5px; font-weight: 900; color: var(--rg-ink, #111827); line-height: 1.15; }',
+      '.rg-wp-strip-km { font-size: 9.5px; font-weight: 800; color: var(--rg-muted, #6B7280); line-height: 1.1; white-space: nowrap; }',
+      '.rg-wp-strip-day.is-done .rg-wp-strip-km { color: #059669; }',
+      '.rg-wp-strip-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 2px; }',
       '.rg-wp-days-list { display: flex; flex-direction: column; gap: 9px; }',
       '.rg-wp-day-card { background: var(--rg-surface, #FFFFFF); border-radius: 16px; padding: 13px 14px; border: 1.5px solid var(--rg-border-soft, rgba(17,24,39,0.06)); box-shadow: var(--rg-shadow-xs, 0 1px 2px rgba(11,15,23,0.04)); transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s; }',
       '.rg-wp-day-card.today { border-color: #FC4C02; box-shadow: 0 4px 16px rgba(252,76,2,0.12); }',
@@ -2447,8 +2461,12 @@
         ].join('')
       : '';
 
-    // 6) 월~일 7일 카드 (1회 및 오전·오후 2부 세션 지원)
-    var daysHtml = plan.days.map(function (day, idx) {
+    // 6) 월~일 가로 7일 스트립 + 선택 요일 1장 집중 카드 (전체 보기 토글 지원)
+    var activeDayIdx = (uiState.selectedDayIdx != null && uiState.selectedDayIdx >= 0 && uiState.selectedDayIdx < 7)
+      ? uiState.selectedDayIdx
+      : todayIdx;
+
+    function buildDayCardHtml(day, idx) {
       syncDaySummaryFromSessions(day);
       var meta = TYPE_META[day.type] || TYPE_META.easy;
       var isToday = idx === todayIdx;
@@ -2510,13 +2528,13 @@
         '      <div class="rg-wp-day-meta rg-wp-num">',
         day.distanceKm > 0
           ? (isDouble
-              ? '<span>총 ' + escHtml(formatKm(day.distanceKm)) + '</span><span>·</span><span>☀️ 오전 ' + escHtml(formatKm(day.sessions[0].distanceKm)) + ' + 🌙 오후 ' + escHtml(formatKm(day.sessions[1].distanceKm)) + '</span>'
-              : '<span>' + escHtml(formatKm(day.distanceKm)) + '</span><span>·</span><span>' + escHtml(day.paceText) + '</span><span>·</span><span>' + escHtml(day.hrZone) + ' (' + escHtml(day.hrRange) + ')</span>')
+              ? '<span>총 ' + escHtml(formatKm(day.distanceKm)) + '</span><span>·</span><span>☀️ ' + escHtml(formatKm(day.sessions[0].distanceKm)) + ' + 🌙 ' + escHtml(formatKm(day.sessions[1].distanceKm)) + '</span>'
+              : '<span>' + escHtml(formatKm(day.distanceKm)) + '</span><span>·</span><span>' + escHtml(day.paceText) + '</span><span>·</span><span>' + escHtml(day.hrZone) + '</span>')
           : '<span>회복 휴무 · 스트레칭 & 수분 보충</span>',
         '      </div>',
         '    </div>',
         '    <div class="rg-wp-day-actions">',
-        canSplit ? '      <button type="button" class="rg-wp-split-btn ' + (isDouble ? 'is-double' : '') + '" data-wp-action="toggle-day-double" data-day-idx="' + idx + '" title="오전·오후 2부 전환">' + (isDouble ? '1회로' : '+2부') + '</button>' : '',
+        canSplit ? '      <button type="button" class="rg-wp-split-btn ' + (isDouble ? 'is-double' : '') + '" data-wp-action="toggle-day-double" data-day-idx="' + idx + '" title="오전·오후 2부 전환">' + (isDouble ? '1회' : '+2부') + '</button>' : '',
         '      <button type="button" class="rg-wp-icon-btn ' + (isSwapSrc ? 'swap-active' : '') + '" data-wp-action="start-or-exec-swap" data-day-idx="' + idx + '" title="요일 맞교환">⇄</button>',
         !isDouble ? '      <button type="button" class="rg-wp-check-circle ' + (day.completed ? 'done' : '') + '" data-wp-action="toggle-complete" data-day-idx="' + idx + '" title="완료 체크">✓</button>' : '',
         '    </div>',
@@ -2526,7 +2544,41 @@
         guideBlock,
         '</div>'
       ].join('');
-    }).join('');
+    }
+
+    var weekStripHtml = '<div class="rg-wp-week-strip" role="tablist" aria-label="이번 주 요일 선택">' +
+      plan.days.map(function (day, idx) {
+        syncDaySummaryFromSessions(day);
+        var meta = TYPE_META[day.type] || TYPE_META.easy;
+        var dObj = parseLocalDate(day.date);
+        var dNum = dObj ? dObj.getDate() : (idx + 1);
+        var isSel = !uiState.showAllDays && idx === activeDayIdx;
+        var isToday = idx === todayIdx;
+        var isSwapSrc = uiState.swapSourceIdx === idx;
+        var isSwapMode = uiState.swapSourceIdx !== null;
+        var sCls = ['rg-wp-strip-day'];
+        if (isSel) sCls.push('is-selected');
+        if (isToday) sCls.push('is-today');
+        if (day.completed) sCls.push('is-done');
+        if (isSwapSrc) sCls.push('is-swap-src');
+        var dotColor = day.completed ? '#10B981' : (day.type === 'rest' ? '#CBD5E1' : meta.color);
+        var kmShort = day.completed
+          ? '✓'
+          : (day.distanceKm > 0 ? (Math.round(day.distanceKm * 10) % 10 === 0 ? day.distanceKm.toFixed(0) : day.distanceKm.toFixed(1)) + 'k' : '휴식');
+        return [
+          '<button type="button" class="' + sCls.join(' ') + '" data-wp-action="' + (isSwapMode && !isSwapSrc ? 'exec-swap' : 'select-week-day') + '" data-day-idx="' + idx + '">',
+          '  <span class="rg-wp-strip-dow">' + DAY_NAMES[idx] + '</span>',
+          '  <span class="rg-wp-strip-num rg-wp-num">' + dNum + '</span>',
+          '  <span class="rg-wp-strip-dot" style="background:' + dotColor + ';"></span>',
+          '  <span class="rg-wp-strip-km rg-wp-num">' + escHtml(kmShort) + '</span>',
+          '</button>'
+        ].join('');
+      }).join('') +
+    '</div>';
+
+    var daysHtml = uiState.showAllDays
+      ? plan.days.map(function (day, idx) { return buildDayCardHtml(day, idx); }).join('')
+      : buildDayCardHtml(plan.days[activeDayIdx], activeDayIdx);
 
     var heroInnerHtml = focus === 'everyday' && !recentRace
       ? [
@@ -2636,10 +2688,11 @@
       '  </div>',
 
       '  <div class="rg-wp-section-title">',
-      '    <span>이번 주 훈련 스케줄 (월~일)</span>',
-      '    <span style="font-size:11px;color:var(--rg-muted,#6B7280);font-weight:600;">+2부: 오전·오후 분할 · ⇄ 요일 교체</span>',
+      '    <span>이번 주 훈련 스케줄</span>',
+      '    <button type="button" class="rg-wp-link-btn" data-wp-action="toggle-all-days">' + (uiState.showAllDays ? '1일 집중 보기 ▴' : '전체 7일 보기 ▾') + '</button>',
       '  </div>',
       swapBannerHtml,
+      weekStripHtml,
       '  <div class="rg-wp-days-list">' + daysHtml + '</div>',
 
       renderMonthlyCalendar(plan, goal),
@@ -2727,6 +2780,17 @@
 
         case 'toggle-zones':
           uiState.showZonesPanel = !uiState.showZonesPanel;
+          renderPlanWeeklyView();
+          break;
+
+        case 'select-week-day':
+          uiState.selectedDayIdx = dayIdx;
+          uiState.showAllDays = false;
+          renderPlanWeeklyView();
+          break;
+
+        case 'toggle-all-days':
+          uiState.showAllDays = !uiState.showAllDays;
           renderPlanWeeklyView();
           break;
 

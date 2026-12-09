@@ -2492,6 +2492,17 @@ html[data-theme="dark"] .rg-wp-carbo-item {
 html[data-theme="dark"] .rg-wp-cal-cell.today {
   border-color: #94A3B8;
 }
+html[data-theme="dark"] .rg-wp-strip-day {
+  background: var(--rg-surface);
+  border-color: var(--rg-border);
+}
+html[data-theme="dark"] .rg-wp-strip-day.is-selected {
+  border-color: #FC4C02;
+  background: rgba(252, 76, 2, 0.2);
+}
+html[data-theme="dark"] .rg-wp-strip-day.is-today:not(.is-selected) {
+  border-color: rgba(255, 255, 255, 0.36);
+}
 html[data-theme="dark"] .rg-wp-cal-cell.done-day {
   background: rgba(252, 76, 2, 0.22);
   color: #FDBA74;
