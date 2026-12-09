@@ -1,6 +1,6 @@
 {
-  "version": "verified-2026.12.09",
-  "updatedAt": "2026-12-09T14:13:31+09:00",
+  "version": "verified-2026.12.10",
+  "updatedAt": "2026-12-10T08:48:07+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
@@ -816,7 +816,7 @@
       "distances": [
         "10K"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://koreatrail.net",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41914",
@@ -2445,9 +2445,9 @@
       "id": "roadrun-42024",
       "name": "제23회 영덕해변전국마라톤",
       "date": "2027-06-13",
-      "regOpenDate": "2026-12-06",
+      "regOpenDate": "2027-01-01",
       "regCloseDate": "2027-03-25",
-      "regPeriod": "2026.12.06 ~ 2027.03.25",
+      "regPeriod": "2027.01.01 ~ 2027.03.25",
       "month": 6,
       "region": "영남",
       "venue": "고래불해수욕장일원 해안도로",
@@ -2458,7 +2458,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수중",
+      "status": "접수예정",
       "url": "http://www.runmp.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42024",
