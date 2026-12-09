@@ -261,9 +261,21 @@ class HealthBridge(
         workoutTitle: String,
         workoutMeta: String,
         ddayLabel: String,
-        badgeText: String
+        badgeText: String,
+        weekKm: String,
+        energyText: String,
+        sleepText: String
     ) {
-        activity.updateHomeWidgetData(headline, workoutTitle, workoutMeta, ddayLabel, badgeText)
+        activity.updateHomeWidgetData(
+            headline,
+            workoutTitle,
+            workoutMeta,
+            ddayLabel,
+            badgeText,
+            weekKm,
+            energyText,
+            sleepText
+        )
     }
 
     @JavascriptInterface

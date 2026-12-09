@@ -190,6 +190,81 @@ img {
   background: none;
   -webkit-text-fill-color: #111827;
 }
+.rg-splash-logo-lockup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.rg-kkulrun-wordmark {
+  width: 172px;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 6px 16px rgba(252, 76, 2, 0.16));
+}
+.rg-wm-ink {
+  stroke: #FFFFFF;
+}
+#screen-splash.has-intro-anim .rg-wm-ink {
+  stroke: #111827;
+}
+.rg-splash-en-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.rg-splash-en-line {
+  width: 22px;
+  height: 2px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(252, 76, 2, 0.15), #FC4C02);
+}
+.rg-splash-en-row .rg-splash-en-line:last-child {
+  background: linear-gradient(90deg, #FC4C02, rgba(252, 76, 2, 0.15));
+}
+.rg-splash-slogan {
+  font-family: var(--rg-font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 13.5px;
+  letter-spacing: 0.24em;
+  color: #FC4C02;
+}
+.rg-brand-logo-mini {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.rg-kkulrun-wordmark-sm {
+  height: 22px;
+  width: auto;
+  display: block;
+}
+.rg-brand-logo-mini .rg-brand-sub {
+  font-family: var(--rg-font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--rg-orange);
+}
+.rg-wm-ink-header {
+  stroke: #111827;
+}
+.rg-theme-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--rg-border);
+  background: var(--rg-surface-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+  transition: transform 0.14s ease, background 0.2s ease, border-color 0.2s ease;
+}
+.rg-theme-btn:active { transform: scale(0.92); }
 #screen-splash.has-intro-anim .rg-splash-slogan {
   color: #FC4C02;
 }
@@ -2272,4 +2347,218 @@ img {
   color: var(--rg-ink-2);
   font-size: 13px;
   font-weight: 700;
+}
+
+/* ==========================================================================
+   9. NIGHT MODE (나이트 / 다크 테마 — html[data-theme="dark"])
+   ========================================================================== */
+html[data-theme="dark"] {
+  --rg-bg: #0B0F17;
+  --rg-surface: #141B29;
+  --rg-surface-2: #1C2537;
+  --rg-surface-glass: rgba(16, 22, 34, 0.88);
+  --rg-ink: #F3F4F6;
+  --rg-ink-2: #D1D5DB;
+  --rg-muted: #94A3B8;
+  --rg-subtle: #64748B;
+  --rg-border: rgba(255, 255, 255, 0.11);
+  --rg-border-soft: rgba(255, 255, 255, 0.07);
+  --rg-orange-soft: rgba(252, 76, 2, 0.18);
+  --rg-orange-border: rgba(252, 76, 2, 0.36);
+  --rg-green-soft: rgba(16, 185, 129, 0.18);
+  --rg-yellow-soft: rgba(245, 158, 11, 0.18);
+  --rg-red-soft: rgba(239, 68, 68, 0.18);
+  --rg-blue-soft: rgba(59, 130, 246, 0.18);
+  --rg-shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.32);
+  --rg-shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.42);
+  --rg-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.52);
+  color-scheme: dark;
+}
+html[data-theme="dark"],
+html[data-theme="dark"] body {
+  background: #06090F;
+  color: var(--rg-ink);
+}
+html[data-theme="dark"] .rg-wm-ink-header {
+  stroke: #FFFFFF;
+}
+html[data-theme="dark"] .rg-bottom-nav {
+  background: rgba(16, 22, 34, 0.94);
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .rg-seg-bar {
+  background: #141B29;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"] .rg-seg-btn.is-active {
+  background: #1E293B;
+  color: #FF7A3D;
+}
+html[data-theme="dark"] .rg-conclusion-card,
+html[data-theme="dark"] .rg-card,
+html[data-theme="dark"] .rg-modal-card,
+html[data-theme="dark"] .rg-wp-home-card,
+html[data-theme="dark"] .rg-wp-day-card,
+html[data-theme="dark"] .rg-wp-cal-card,
+html[data-theme="dark"] .rg-wp-controls,
+html[data-theme="dark"] .rg-wp-cal-wcard,
+html[data-theme="dark"] .rgc-card,
+html[data-theme="dark"] .rgc-home-card,
+html[data-theme="dark"] .rgc-brief-card,
+html[data-theme="dark"] .rgsync-plat-card {
+  background: var(--rg-surface);
+  border-color: var(--rg-border);
+  color: var(--rg-ink);
+}
+html[data-theme="dark"] .rg-wp-day-card.completed {
+  background: linear-gradient(135deg, #141B29 0%, rgba(16, 185, 129, 0.14) 100%);
+}
+html[data-theme="dark"] .rg-score-card,
+html[data-theme="dark"] .rg-cond-pill,
+html[data-theme="dark"] .rg-input,
+html[data-theme="dark"] .rg-wp-metric-box,
+html[data-theme="dark"] .rg-wp-cal-mbox,
+html[data-theme="dark"] .rg-wp-cal-detail,
+html[data-theme="dark"] .rg-wp-cal-split-row,
+html[data-theme="dark"] .rg-wp-day-datecol,
+html[data-theme="dark"] .rg-wp-sess-row,
+html[data-theme="dark"] .rg-wp-zone-chip,
+html[data-theme="dark"] .rg-wp-focus-toggle,
+html[data-theme="dark"] .rgc-brief-tabs,
+html[data-theme="dark"] .rgc-pick-btn,
+html[data-theme="dark"] .rgc-stat-box,
+html[data-theme="dark"] .rgc-pred-item,
+html[data-theme="dark"] .rgc-qa-input,
+html[data-theme="dark"] .rgc-msg.coach .rgc-bubble,
+html[data-theme="dark"] .rgsync-recent-item,
+html[data-theme="dark"] .rgsync-guide-box,
+html[data-theme="dark"] .rg-ob-watch-box,
+html[data-theme="dark"] .rg-ob-watch-pill {
+  background: var(--rg-surface-2);
+  border-color: var(--rg-border);
+  color: var(--rg-ink);
+}
+html[data-theme="dark"] .rg-wp-focus-btn.active,
+html[data-theme="dark"] .rgc-brief-tab.active,
+html[data-theme="dark"] .rg-wp-check-circle,
+html[data-theme="dark"] .rg-wp-split-btn,
+html[data-theme="dark"] .rg-wp-slot-chip,
+html[data-theme="dark"] .rg-wp-guide-tag {
+  background: #1E293B;
+  color: #F8FAFC;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+html[data-theme="dark"] .rg-wp-check-circle.done {
+  background: #FC4C02;
+  border-color: #FC4C02;
+  color: #FFFFFF;
+}
+html[data-theme="dark"] .rg-wp-focus-btn.active { color: #FF7A3D; }
+html[data-theme="dark"] .rg-wp-focus-btn.active.everyday { color: #34D399; }
+html[data-theme="dark"] .rg-cond-pill.is-active {
+  background: rgba(252, 76, 2, 0.22);
+  border-color: #FC4C02;
+  color: #FF9F6E;
+}
+html[data-theme="dark"] .rg-btn-secondary,
+html[data-theme="dark"] .rg-btn-ghost,
+html[data-theme="dark"] .rg-wp-btn-ghost,
+html[data-theme="dark"] .rg-wp-freq-btn,
+html[data-theme="dark"] .rg-wp-icon-btn,
+html[data-theme="dark"] .rg-wp-cal-navbtn,
+html[data-theme="dark"] .rgsync-guide-toggle {
+  background: #1C2537;
+  color: #E5E7EB;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html[data-theme="dark"] .rg-wp-freq-btn.active {
+  background: #FC4C02;
+  border-color: #FC4C02;
+  color: #FFFFFF;
+}
+html[data-theme="dark"] .rg-wp-carbo {
+  background: rgba(14, 116, 144, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.32) !important;
+  color: #BAE6FD !important;
+}
+html[data-theme="dark"] .rg-wp-carbo div,
+html[data-theme="dark"] .rg-wp-carbo-title {
+  color: #E0F2FE !important;
+}
+html[data-theme="dark"] .rg-wp-carbo-item {
+  background: rgba(20, 27, 41, 0.86);
+  color: #E2E8F0;
+}
+html[data-theme="dark"] .rg-wp-cal-cell.today {
+  border-color: #94A3B8;
+}
+html[data-theme="dark"] .rg-wp-cal-cell.done-day {
+  background: rgba(252, 76, 2, 0.22);
+  color: #FDBA74;
+}
+html[data-theme="dark"] .rg-wp-cond-banner.tired {
+  background: rgba(252, 76, 2, 0.15);
+  border-color: rgba(252, 76, 2, 0.35);
+  color: #FDBA74;
+}
+html[data-theme="dark"] .rg-wp-cond-banner.good {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #6EE7B7;
+}
+html[data-theme="dark"] .rg-wp-cond-banner.normal {
+  background: #1C2537;
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #CBD5E1;
+}
+html[data-theme="dark"] .rg-dday-pill {
+  background: rgba(252, 76, 2, 0.18);
+  border-color: rgba(252, 76, 2, 0.34);
+  color: #FF8C52;
+}
+html[data-theme="dark"] .rg-badge,
+html[data-theme="dark"] .rgsync-status-tag {
+  background: rgba(255, 255, 255, 0.08);
+  color: #CBD5E1;
+}
+html[data-theme="dark"] .rgsync-status-tag.is-on {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6EE7B7;
+}
+html[data-theme="dark"] .rgsync-plat-card.is-selected {
+  background: rgba(252, 76, 2, 0.12);
+  border-color: #FC4C02;
+}
+html[data-theme="dark"] .rgc-tbl th {
+  background: #1C2537;
+  color: #94A3B8;
+}
+html[data-theme="dark"] .rgc-tbl td {
+  border-top-color: rgba(255, 255, 255, 0.07);
+}
+html[data-theme="dark"] .rgc-qa-chip {
+  background: rgba(252, 76, 2, 0.15);
+  border-color: rgba(252, 76, 2, 0.34);
+  color: #FF9F6E;
+}
+html[data-theme="dark"] #screen-splash.has-intro-anim {
+  background: radial-gradient(circle at 50% 42%, #1C1310 0%, #0B0F17 62%, #06090F 100%);
+  color: #FFFFFF;
+}
+html[data-theme="dark"] #screen-splash.has-intro-anim .rg-wm-ink {
+  stroke: #FFFFFF;
+}
+html[data-theme="dark"] #screen-splash.has-intro-anim .rg-splash-sub {
+  color: #CBD5E1;
+}
+html[data-theme="dark"] #screen-splash.has-intro-anim .rg-skip-btn {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #E5E7EB;
+}
+html[data-theme="dark"] #screen-splash.has-intro-anim .rg-splash-bar-track {
+  background: rgba(255, 255, 255, 0.14);
+}
+html[data-theme="dark"] #screen-splash.has-intro-anim .rg-splash-meta {
+  color: #94A3B8;
 }

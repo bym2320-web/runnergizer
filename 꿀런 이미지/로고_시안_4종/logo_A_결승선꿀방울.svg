@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 106" fill="none">
+  <defs>
+    <linearGradient id="ga" x1="35" y1="41" x2="130" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FC4C02"/>
+      <stop offset="100%" stop-color="#FFB020"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(10, 0) skewX(-8)">
+    <path d="M12 37 H28" stroke="url(#ga)" stroke-width="4.2" stroke-linecap="round" opacity="0.55"/>
+    <path d="M5 47 H25" stroke="url(#ga)" stroke-width="5.2" stroke-linecap="round"/>
+    <path d="M46 16 H75 V29" stroke="#111827" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M90 16 H119 V29" stroke="#111827" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M39 41 H126" stroke="url(#ga)" stroke-width="9.6" stroke-linecap="round"/>
+    <path d="M82.5 41 V50" stroke="url(#ga)" stroke-width="9.6" stroke-linecap="round"/>
+    <path d="M52 63 H114 V77 H52 V91 H116" stroke="#111827" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M144 16 H186 V33 H144 V50 H188" stroke="#111827" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M200 34 H214" stroke="#111827" stroke-width="9.2" stroke-linecap="round"/>
+    <path d="M214 14 V60" stroke="#111827" stroke-width="9.4" stroke-linecap="round"/>
+    <path d="M154 68 V91 H218" stroke="#111827" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -19,6 +19,12 @@
   var uiState = {
     selectedWorkoutId: null,
     selectedSplitIdx: null,
+    activeBriefTab: 'good', // 'good' | 'warn' | 'plan'
+    openSections: {
+      scoring: false,
+      splits: false,
+      goal: false
+    },
     chatHistory: [],
     chatWorkoutKey: null,
     initialized: false
@@ -1314,7 +1320,14 @@
       '.rgc-bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg, #FC4C02, #FF944D);transition:width .35s ease;}' +
       '.rgc-bar-desc{font-size:11px;color:var(--rg-muted, #64748B);display:flex;justify-content:space-between;gap:6px;}' +
 
-      /* 3 Briefing cards */
+      /* 3 Briefing segmented tabs + clean accordion */
+      '.rgc-brief-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:4px;border-radius:13px;background:var(--rg-bg,#F5F6F8);border:1px solid var(--rg-border-soft,rgba(17,24,39,0.06));margin-bottom:10px;}' +
+      '.rgc-brief-tab{border:0;border-radius:9px;padding:7px 6px;font-size:12px;font-weight:800;background:transparent;color:var(--rg-muted,#6B7280);cursor:pointer;transition:all .15s;}' +
+      '.rgc-brief-tab.active{background:#FFFFFF;color:#111827;box-shadow:0 2px 6px rgba(15,23,42,0.08);}' +
+      '.rgc-acc-head{width:100%;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;text-align:left;}' +
+      '.rgc-acc-preview{font-size:11.5px;color:var(--rg-muted,#64748B);margin-top:3px;font-weight:600;line-height:1.35;}' +
+      '.rgc-acc-pill{flex-shrink:0;font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;background:var(--rg-orange-soft,#FFF3ED);color:#FC4C02;}' +
+      '.rgc-acc-body{margin-top:12px;padding-top:12px;border-top:1px solid var(--rg-border-soft,rgba(15,23,42,0.07));}' +
       '.rgc-brief-grid{display:grid;grid-template-columns:1fr;gap:10px;}' +
       '.rgc-brief-card{border-radius:16px;padding:14px 15px;border:1px solid var(--rg-border, #E5E7EB);background:var(--rg-surface, #FFF);}' +
       '.rgc-brief-card.good{border-left:4px solid #10B981;background:linear-gradient(90deg, rgba(16,185,129,0.06), transparent 55%);}' +
@@ -1459,24 +1472,17 @@
     ];
 
     el.innerHTML = '' +
-      '<div class="rgc-home-card">' +
-        '<div class="rgc-home-top">' +
-          '<img class="rgc-mascot-sm" src="' + escapeHtml(mascot) + '" alt="꿀런 AI 코치" onerror="this.style.display=\'none\'"/>' +
+      '<div class="rgc-home-card" style="padding:14px 16px;">' +
+        '<div class="rgc-home-top" style="margin-bottom:0;align-items:center;">' +
+          '<img class="rgc-mascot-sm" src="' + escapeHtml(mascot) + '" alt="꿀런 AI 코치" style="width:42px;height:42px;" onerror="this.style.display=\'none\'"/>' +
           '<div style="flex:1;min-width:0;">' +
-            '<div class="rgc-kicker">최근 러닝 코칭 · ' + escapeHtml(w.date) + '</div>' +
-            '<p class="rgc-home-headline">' + escapeHtml(latestAn.briefing.headline) + '</p>' +
+            '<div class="rgc-kicker" style="margin-bottom:2px;">최근 분석 · ' + escapeHtml(w.date) + ' · ' + w.distanceKm + 'km</div>' +
+            '<p class="rgc-home-headline" style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(latestAn.briefing.headline) + '</p>' +
           '</div>' +
-          '<div class="rgc-score-pill">' +
+          '<button type="button" class="rgc-score-pill" data-rgc-action="go-coach" style="border:0;cursor:pointer;" title="상세 분석 보기">' +
             '<strong>' + latestAn.totalScore + '</strong>' +
-            '<span>' + latestAn.grade.grade + '</span>' +
-          '</div>' +
-        '</div>' +
-        '<div class="rgc-chip-row">' +
-          pills.map(function (t) { return '<span class="rgc-chip">' + escapeHtml(t) + '</span>'; }).join('') +
-        '</div>' +
-        '<div class="rgc-home-foot">' +
-          '<span class="rgc-home-meta">' + w.distanceKm + 'km · ' + formatPace(w.avgPaceSec) + '</span>' +
-          '<button type="button" class="rgc-btn rgc-btn-primary" data-rgc-action="go-coach">분석 보기 →</button>' +
+            '<span>' + latestAn.grade.grade + ' · 보기</span>' +
+          '</button>' +
         '</div>' +
       '</div>';
 
@@ -1570,36 +1576,32 @@
         '</div>' +
       '</div>';
 
-    // 3. 3-Card Human Coach Briefing
+    // 3. Clean 3-Tab Segmented Human Coach Briefing (1 card at a time -> crisp & scannable)
+    var activeTab = uiState.activeBriefTab || 'good';
+    var activeBrief = activeTab === 'warn'
+      ? { cls: 'warn', kind: '💡 아쉬운 점', color: '#FC4C02', data: br.critique }
+      : activeTab === 'plan'
+        ? { cls: 'plan', kind: '🐷 다음 러닝', color: '#2563EB', data: br.prescription }
+        : { cls: 'good', kind: '🔥 잘한 점', color: '#059669', data: br.strength };
+
     var briefingHtml = '' +
-      '<div class="rgc-brief-grid">' +
-        '<div class="rgc-brief-card good">' +
-          '<div class="rgc-brief-top">' +
-            '<span class="rgc-brief-kind" style="color:#059669;">🔥 잘한 점</span>' +
-            '<span class="rgc-brief-chip">' + escapeHtml(br.strength.chip) + '</span>' +
-          '</div>' +
-          '<h3 class="rgc-brief-h">' + escapeHtml(br.strength.title) + '</h3>' +
-          '<p class="rgc-brief-p">' + escapeHtml(br.strength.body) + '</p>' +
+      '<div class="rgc-card" style="padding:14px;">' +
+        '<div class="rgc-brief-tabs" role="tablist">' +
+          '<button type="button" class="rgc-brief-tab' + (activeTab === 'good' ? ' active' : '') + '" data-brief-tab="good">🔥 잘한 점</button>' +
+          '<button type="button" class="rgc-brief-tab' + (activeTab === 'warn' ? ' active' : '') + '" data-brief-tab="warn">💡 아쉬운 점</button>' +
+          '<button type="button" class="rgc-brief-tab' + (activeTab === 'plan' ? ' active' : '') + '" data-brief-tab="plan">🐷 다음 러닝</button>' +
         '</div>' +
-        '<div class="rgc-brief-card warn">' +
+        '<div class="rgc-brief-card ' + activeBrief.cls + '" style="border-radius:13px;padding:12px 13px;">' +
           '<div class="rgc-brief-top">' +
-            '<span class="rgc-brief-kind" style="color:#FC4C02;">💡 아쉬운 점</span>' +
-            '<span class="rgc-brief-chip">' + escapeHtml(br.critique.chip) + '</span>' +
+            '<span class="rgc-brief-kind" style="color:' + activeBrief.color + ';">' + activeBrief.kind + '</span>' +
+            '<span class="rgc-brief-chip">' + escapeHtml(activeBrief.data.chip) + '</span>' +
           '</div>' +
-          '<h3 class="rgc-brief-h">' + escapeHtml(br.critique.title) + '</h3>' +
-          '<p class="rgc-brief-p">' + escapeHtml(br.critique.body) + '</p>' +
-        '</div>' +
-        '<div class="rgc-brief-card plan">' +
-          '<div class="rgc-brief-top">' +
-            '<span class="rgc-brief-kind" style="color:#2563EB;">🐷 다음 러닝</span>' +
-            '<span class="rgc-brief-chip">' + escapeHtml(br.prescription.chip) + '</span>' +
-          '</div>' +
-          '<h3 class="rgc-brief-h">' + escapeHtml(br.prescription.title) + '</h3>' +
-          '<p class="rgc-brief-p">' + escapeHtml(br.prescription.body) + '</p>' +
+          '<h3 class="rgc-brief-h">' + escapeHtml(activeBrief.data.title) + '</h3>' +
+          '<p class="rgc-brief-p">' + escapeHtml(activeBrief.data.body) + '</p>' +
         '</div>' +
       '</div>';
 
-    // 4. 5-Axis Objective Scoring (Radar + Bars)
+    // 4. 5-Axis Objective Scoring (Collapsible Accordion with live mini summary)
     var axesBarsHtml = an.axes.map(function (ax) {
       return '' +
         '<div class="rgc-bar-item">' +
@@ -1615,19 +1617,30 @@
         '</div>';
     }).join('');
 
+    var scoringPreview = an.axes.map(function (ax) {
+      return ax.label.split(' ')[0] + ' ' + ax.score;
+    }).join(' · ');
+
     var scoringCardHtml = '' +
       '<div class="rgc-card">' +
-        '<div class="rgc-sec-head">' +
-          '<h3 class="rgc-sec-title">5대 객관 지표 채점</h3>' +
-          '<span class="rgc-sec-sub">각 20점 · 총 100점</span>' +
-        '</div>' +
-        '<div class="rgc-axes-grid">' +
-          '<div class="rgc-radar-wrap">' + renderRadarSvg(an.axes) + '</div>' +
-          '<div class="rgc-bars">' + axesBarsHtml + '</div>' +
-        '</div>' +
+        '<button type="button" class="rgc-acc-head" data-acc-toggle="scoring">' +
+          '<div style="min-width:0;flex:1;">' +
+            '<h3 class="rgc-sec-title">📊 5대 객관 지표 채점 <span style="color:#FC4C02;">' + an.totalScore + '점</span></h3>' +
+            '<div class="rgc-acc-preview">' + escapeHtml(scoringPreview) + '</div>' +
+          '</div>' +
+          '<span class="rgc-acc-pill">' + (uiState.openSections.scoring ? '접기 ▴' : '상세 ▾') + '</span>' +
+        '</button>' +
+        (uiState.openSections.scoring
+          ? '<div class="rgc-acc-body">' +
+              '<div class="rgc-axes-grid">' +
+                '<div class="rgc-radar-wrap">' + renderRadarSvg(an.axes) + '</div>' +
+                '<div class="rgc-bars">' + axesBarsHtml + '</div>' +
+              '</div>' +
+            '</div>'
+          : '') +
       '</div>';
 
-    // 5. 1km Splits SVG Chart + Table
+    // 5. 1km Splits SVG Chart + Table (Collapsible Accordion)
     var selIdx = uiState.selectedSplitIdx != null && uiState.selectedSplitIdx < w.splits.length
       ? uiState.selectedSplitIdx
       : null;
@@ -1664,25 +1677,32 @@
 
     var splitCardHtml = '' +
       '<div class="rgc-card">' +
-        '<div class="rgc-sec-head">' +
-          '<h3 class="rgc-sec-title">1km 구간 페이스 · 심박 분석</h3>' +
-          '<span class="rgc-sec-sub">' + (w.estimatedSplits ? '구간 추정치 · ' : '') + '막대 탭으로 상세 보기</span>' +
-        '</div>' +
-        '<div class="rgc-chart-legend">' +
-          '<span><i class="rgc-dot" style="background:#FC4C02;"></i>1km 페이스 (높을수록 빠름)</span>' +
-          (m.hasHr ? '<span><i class="rgc-dot" style="background:#FF2E5B;"></i>심박(bpm)</span>' : '') +
-        '</div>' +
-        renderSplitChartSvg(w.splits, w.avgPaceSec, selIdx) +
-        focusHtml +
-        '<div class="rgc-tbl-wrap">' +
-          '<table class="rgc-tbl">' +
-            '<thead><tr><th>구간</th><th>페이스</th><th>심박</th><th>고도</th><th>코치 메모</th></tr></thead>' +
-            '<tbody>' + splitRowsHtml + '</tbody>' +
-          '</table>' +
-        '</div>' +
+        '<button type="button" class="rgc-acc-head" data-acc-toggle="splits">' +
+          '<div style="min-width:0;flex:1;">' +
+            '<h3 class="rgc-sec-title">⏱️ 1km 구간 페이스 · 심박 분석</h3>' +
+            '<div class="rgc-acc-preview">최고 ' + formatPace(minPace) + '/km · 평균 ' + formatPace(w.avgPaceSec) + '/km · 총 ' + w.splits.length + '구간</div>' +
+          '</div>' +
+          '<span class="rgc-acc-pill">' + (uiState.openSections.splits ? '접기 ▴' : '차트·표 ▾') + '</span>' +
+        '</button>' +
+        (uiState.openSections.splits
+          ? '<div class="rgc-acc-body">' +
+              '<div class="rgc-chart-legend">' +
+                '<span><i class="rgc-dot" style="background:#FC4C02;"></i>1km 페이스 (높을수록 빠름)</span>' +
+                (m.hasHr ? '<span><i class="rgc-dot" style="background:#FF2E5B;"></i>심박(bpm)</span>' : '') +
+              '</div>' +
+              renderSplitChartSvg(w.splits, w.avgPaceSec, selIdx) +
+              focusHtml +
+              '<div class="rgc-tbl-wrap">' +
+                '<table class="rgc-tbl">' +
+                  '<thead><tr><th>구간</th><th>페이스</th><th>심박</th><th>고도</th><th>코치 메모</th></tr></thead>' +
+                  '<tbody>' + splitRowsHtml + '</tbody>' +
+                '</table>' +
+              '</div>' +
+            '</div>'
+          : '') +
       '</div>';
 
-    // 6. Goal Race Prediction (Riegel) & Condition Check
+    // 6. Goal Race Prediction (Riegel) & Condition Check (Collapsible Accordion)
     var gapAbs = formatDurationKr(Math.abs(m.gapToGoalSec));
     var gapBadge = m.gapToGoalSec <= 0
       ? '<span style="color:#10B981;">목표보다 ' + gapAbs + ' 여유!</span>'
@@ -1699,44 +1719,51 @@
 
     var goalCardHtml = '' +
       '<div class="rgc-card">' +
-        '<div class="rgc-sec-head">' +
-          '<h3 class="rgc-sec-title">10K · 하프 · 풀 예상 기록 & 컨디션</h3>' +
-          '<span class="rgc-chip rgc-chip-orange">' + escapeHtml(g.name) + ' · ' + dDayBadge + '</span>' +
-        '</div>' +
-        '<div class="rgc-pred-strip">' +
-          '<div class="rgc-pred-item ' + (g.distanceKm <= 10.5 ? 'is-hi' : '') + '">' +
-            '<div class="rgc-pred-dist">🔥 10K 예상</div>' +
-            '<div class="rgc-pred-time">' + formatDuration(m.predicted10kSec) + '</div>' +
-            '<div class="rgc-pred-pace">' + formatPace(Math.round(m.predicted10kSec / 10)) + '/km</div>' +
+        '<button type="button" class="rgc-acc-head" data-acc-toggle="goal">' +
+          '<div style="min-width:0;flex:1;">' +
+            '<h3 class="rgc-sec-title">🎯 예상 기록 & 컨디션 가이드</h3>' +
+            '<div class="rgc-acc-preview">10K ' + formatDuration(m.predicted10kSec) + ' · 하프 ' + formatDuration(m.predictedHalfSec) + ' · 풀 ' + formatDuration(m.predictedFullSec) + '</div>' +
           '</div>' +
-          '<div class="rgc-pred-item ' + (g.distanceKm > 10.5 && g.distanceKm < 40 ? 'is-hi' : '') + '">' +
-            '<div class="rgc-pred-dist">🏅 하프 예상</div>' +
-            '<div class="rgc-pred-time">' + formatDuration(m.predictedHalfSec) + '</div>' +
-            '<div class="rgc-pred-pace">' + formatPace(Math.round(m.predictedHalfSec / 21.0975)) + '/km</div>' +
-          '</div>' +
-          '<div class="rgc-pred-item ' + (g.distanceKm >= 40 ? 'is-hi' : '') + '">' +
-            '<div class="rgc-pred-dist">풀코스 예상</div>' +
-            '<div class="rgc-pred-time">' + formatDuration(m.predictedFullSec) + '</div>' +
-            '<div class="rgc-pred-pace">' + formatPace(Math.round(m.predictedFullSec / 42.195)) + '/km</div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="rgc-goal-grid">' +
-          '<div class="rgc-stat-box">' +
-            '<div class="rgc-stat-lbl">목표 대회 예상 (' + escapeHtml(g.distanceLabel) + ')</div>' +
-            '<div class="rgc-stat-val">' + formatDuration(m.predictedGoalSec) + '</div>' +
-            '<div class="rgc-stat-sub">' + gapBadge + '</div>' +
-          '</div>' +
-          '<div class="rgc-stat-box">' +
-            '<div class="rgc-stat-lbl">컨디션 참고 가이드 (' + an.condition.pct + '%)</div>' +
-            '<div class="rgc-stat-val" style="color:' + an.condition.color + ';font-size:15px;">' + escapeHtml(an.condition.status) + '</div>' +
-            '<div class="rgc-stat-sub" style="color:var(--rg-muted,#64748B);">' + escapeHtml(an.condition.note) + '</div>' +
-          '</div>' +
-        '</div>' +
-        condSignalsHtml +
-        '<div class="rgc-priority" style="margin-top:10px;">' +
-          '<span class="rgc-priority-badge">꿀런 추천</span>' +
-          '<div class="rgc-priority-text">' + escapeHtml(br.priorityTask) + '</div>' +
-        '</div>' +
+          '<span class="rgc-acc-pill">' + (uiState.openSections.goal ? '접기 ▴' : '상세 ▾') + '</span>' +
+        '</button>' +
+        (uiState.openSections.goal
+          ? '<div class="rgc-acc-body">' +
+              '<div class="rgc-pred-strip">' +
+                '<div class="rgc-pred-item ' + (g.distanceKm <= 10.5 ? 'is-hi' : '') + '">' +
+                  '<div class="rgc-pred-dist">🔥 10K 예상</div>' +
+                  '<div class="rgc-pred-time">' + formatDuration(m.predicted10kSec) + '</div>' +
+                  '<div class="rgc-pred-pace">' + formatPace(Math.round(m.predicted10kSec / 10)) + '/km</div>' +
+                '</div>' +
+                '<div class="rgc-pred-item ' + (g.distanceKm > 10.5 && g.distanceKm < 40 ? 'is-hi' : '') + '">' +
+                  '<div class="rgc-pred-dist">🏅 하프 예상</div>' +
+                  '<div class="rgc-pred-time">' + formatDuration(m.predictedHalfSec) + '</div>' +
+                  '<div class="rgc-pred-pace">' + formatPace(Math.round(m.predictedHalfSec / 21.0975)) + '/km</div>' +
+                '</div>' +
+                '<div class="rgc-pred-item ' + (g.distanceKm >= 40 ? 'is-hi' : '') + '">' +
+                  '<div class="rgc-pred-dist">풀코스 예상</div>' +
+                  '<div class="rgc-pred-time">' + formatDuration(m.predictedFullSec) + '</div>' +
+                  '<div class="rgc-pred-pace">' + formatPace(Math.round(m.predictedFullSec / 42.195)) + '/km</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="rgc-goal-grid">' +
+                '<div class="rgc-stat-box">' +
+                  '<div class="rgc-stat-lbl">' + escapeHtml(g.name) + ' (' + dDayBadge + ')</div>' +
+                  '<div class="rgc-stat-val">' + formatDuration(m.predictedGoalSec) + '</div>' +
+                  '<div class="rgc-stat-sub">' + gapBadge + '</div>' +
+                '</div>' +
+                '<div class="rgc-stat-box">' +
+                  '<div class="rgc-stat-lbl">컨디션 참고 가이드 (' + an.condition.pct + '%)</div>' +
+                  '<div class="rgc-stat-val" style="color:' + an.condition.color + ';font-size:15px;">' + escapeHtml(an.condition.status) + '</div>' +
+                  '<div class="rgc-stat-sub" style="color:var(--rg-muted,#64748B);">' + escapeHtml(an.condition.note) + '</div>' +
+                '</div>' +
+              '</div>' +
+              condSignalsHtml +
+              '<div class="rgc-priority" style="margin-top:10px;">' +
+                '<span class="rgc-priority-badge">꿀런 추천</span>' +
+                '<div class="rgc-priority-text">' + escapeHtml(br.priorityTask) + '</div>' +
+              '</div>' +
+            '</div>'
+          : '') +
       '</div>';
 
     // 7. Interactive Quick Q&A
@@ -1791,6 +1818,25 @@
         uiState.selectedWorkoutId = btn.getAttribute('data-pick-id');
         uiState.selectedSplitIdx = null;
         renderMainCoachTab();
+      });
+    });
+
+    // Briefing tabs (잘한 점 / 아쉬운 점 / 다음 러닝)
+    el.querySelectorAll('[data-brief-tab]').forEach(function (tabBtn) {
+      tabBtn.addEventListener('click', function () {
+        uiState.activeBriefTab = tabBtn.getAttribute('data-brief-tab') || 'good';
+        renderMainCoachTab();
+      });
+    });
+
+    // Deep analysis accordions
+    el.querySelectorAll('[data-acc-toggle]').forEach(function (accBtn) {
+      accBtn.addEventListener('click', function () {
+        var key = accBtn.getAttribute('data-acc-toggle');
+        if (key && key in uiState.openSections) {
+          uiState.openSections[key] = !uiState.openSections[key];
+          renderMainCoachTab();
+        }
       });
     });
 

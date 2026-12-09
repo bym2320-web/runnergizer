@@ -1153,7 +1153,10 @@ class MainActivity : AppCompatActivity() {
         workoutTitle: String,
         workoutMeta: String,
         ddayLabel: String,
-        badgeText: String
+        badgeText: String,
+        weekKm: String = "",
+        energyText: String = "",
+        sleepText: String = ""
     ) {
         try {
             KkulrunWidgetProvider.saveAndRefresh(
@@ -1162,7 +1165,10 @@ class MainActivity : AppCompatActivity() {
                 workoutTitle,
                 workoutMeta,
                 ddayLabel,
-                badgeText
+                badgeText,
+                weekKm,
+                energyText,
+                sleepText
             )
         } catch (_: Exception) {}
     }

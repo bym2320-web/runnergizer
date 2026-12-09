@@ -726,7 +726,37 @@
 
         var headline = (c && c.headline) ? String(c.headline) : '오늘도 내 페이스로 즐겁게 꿀런! 🐷';
         var badgeText = (c && c.badge) ? String(c.badge) : '오늘의 컨디션';
-        window.RunnergizerNative.updateHomeWidget(headline, workoutTitle, workoutMeta, ddayLabel, badgeText);
+
+        var workouts = Array.isArray(state.workouts) ? state.workouts : [];
+        var now = new Date();
+        var weekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+        var weeklyKm = 0;
+        workouts.forEach(function (w) {
+          if (!w || !w.date) return;
+          var parts = String(w.date).split('-');
+          if (parts.length === 3) {
+            var wd = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+            if (wd >= weekAgo) weeklyKm += Number(w.distanceKm || w.distance || 0);
+          }
+        });
+        var scores = RG.computeReadinessScores();
+        var cond = getTodayConditionState();
+        var weekKmStr = weeklyKm.toFixed(1) + ' km';
+        var energyStr = scores.hasEnergy ? (scores.energyScore + '점 · ' + scores.energyLabel) : '측정 대기';
+        var sleepStr = (cond && cond.sleepHours != null)
+          ? (Number(cond.sleepHours).toFixed(1) + 'h')
+          : (scores.hasSleep ? (scores.sleepScore + '점') : '미연동');
+
+        window.RunnergizerNative.updateHomeWidget(
+          headline,
+          workoutTitle,
+          workoutMeta,
+          ddayLabel,
+          badgeText,
+          weekKmStr,
+          energyStr,
+          sleepStr
+        );
       } catch (_) {}
     },
 
@@ -1068,6 +1098,7 @@
 
     openProfileModal: function () {
       var p = RG.state.profile || {};
+      var themeMode = (RG.state && RG.state.theme === 'dark') ? 'dark' : 'light';
       var html =
         '<div class="rg-modal-close-row">' +
           '<div style="display:flex;align-items:center;gap:10px;">' +
@@ -1080,6 +1111,13 @@
           '<button type="button" class="rg-modal-x" id="rg-prof-close" aria-label="닫기">✕</button>' +
         '</div>' +
         '<form id="rg-profile-form" class="rg-form-grid">' +
+          '<div class="rg-field full">' +
+            '<label>화면 테마 (라이트 / 나이트 모드)</label>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">' +
+              '<button type="button" class="rg-btn ' + (themeMode === 'light' ? 'rg-btn-primary' : 'rg-btn-secondary') + '" data-pf-theme="light" style="height:38px;font-size:12.5px;">☀️ 라이트 모드</button>' +
+              '<button type="button" class="rg-btn ' + (themeMode === 'dark' ? 'rg-btn-primary' : 'rg-btn-secondary') + '" data-pf-theme="dark" style="height:38px;font-size:12.5px;">🌙 나이트 모드</button>' +
+            '</div>' +
+          '</div>' +
           '<div class="rg-field full">' +
             '<label for="pf-nick">러너 별명</label>' +
             '<input id="pf-nick" class="rg-input" type="text" maxlength="16" value="' + escapeAttr(p.nickname || '러너') + '" required>' +
@@ -1133,6 +1171,16 @@
 
       var closeBtn = document.getElementById('rg-prof-close');
       if (closeBtn) closeBtn.addEventListener('click', RG.closeModal);
+
+      document.querySelectorAll('[data-pf-theme]').forEach(function (tBtn) {
+        tBtn.addEventListener('click', function () {
+          var nextMode = tBtn.getAttribute('data-pf-theme') === 'dark' ? 'dark' : 'light';
+          RG.setTheme(nextMode);
+          RG.closeModal();
+          RG.openProfileModal();
+          RG.toast(nextMode === 'dark' ? '🌙 나이트 모드로 전환했어요!' : '☀️ 라이트 모드로 전환했어요!');
+        });
+      });
 
       var autoPbBtn = document.getElementById('rg-auto-pb-btn');
       if (autoPbBtn) {
@@ -1211,6 +1259,34 @@
           RG.toast('프로필 저장 완료 🐷');
         });
       }
+    },
+
+    applyTheme: function (mode) {
+      var next = mode === 'dark' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', next);
+      var metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', next === 'dark' ? '#0B0F17' : '#FC4C02');
+      }
+      var btn = document.getElementById('rg-theme-toggle-btn');
+      if (btn) {
+        btn.textContent = next === 'dark' ? '☀️' : '🌙';
+        btn.setAttribute('title', next === 'dark' ? '라이트 모드로 전환' : '나이트 모드로 전환');
+      }
+    },
+
+    setTheme: function (mode) {
+      var next = mode === 'dark' ? 'dark' : 'light';
+      if (RG.state) RG.state.theme = next;
+      RG.applyTheme(next);
+      RG.save(true);
+    },
+
+    toggleTheme: function () {
+      var cur = (RG.state && RG.state.theme === 'dark') ? 'dark' : 'light';
+      var next = cur === 'dark' ? 'light' : 'dark';
+      RG.setTheme(next);
+      RG.toast(next === 'dark' ? '🌙 나이트 모드로 전환했어요!' : '☀️ 라이트 모드로 전환했어요!');
     },
 
     hasHealthConsent: function () {
@@ -1794,6 +1870,14 @@
       });
     }
 
+    // Theme Toggle Button (Header 🌙 / ☀️)
+    var themeBtn = document.getElementById('rg-theme-toggle-btn');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', function () {
+        RG.toggleTheme();
+      });
+    }
+
     // Profile Avatar Button
     var profBtn = document.getElementById('rg-profile-btn');
     if (profBtn) {
@@ -1822,6 +1906,7 @@
   }
 
   function boot() {
+    RG.applyTheme((RG.state && RG.state.theme === 'dark') ? 'dark' : 'light');
     bindShellControls();
 
     // Ensure correct initial subtabs & active tab

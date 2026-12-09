@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="512x512" href="assets/icons/icon-512.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,800;0,900;1,800;1,900&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
   <link rel="stylesheet" href="css/theme.css">
 </head>
@@ -54,8 +54,42 @@
       </div>
 
       <div class="rg-splash-brand">
-        <h1 class="rg-splash-title">꿀런</h1>
-        <div class="rg-splash-slogan">KKULRUN</div>
+        <div class="rg-splash-logo-lockup" role="img" aria-label="꿀런 KKULRUN">
+          <svg class="rg-kkulrun-wordmark" viewBox="0 0 264 106" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="kkulOrangeGrad" x1="35" y1="41" x2="130" y2="50" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FC4C02"/>
+                <stop offset="58%" stop-color="#FF7A1A"/>
+                <stop offset="100%" stop-color="#FFB020"/>
+              </linearGradient>
+            </defs>
+            <g transform="translate(10, 0) skewX(-8)">
+              <!-- 속도감 스트리크 -->
+              <path d="M12 37 H28" stroke="url(#kkulOrangeGrad)" stroke-width="4.2" stroke-linecap="round" opacity="0.55"/>
+              <path d="M5 47 H25" stroke="url(#kkulOrangeGrad)" stroke-width="5.2" stroke-linecap="round"/>
+              <!-- 꿀 : ㄲ -->
+              <path d="M46 16 H75 V29" class="rg-wm-ink" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M90 16 H119 V29" class="rg-wm-ink" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <!-- 꿀 : ㅜ (시그니처 결승선 테이프 + 꿀방울) -->
+              <path d="M39 41 H126" stroke="url(#kkulOrangeGrad)" stroke-width="9.6" stroke-linecap="round"/>
+              <path d="M82.5 41 V50" stroke="url(#kkulOrangeGrad)" stroke-width="9.6" stroke-linecap="round"/>
+              <!-- 꿀 : ㄹ -->
+              <path d="M52 63 H114 V77 H52 V91 H116" class="rg-wm-ink" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <!-- 런 : ㄹ -->
+              <path d="M144 16 H186 V33 H144 V50 H188" class="rg-wm-ink" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <!-- 런 : ㅓ -->
+              <path d="M200 34 H214" class="rg-wm-ink" stroke-width="9.2" stroke-linecap="round"/>
+              <path d="M214 14 V60" class="rg-wm-ink" stroke-width="9.4" stroke-linecap="round"/>
+              <!-- 런 : ㄴ -->
+              <path d="M154 68 V91 H218" class="rg-wm-ink" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+          </svg>
+          <div class="rg-splash-en-row">
+            <span class="rg-splash-en-line"></span>
+            <span class="rg-splash-slogan">KKULRUN</span>
+            <span class="rg-splash-en-line"></span>
+          </div>
+        </div>
         <p id="splash-sub" class="rg-splash-sub">치타처럼 안 뛰어도 돼, 내 페이스로 꿀런!</p>
       </div>
     </div>
@@ -123,13 +157,32 @@
     <header class="rg-header">
       <button type="button" id="rg-brand-home" class="rg-brand-btn" aria-label="꿀런 홈">
         <img src="assets/icons/icon-192.png" class="rg-brand-icon" alt="꿀런">
-        <span class="rg-brand-name-wrap">
-          <span class="rg-brand-text">꿀런</span>
+        <span class="rg-brand-logo-mini">
+          <svg class="rg-kkulrun-wordmark-sm" viewBox="0 0 264 106" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="kkulOrangeMini" x1="20" y1="30" x2="230" y2="80" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FC4C02"/>
+                <stop offset="100%" stop-color="#FFA31A"/>
+              </linearGradient>
+            </defs>
+            <g transform="translate(10, 0) skewX(-8)">
+              <path d="M46 16 H75 V29" class="rg-wm-ink-header" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M90 16 H119 V29" class="rg-wm-ink-header" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M39 41 H126" stroke="url(#kkulOrangeMini)" stroke-width="10.8" stroke-linecap="round"/>
+              <path d="M82.5 41 V50" stroke="url(#kkulOrangeMini)" stroke-width="10.8" stroke-linecap="round"/>
+              <path d="M52 63 H114 V77 H52 V91 H116" class="rg-wm-ink-header" stroke-width="10.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M144 16 H186 V33 H144 V50 H188" class="rg-wm-ink-header" stroke-width="10.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M200 34 H214" class="rg-wm-ink-header" stroke-width="10.2" stroke-linecap="round"/>
+              <path d="M214 14 V60" class="rg-wm-ink-header" stroke-width="10.5" stroke-linecap="round"/>
+              <path d="M154 68 V91 H218" class="rg-wm-ink-header" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+          </svg>
           <span class="rg-brand-sub">KKULRUN</span>
         </span>
       </button>
 
       <div class="rg-header-actions">
+        <button type="button" id="rg-theme-toggle-btn" class="rg-theme-btn" title="나이트/라이트 모드 전환" aria-label="테마 전환">🌙</button>
         <button type="button" id="rg-header-dday-btn" class="rg-dday-pill" title="목표 대회 보기">
           <span>🎯</span>
           <span id="rg-header-dday">목표 설정</span>

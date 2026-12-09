@@ -38,6 +38,7 @@
     homeGuideOpen: false,
     expandedDayIdx: null,
     swapSourceIdx: null,
+    showControlsPanel: false,
     showZonesPanel: false,
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth(), // 0..11
@@ -1792,7 +1793,11 @@
       '.rg-wp-carbo-item b { display: block; color: #FC4C02; margin-bottom: 2px; font-size: 11px; }',
 
       /* 컨트롤 바 (빈도 + AI 생성 + 페이스/심박존 토글) */
-      '.rg-wp-controls { background: var(--rg-surface, #FFFFFF); border-radius: 18px; padding: 14px; border: 1px solid var(--rg-border-soft, rgba(17,24,39,0.06)); box-shadow: var(--rg-shadow-xs, 0 1px 2px rgba(11,15,23,0.04)); margin-bottom: 14px; }',
+      '.rg-wp-controls { background: var(--rg-surface, #FFFFFF); border-radius: 16px; padding: 12px 14px; border: 1px solid var(--rg-border-soft, rgba(17,24,39,0.06)); box-shadow: var(--rg-shadow-xs, 0 1px 2px rgba(11,15,23,0.04)); margin-bottom: 14px; }',
+      '.rg-wp-ctrl-collapse-head { width: 100%; border: none; background: transparent; padding: 2px 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; font-family: inherit; text-align: left; }',
+      '.rg-wp-ctrl-collapse-title { font-size: 13px; font-weight: 800; color: var(--rg-ink, #111827); }',
+      '.rg-wp-ctrl-collapse-sub { font-size: 11px; font-weight: 600; color: var(--rg-muted, #6B7280); margin-top: 2px; }',
+      '.rg-wp-ctrl-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rg-border-soft, rgba(17,24,39,0.06)); }',
       '.rg-wp-ctrl-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }',
       '.rg-wp-freq-group { display: flex; gap: 5px; }',
       '.rg-wp-freq-btn { border: 1px solid var(--rg-border, #E5E7EB); background: var(--rg-bg, #F5F6F8); color: var(--rg-muted, #4B5563); border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; transition: all 0.15s; }',
@@ -2594,27 +2599,40 @@
       postRaceRecHtml,
 
       '  <div class="rg-wp-controls">',
-      '    <div class="rg-wp-ctrl-top">',
-      '      <span style="font-size:12.5px;font-weight:800;">주간 러닝 횟수</span>',
-      '      <div class="rg-wp-freq-group">' + freqBtns + '</div>',
-      '    </div>',
-      focus !== 'everyday'
+      '    <button type="button" class="rg-wp-ctrl-collapse-head" data-wp-action="toggle-controls">',
+      '      <div>',
+      '        <div class="rg-wp-ctrl-collapse-title">⚙️ 플랜 설정 · 페이스 · 심박존</div>',
+      '        <div class="rg-wp-ctrl-collapse-sub">주 ' + plan.frequency + '회 · ' + (focus === 'everyday' ? '일상 즐런' : (plan.trainingMode === 'double' ? '오전·오후 2부' : '1일 1회')) + ' · 맞춤 재구성</div>',
+      '      </div>',
+      '      <span class="rg-wp-pill rg-wp-pill-orange">' + (uiState.showControlsPanel ? '접기 ▴' : '열기 ▾') + '</span>',
+      '    </button>',
+      uiState.showControlsPanel
         ? [
-            '    <div class="rg-wp-ctrl-top">',
-            '      <span style="font-size:12.5px;font-weight:800;">하루 훈련 방식</span>',
-            '      <div class="rg-wp-freq-group">',
-            '        <button type="button" class="rg-wp-freq-btn ' + (plan.trainingMode !== 'double' ? 'active' : '') + '" data-wp-action="set-mode" data-mode="single">🏃 1일 1회</button>',
-            '        <button type="button" class="rg-wp-freq-btn ' + (plan.trainingMode === 'double' ? 'active' : '') + '" data-wp-action="set-mode" data-mode="double">☀️/🌙 오전·오후 2부</button>',
+            '    <div class="rg-wp-ctrl-body">',
+            '      <div class="rg-wp-ctrl-top">',
+            '        <span style="font-size:12.5px;font-weight:800;">주간 러닝 횟수</span>',
+            '        <div class="rg-wp-freq-group">' + freqBtns + '</div>',
             '      </div>',
+            focus !== 'everyday'
+              ? [
+                  '      <div class="rg-wp-ctrl-top">',
+                  '        <span style="font-size:12.5px;font-weight:800;">하루 훈련 방식</span>',
+                  '        <div class="rg-wp-freq-group">',
+                  '          <button type="button" class="rg-wp-freq-btn ' + (plan.trainingMode !== 'double' ? 'active' : '') + '" data-wp-action="set-mode" data-mode="single">🏃 1일 1회</button>',
+                  '          <button type="button" class="rg-wp-freq-btn ' + (plan.trainingMode === 'double' ? 'active' : '') + '" data-wp-action="set-mode" data-mode="double">☀️/🌙 오전·오후 2부</button>',
+                  '        </div>',
+                  '      </div>'
+                ].join('')
+              : '',
+            '      <button type="button" class="rg-wp-ai-btn" data-wp-action="ai-generate">' + (focus === 'everyday' ? '🌿 이번 주 즐런 루틴 새로 짜기' : '🐷 꿀런 맞춤 주간 플랜 생성') + '</button>',
+            '      <button type="button" class="rg-wp-zones-toggle" data-wp-action="toggle-zones">',
+            '        <span>🎯 내 목표 페이스 · 나이별 심박존(Z1~Z5) 보기</span>',
+            '        <span>' + (uiState.showZonesPanel ? '▴' : '▾') + '</span>',
+            '      </button>',
+            zonesPanelHtml,
             '    </div>'
           ].join('')
         : '',
-      '    <button type="button" class="rg-wp-ai-btn" data-wp-action="ai-generate">' + (focus === 'everyday' ? '🌿 이번 주 즐런 루틴 새로 짜기' : '🐷 꿀런 맞춤 주간 플랜 생성') + '</button>',
-      '    <button type="button" class="rg-wp-zones-toggle" data-wp-action="toggle-zones">',
-      '      <span>🎯 내 목표 페이스 · 나이별 심박존(Z1~Z5) 보기</span>',
-      '      <span>' + (uiState.showZonesPanel ? '▴' : '▾') + '</span>',
-      '    </button>',
-      zonesPanelHtml,
       '  </div>',
 
       '  <div class="rg-wp-section-title">',
@@ -2700,6 +2718,11 @@
 
         case 'ai-generate':
           autoGeneratePlan();
+          break;
+
+        case 'toggle-controls':
+          uiState.showControlsPanel = !uiState.showControlsPanel;
+          renderPlanWeeklyView();
           break;
 
         case 'toggle-zones':

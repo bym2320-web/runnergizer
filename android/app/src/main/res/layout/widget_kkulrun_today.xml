@@ -4,13 +4,14 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_kkulrun"
+    android:gravity="center_vertical"
     android:orientation="vertical"
     android:paddingLeft="14dp"
-    android:paddingTop="12dp"
+    android:paddingTop="10dp"
     android:paddingRight="14dp"
-    android:paddingBottom="12dp">
+    android:paddingBottom="10dp">
 
-    <!-- 상단: 꿀런 브랜드 + D-Day 필 -->
+    <!-- 1행: 꿀런 브랜드 + 상태 + D-Day 필 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -19,18 +20,18 @@
 
         <ImageView
             android:id="@+id/iv_widget_icon"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:contentDescription="@string/app_name"
             android:src="@mipmap/ic_launcher" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="5dp"
             android:text="꿀런"
             android:textColor="#111827"
-            android:textSize="14sp"
+            android:textSize="13.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -51,44 +52,144 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_pill_orange"
-            android:paddingLeft="9dp"
-            android:paddingTop="3dp"
-            android:paddingRight="9dp"
-            android:paddingBottom="3dp"
+            android:paddingLeft="8dp"
+            android:paddingTop="2dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="2dp"
             android:text="🌿 즐런"
             android:textColor="#FC4C02"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- 중앙: 오늘의 3초 결론 한마디 -->
+    <!-- 2행: 오늘의 한마디 (불필요한 빈 여백 없이 콤팩트) -->
     <TextView
         android:id="@+id/tv_widget_headline"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp"
-        android:layout_weight="1"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
         android:ellipsize="end"
-        android:gravity="center_vertical"
-        android:lineSpacingMultiplier="1.15"
+        android:lineSpacingMultiplier="1.12"
         android:maxLines="2"
         android:text="오늘도 부담 없이 내 페이스로 즐겁게 달려보자 🐷"
         android:textColor="#111827"
-        android:textSize="13.5sp"
+        android:textSize="13sp"
         android:textStyle="bold" />
 
-    <!-- 하단: 오늘 훈련 요약 바 -->
+    <!-- 3행 (2줄 이상 크기일 때 표시): 이번 주 거리 · 에너지 · 수면 3대 핵심 지표 -->
     <LinearLayout
+        android:id="@+id/ll_widget_metrics"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_metric_bg"
+            android:orientation="vertical"
+            android:paddingLeft="8dp"
+            android:paddingTop="5dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="5dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="이번 주"
+                android:textColor="#6B7280"
+                android:textSize="9.5sp" />
+
+            <TextView
+                android:id="@+id/tv_widget_week_km"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="0.0 km"
+                android:textColor="#FC4C02"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_metric_bg"
+            android:orientation="vertical"
+            android:paddingLeft="8dp"
+            android:paddingTop="5dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="5dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="에너지"
+                android:textColor="#6B7280"
+                android:textSize="9.5sp" />
+
+            <TextView
+                android:id="@+id/tv_widget_energy"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="측정 대기"
+                android:textColor="#111827"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/widget_metric_bg"
+            android:orientation="vertical"
+            android:paddingLeft="8dp"
+            android:paddingTop="5dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="5dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="수면"
+                android:textColor="#6B7280"
+                android:textSize="9.5sp" />
+
+            <TextView
+                android:id="@+id/tv_widget_sleep"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="미연동"
+                android:textColor="#111827"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 4행: 오늘 훈련 요약 바 -->
+    <LinearLayout
+        android:id="@+id/ll_widget_workout_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="7dp"
         android:background="@drawable/widget_metric_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingLeft="10dp"
-        android:paddingTop="7dp"
+        android:paddingTop="6dp"
         android:paddingRight="10dp"
-        android:paddingBottom="7dp">
+        android:paddingBottom="6dp">
 
         <TextView
             android:id="@+id/tv_widget_workout_title"
@@ -99,7 +200,7 @@
             android:maxLines="1"
             android:text="오늘 훈련 확인하기"
             android:textColor="#1F2937"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -111,7 +212,7 @@
             android:maxLines="1"
             android:text="앱 열기 →"
             android:textColor="#FC4C02"
-            android:textSize="11.5sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>
