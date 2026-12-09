@@ -140,23 +140,35 @@ def parse_reg_period(raw: str) -> Tuple[str, str, str]:
     return "", "", cleaned[:40]
 
 
-def normalize_region(area_raw: str, venue: str, name: str) -> str:
-    combined = f"{area_raw} {venue} {name}"
-    if re.search(r"서울|경기|인천|고양|수원|성남|용인|부천|안산|김포|파주|하남|양평|광명|화성|의정부|남양주|시흥|구리", combined):
-        return "수도권"
-    if re.search(r"강원|춘천|강릉|속초|원주|평창|태백|삼척|철원|대관령|인제|홍천|양양|정선|동해|고성", combined):
-        return "강원"
-    if re.search(r"대전|세종|충남|충북|충청|청주|천안|충주|제천|보령|공주|금산|음성|아산|당진|서산|논산|부여|태안", combined):
-        return "충청"
-    if re.search(r"부산|대구|울산|경남|경북|영남|경주|밀양|합천|창원|창녕|구미|포항|안동|영주|문경|상주|김천|거제|진주|양산|영덕|통영|사천|김해|남해|거창|청송|의성", combined):
-        return "영남"
-    if re.search(r"광주|전남|전북|호남|여수|전주|군산|순천|나주|광양|구례|보성|무주|영암|영광|고흥|목포|익산|정읍|남원|완주|담양|해남|신안|고창|부안", combined):
-        return "호남"
-    if re.search(r"제주|서귀포|한라산|성산", combined):
+def _match_region_text(text: str) -> Optional[str]:
+    if not text:
+        return None
+    if re.search(r"제주|서귀포|한라산|성산", text):
         return "제주"
-    if re.search(r"해외|일본|도쿄|미국|보스턴|뉴욕|시카고|런던|베를린|시드니", combined):
+    if re.search(r"강원|춘천|강릉|속초|원주|평창|태백|삼척|철원|대관령|인제|홍천|양양|정선|동해|고성", text):
+        return "강원"
+    if re.search(r"대전|세종|충남|충북|충청|청주|천안|충주|제천|보령|공주|금산|음성|아산|당진|서산|논산|부여|태안", text):
+        return "충청"
+    if re.search(r"부산|대구|울산|경남|경북|영남|경주|밀양|합천|창원|창녕|구미|포항|안동|영주|문경|상주|김천|거제|진주|양산|영덕|통영|사천|김해|남해|거창|청송|의성", text):
+        return "영남"
+    if re.search(r"광주|전남|전북|호남|여수|전주|군산|순천|나주|광양|구례|보성|무주|영암|영광|고흥|목포|익산|정읍|남원|완주|담양|해남|신안|고창|부안|화순", text):
+        return "호남"
+    if re.search(r"서울|경기도?|인천|고양|수원|성남|용인|부천|안산|김포|파주|하남|양평|광명|화성|의정부|남양주|시흥|구리", text) and not re.search(r"경기장", text):
+        return "수도권"
+    if re.search(r"서울|경기(?!장)|인천|고양|수원|성남|용인|부천|안산|김포|파주|하남|양평|광명|화성|의정부|남양주|시흥|구리", text):
+        return "수도권"
+    if re.search(r"해외|일본|도쿄|미국|보스턴|뉴욕|시카고|런던|베를린|시드니", text):
         return "해외"
-    return "수도권"
+    return None
+
+
+def normalize_region(area_raw: str, venue: str, name: str) -> str:
+    return (
+        _match_region_text(area_raw)
+        or _match_region_text(venue)
+        or _match_region_text(name)
+        or "수도권"
+    )
 
 
 def normalize_distances(course_raw: str, name: str) -> List[str]:
