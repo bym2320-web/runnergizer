@@ -1480,12 +1480,27 @@
 
   function runSplashAnimation(forceWelcome) {
     _splashDone = false;
+    var splash = document.getElementById('screen-splash');
+    var introImg = document.getElementById('rg-splash-intro-anim');
     var pctMeta = document.getElementById('splash-meta-pct');
     var bar = document.getElementById('splash-bar');
     var sub = document.getElementById('splash-sub');
 
+    var hasIntroAnim = Boolean(window.RG_INTRO_WEBP && String(window.RG_INTRO_WEBP).indexOf('data:image/webp;base64,') === 0);
+    if (splash && introImg) {
+      if (hasIntroAnim) {
+        splash.classList.add('has-intro-anim');
+        introImg.classList.remove('rg-hidden');
+        introImg.src = '';
+        introImg.src = window.RG_INTRO_WEBP;
+      } else {
+        splash.classList.remove('has-intro-anim');
+        introImg.classList.add('rg-hidden');
+      }
+    }
+
     var isReturning = !forceWelcome && Boolean(RG.state.onboardingDone || RG.state.hasEnteredApp);
-    var duration = isReturning ? 1220 : 1380;
+    var duration = hasIntroAnim ? (isReturning ? 3150 : 3550) : (isReturning ? 1220 : 1380);
     var startTs = null;
 
     function tick(ts) {

@@ -148,6 +148,64 @@ img {
   pointer-events: none;
 }
 
+/* Bright Sunlit Studio Theme when Animated Intro WebP is Active */
+#screen-splash.has-intro-anim {
+  background: radial-gradient(circle at 50% 44%, #FAF7F2 0%, #F3EEE5 62%, #ECE5D9 100%);
+  color: #111827;
+}
+#screen-splash.has-intro-anim .rg-splash-glow-1,
+#screen-splash.has-intro-anim .rg-splash-glow-2,
+#screen-splash.has-intro-anim .rg-splash-streaks,
+#screen-splash.has-intro-anim .rg-splash-mascot-wrap {
+  display: none !important;
+}
+#screen-splash.has-intro-anim .rg-splash-pill {
+  background: rgba(252, 76, 2, 0.1);
+  border-color: rgba(252, 76, 2, 0.24);
+  color: #EA580C;
+}
+#screen-splash.has-intro-anim .rg-skip-btn {
+  background: rgba(17, 24, 39, 0.07);
+  border-color: rgba(17, 24, 39, 0.12);
+  color: #374151;
+}
+#screen-splash.has-intro-anim .rg-splash-stage {
+  max-width: min(100%, 420px);
+}
+#screen-splash.has-intro-anim .rg-splash-center {
+  gap: 14px;
+}
+.rg-splash-intro-anim {
+  width: 100%;
+  max-width: 396px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 28px;
+  -webkit-mask-image: radial-gradient(ellipse 92% 90% at 50% 50%, #000 72%, transparent 100%);
+  mask-image: radial-gradient(ellipse 92% 90% at 50% 50%, #000 72%, transparent 100%);
+  pointer-events: none;
+}
+#screen-splash.has-intro-anim .rg-splash-title {
+  color: #111827;
+  background: none;
+  -webkit-text-fill-color: #111827;
+}
+#screen-splash.has-intro-anim .rg-splash-slogan {
+  color: #FC4C02;
+}
+#screen-splash.has-intro-anim .rg-splash-sub {
+  color: #4B5563;
+}
+#screen-splash.has-intro-anim .rg-splash-bar-track {
+  background: rgba(17, 24, 39, 0.1);
+}
+#screen-splash.has-intro-anim .rg-splash-meta {
+  color: #6B7280;
+}
+#screen-splash.has-intro-anim .rg-splash-meta-pct {
+  color: #FC4C02;
+}
+
 .rg-splash-glow-1 {
   position: absolute;
   top: 46%;

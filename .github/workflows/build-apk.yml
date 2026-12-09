@@ -33,6 +33,23 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Generate Lightweight Animated WebP Splash Intro (ffmpeg)
+        run: |
+          RAW_MP4="꿀런 이미지/kkulrun_intro_raw.mp4"
+          if [ -f "$RAW_MP4" ]; then
+            if ! command -v ffmpeg >/dev/null 2>&1; then
+              sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+            fi
+            ffmpeg -y -i "$RAW_MP4" -t 3.55 \
+              -vf "crop=trunc(in_w*0.74/2)*2:in_h:trunc(in_w*0.13/2)*2:0,scale=480:-2:flags=lanczos,fps=18" \
+              -c:v libwebp_anim -lossless 0 -compression_level 5 -q:v 72 -loop 1 -an \
+              /tmp/intro.webp
+            ls -lh /tmp/intro.webp
+            B64=$(base64 -w 0 /tmp/intro.webp)
+            printf 'window.RG_INTRO_WEBP = "data:image/webp;base64,%s";\n' "$B64" > www/js/intro-data.js
+            ls -lh www/js/intro-data.js
+          fi
+
       - name: Sync Web Assets & Inject Automatic OTA Manifest URL
         run: |
           rm -rf android/app/src/main/assets/www
