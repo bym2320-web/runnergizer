@@ -458,14 +458,35 @@
       if (cond.mood === 'good') energy += 10;
       else if (cond.mood === 'tired') energy -= 14;
 
+      var hasEnergy = hasSleep || workouts.length > 0 || recentRaceDays !== null ||
+        cond.restingHr != null || cond.hrvMs != null || Boolean(cond.mood);
+
+      if (!hasEnergy) {
+        return {
+          energyScore: null,
+          energyLabel: '측정 대기',
+          energySub: '연동·체크 필요',
+          hasEnergy: false,
+          sleepScore: sleepScore,
+          sleepLabel: sleepLabel,
+          sleepSub: sleepSub,
+          hasSleep: hasSleep
+        };
+      }
+
       energy = Math.max(32, Math.min(99, Math.round(energy)));
       var energyLabel = energy >= 82 ? '충만' : (energy >= 66 ? '양호' : '회복 중');
-      var energySub = hasSleep ? '수면·활동 반영' : (recentRaceDays !== null ? '완주 회복 반영' : '컨디션·활동 반영');
+      var energySub = hasSleep
+        ? '수면·활동 반영'
+        : (recentRaceDays !== null
+          ? '완주 회복 반영'
+          : (workouts.length > 0 ? '활동·컨디션 반영' : '컨디션 체크 반영'));
 
       return {
         energyScore: energy,
         energyLabel: energyLabel,
         energySub: energySub,
+        hasEnergy: true,
         sleepScore: sleepScore,
         sleepLabel: sleepLabel,
         sleepSub: sleepSub,
@@ -506,8 +527,31 @@
       }
 
       var scores = RG.computeReadinessScores();
-      var energyTagCls = scores.energyScore >= 80 ? 'tone-good' : (scores.energyScore < 62 ? 'tone-low' : '');
-      var energyBarCls = scores.energyScore >= 80 ? 'tone-good' : '';
+      var energyTagCls = scores.hasEnergy ? (scores.energyScore >= 80 ? 'tone-good' : (scores.energyScore < 62 ? 'tone-low' : '')) : 'tone-muted';
+      var energyBarCls = (scores.hasEnergy && scores.energyScore >= 80) ? 'tone-good' : '';
+      var energyCardHtml = scores.hasEnergy
+        ? '<div class="rg-score-mini">' +
+            '<div class="rg-score-mini-top">' +
+              '<span class="rg-score-mini-kicker">⚡ 에너지 점수</span>' +
+              '<span class="rg-score-mini-tag ' + energyTagCls + '">' + escapeHtml(scores.energyLabel) + '</span>' +
+            '</div>' +
+            '<div class="rg-score-mini-val-row">' +
+              '<span class="rg-score-mini-val">' + scores.energyScore + '<small>점</small></span>' +
+              '<span class="rg-score-mini-sub">' + escapeHtml(scores.energySub) + '</span>' +
+            '</div>' +
+            '<div class="rg-score-bar-track"><div class="rg-score-bar-fill energy ' + energyBarCls + '" style="width:' + scores.energyScore + '%;"></div></div>' +
+          '</div>'
+        : '<button type="button" class="rg-score-mini is-clickable" id="rg-open-energy-sync">' +
+            '<div class="rg-score-mini-top">' +
+              '<span class="rg-score-mini-kicker">⚡ 에너지 점수</span>' +
+              '<span class="rg-score-mini-tag tone-muted">연동 →</span>' +
+            '</div>' +
+            '<div class="rg-score-mini-val-row">' +
+              '<span class="rg-score-mini-val" style="font-size:14px;color:var(--rg-muted);">측정 대기</span>' +
+            '</div>' +
+            '<div class="rg-score-bar-track"><div class="rg-score-bar-fill energy" style="width:0%;"></div></div>' +
+          '</button>';
+
       var sleepCardHtml = scores.hasSleep
         ? '<div class="rg-score-mini">' +
             '<div class="rg-score-mini-top">' +
@@ -533,17 +577,7 @@
 
       var scoreGridHtml =
         '<div class="rg-score-grid">' +
-          '<div class="rg-score-mini">' +
-            '<div class="rg-score-mini-top">' +
-              '<span class="rg-score-mini-kicker">⚡ 에너지 점수</span>' +
-              '<span class="rg-score-mini-tag ' + energyTagCls + '">' + escapeHtml(scores.energyLabel) + '</span>' +
-            '</div>' +
-            '<div class="rg-score-mini-val-row">' +
-              '<span class="rg-score-mini-val">' + scores.energyScore + '<small>점</small></span>' +
-              '<span class="rg-score-mini-sub">' + escapeHtml(scores.energySub) + '</span>' +
-            '</div>' +
-            '<div class="rg-score-bar-track"><div class="rg-score-bar-fill energy ' + energyBarCls + '" style="width:' + scores.energyScore + '%;"></div></div>' +
-          '</div>' +
+          energyCardHtml +
           sleepCardHtml +
         '</div>';
 
@@ -587,7 +621,15 @@
           '</button>' +
         '</div>';
 
-      // Bind sleep sync shortcut when sleep not synced yet
+      // Bind energy/sleep sync shortcuts when not synced yet
+      var energySyncBtn = container.querySelector('#rg-open-energy-sync');
+      if (energySyncBtn) {
+        energySyncBtn.addEventListener('click', function () {
+          RG.navigate('gear');
+          applySubTab('gear', 'sync');
+          RG.toast('워치를 연동하거나 홈에서 오늘 컨디션을 누르면 에너지 점수가 계산돼요!');
+        });
+      }
       var sleepSyncBtn = container.querySelector('#rg-open-sleep-sync');
       if (sleepSyncBtn) {
         sleepSyncBtn.addEventListener('click', function () {
