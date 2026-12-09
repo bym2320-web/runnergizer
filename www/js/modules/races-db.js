@@ -11,14 +11,16 @@
 
   const MODULE_NAME = 'race-manager';
   const SLOT_ID = 'slot-plan-races';
+  const LIVE_FEED_URL = 'https://raw.githubusercontent.com/bym2320-web/runnergizer/main/www/data/korea-races.json';
+  const PAGES_FEED_URL = 'https://bym2320-web.github.io/runnergizer/data/korea-races.json';
   const DEFAULT_FEED_URL = 'data/korea-races.json';
   const STORAGE_KEY = 'rg_races_manager_v1';
-  const FEED_SCHEMA_VERSION = '2026.12.3';
+  const FEED_SCHEMA_VERSION = '2026.12.verified-v1';
 
   const REGIONS = ['전체', '수도권', '강원', '충청', '영남', '호남', '제주', '해외'];
-  const DISTANCES = ['전체', '10K', '하프', '풀', '5K'];
+  const DISTANCES = ['전체', '10K', '하프', '풀', '5K', '트레일'];
   const VALID_REGIONS = ['수도권', '강원', '충청', '영남', '호남', '제주', '해외'];
-  const VALID_DISTANCES = ['풀', '하프', '10K', '5K'];
+  const VALID_DISTANCES = ['풀', '하프', '10K', '5K', '트레일'];
   const VALID_STATUSES = ['접수중', '접수예정', '마감'];
   const WEEKDAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -26,7 +28,8 @@
     '풀': 42.195,
     '하프': 21.0975,
     '10K': 10,
-    '5K': 5
+    '5K': 5,
+    '트레일': 21.0975
   };
 
   const TIME_PRESETS = {
@@ -57,150 +60,9 @@
   };
 
   /* ==========================================================================
-     1. 내장 마라톤 대회 DB (www/data/korea-races.json 과 100% 동일 유지 — 117개 팩트체크)
+     1. 공식 확정 대회 전용 (추정·미확정 임의 일정 없음 — 매일 오전 8시 자동 갱신 피드 사용)
      ========================================================================== */
-  const BUILTIN_RACES = [
-    // 1월 (8개)
-    { id: 'daejeon-bare-body', name: '대전 선양 맨몸마라톤', date: '2027-01-01', regOpenDate: '2026-10-28', month: 1, region: '충청', venue: '대전 엑스포과학공원 물빛광장·갑천변 (7K 단일)', distances: ['5K'], status: '접수중', url: 'https://www.djrun.co.kr', isMajor: false },
-    { id: 'daegu-newyear-bare', name: '대구 전국새해알몸마라톤', date: '2027-01-03', regOpenDate: '2026-10-25', month: 1, region: '영남', venue: '대구 두류공원 2·28 자유광장', distances: ['10K', '5K'], status: '접수중', url: 'https://www.daegutf.co.kr', isMajor: false },
-    { id: 'hangang-winter-run', name: '한강 새해맞이 일출 마라톤', date: '2027-01-09', regOpenDate: '2026-10-26', month: 1, region: '수도권', venue: '여의도한강공원 이벤트광장', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.run1080.com', isMajor: false },
-    { id: 'yeosu-ocean-marathon', name: '여수해양마라톤', date: '2027-01-10', regOpenDate: '2026-10-17', month: 1, region: '호남', venue: '전남 여수 진남경기장 일원', distances: ['풀', '하프', '10K', '5K'], status: '접수중', url: 'https://www.yeosumarathon.com', isMajor: true },
-    { id: 'jecheon-uirimji-bare', name: '제천 의림지 알몸마라톤', date: '2027-01-10', regOpenDate: '2026-10-17', month: 1, region: '충청', venue: '제천 의림지 삼한초록길', distances: ['10K', '5K'], status: '접수중', url: 'https://www.kormarathon.com', isMajor: false },
-    { id: 'busan-nakdong-winter', name: '부산 낙동강 신년 마라톤', date: '2027-01-17', regOpenDate: '2026-11-13', month: 1, region: '영남', venue: '부산 삼락생태공원', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.busanmarathon.or.kr', isMajor: false },
-    { id: 'seogwipo-winter-run', name: '서귀포 유채꽃 신년 마라톤', date: '2027-01-24', regOpenDate: '2026-11-15', month: 1, region: '제주', venue: '제주월드컵경기장 일원', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.jejumara.com', isMajor: false },
-    { id: 'incheon-ara-newyear', name: '인천 아라뱃길 신년 마라톤', date: '2027-01-31', regOpenDate: '2026-11-17', month: 1, region: '수도권', venue: '정서진 아라타워 일원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.aramarathon.com', isMajor: false },
-
-    // 2월 (9개)
-    { id: 'musimcheon-marathon', name: '청주 무심천 마라톤', date: '2027-02-14', regOpenDate: '2026-11-26', month: 2, region: '충청', venue: '청주 무심천 롤러스케이트장', distances: ['풀', '하프', '10K', '5K'], status: '접수중', url: 'https://www.cjmarathon.com', isMajor: false },
-    { id: 'boryeong-mud-winter', name: '보령 머드 임해마라톤', date: '2027-02-14', regOpenDate: '2026-11-21', month: 2, region: '충청', venue: '대천해수욕장 머드광장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.brmarathon.com', isMajor: false },
-    { id: 'jeju-seongsan-run', name: '제주 겨울바다 성산일출 마라톤', date: '2027-02-20', regOpenDate: '2026-12-17', month: 2, region: '제주', venue: '성산일출봉 해안도로 일원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.jejumarathon.com', isMajor: false },
-    { id: 'goguryeo-marathon', name: '고구려 마라톤', date: '2027-02-21', regOpenDate: '2026-11-23', month: 2, region: '수도권', venue: '뚝섬한강공원 수변마당 (풀·32K·하프·10K)', distances: ['풀', '하프', '10K'], status: '접수중', url: 'https://www.goguryeorun.com', isMajor: true },
-    { id: 'miryang-arirang', name: '밀양아리랑 마라톤', date: '2027-02-21', regOpenDate: '2026-11-23', month: 2, region: '영남', venue: '밀양종합운동장 일원', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.miryangmarathon.kr', isMajor: true },
-    { id: 'suwon-gyeonggi-half', name: '경기수원국제하프마라톤', date: '2027-02-21', regOpenDate: '2026-11-23', month: 2, region: '수도권', venue: '수원종합운동장 주경기장', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.ggmarathon.com', isMajor: true },
-    { id: 'challenge-race-seoul', name: '챌린지레이스 서울', date: '2027-02-21', regOpenDate: '2026-11-28', month: 2, region: '수도권', venue: '잠실종합운동장~한강 코스', distances: ['풀', '하프', '10K'], status: '접수중', url: 'https://www.challengerace.co.kr', isMajor: false },
-    { id: 'daegu-marathon', name: '대구마라톤', date: '2027-02-28', regOpenDate: '2026-10-26', month: 2, region: '영남', venue: '대구 국채보상운동기념공원 및 시내 순환코스', distances: ['풀', '10K', '5K'], status: '접수중', url: 'https://daegumarathon.daegu.go.kr', isMajor: true },
-    { id: 'changnyeong-bugok', name: '창녕 부곡온천 마라톤', date: '2027-02-28', regOpenDate: '2026-12-20', month: 2, region: '영남', venue: '부곡온천 스포츠파크', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.cngmarathon.com', isMajor: false },
-
-    // 3월 (12개)
-    { id: 'samiljeol-marathon', name: '3·1절 기념 전국 마라톤', date: '2027-03-01', regOpenDate: '2026-12-16', month: 3, region: '수도권', venue: '서울 뚝섬한강공원 수변무대', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.31marathon.com', isMajor: false },
-    { id: 'gumi-parkchunghee', name: '구미 박정희 마라톤', date: '2027-03-01', regOpenDate: '2026-12-01', month: 3, region: '영남', venue: '구미시민운동장·낙동강체육공원', distances: ['풀', '하프', '10K', '5K'], status: '접수중', url: 'https://www.gumimarathon.com', isMajor: true },
-    { id: 'major-tokyo', name: '도쿄 마라톤 (World Major)', date: '2027-03-07', regOpenDate: '2026-08-19', month: 3, region: '해외', venue: '일본 도쿄 도청 ~ 도쿄역', distances: ['풀'], status: '마감', url: 'https://www.marathon.tokyo/en/', isMajor: true },
-    { id: 'geumsan-insam-spring', name: '금산 인삼 웰빙 마라톤', date: '2027-03-13', regOpenDate: '2027-01-07', month: 3, region: '충청', venue: '충남 금산세계인삼엑스포주차장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.grsports.or.kr', isMajor: false },
-    { id: 'gwangyang-maehwa', name: '광양 매화 마라톤', date: '2027-03-14', regOpenDate: '2027-01-03', month: 3, region: '호남', venue: '광양공설운동장~섬진강변', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.gymarathon.com', isMajor: false },
-    { id: 'gurye-sansuyu', name: '구례 산수유꽃 마라톤', date: '2027-03-14', regOpenDate: '2026-12-29', month: 3, region: '호남', venue: '구례공설운동장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.guryemarathon.com', isMajor: false },
-    { id: 'seoul-marathon-donga', name: '서울마라톤 (동아마라톤)', date: '2027-03-21', regOpenDate: '2026-10-12', month: 3, region: '수도권', venue: '광화문광장(풀) · 잠실종합운동장(10K)', distances: ['풀', '10K'], status: '마감', url: 'https://seoul-marathon.com', isMajor: true },
-    { id: 'incheon-intl-half', name: '인천국제하프마라톤', date: '2027-03-21', regOpenDate: '2026-12-21', month: 3, region: '수도권', venue: '인천문학경기장', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.incheonmarathon.co.kr', isMajor: true },
-    { id: 'gimpo-hangang-marathon', name: '김포 한강 마라톤', date: '2027-03-21', regOpenDate: '2027-01-15', month: 3, region: '수도권', venue: '김포종합운동장 일원', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.gimpomarathon.com', isMajor: false },
-    { id: 'chuncheon-lake-spring', name: '춘천 호반 봄 마라톤', date: '2027-03-27', regOpenDate: '2027-01-16', month: 3, region: '강원', venue: '춘천 송암스포츠타운', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.cclakerun.com', isMajor: false },
-    { id: 'ulsan-taehwagang', name: '울산 태화강 마라톤', date: '2027-03-27', regOpenDate: '2026-12-27', month: 3, region: '영남', venue: '울산 태화강 국가정원 야외공연장', distances: ['풀', '하프', '10K', '5K'], status: '접수중', url: 'https://www.usmarathon.com', isMajor: true },
-    { id: 'hapcheon-cherry', name: '합천 벚꽃 마라톤', date: '2027-03-28', regOpenDate: '2026-12-28', month: 3, region: '영남', venue: '합천공설운동장·백리벚꽃길 일원', distances: ['풀', '하프', '10K', '5K'], status: '접수중', url: 'https://www.hcmarathon.co.kr', isMajor: true },
-
-    // 4월 (17개)
-    { id: 'gyeongju-cherry', name: '경주 벚꽃 마라톤', date: '2027-04-03', regOpenDate: '2026-12-29', month: 4, region: '영남', venue: '경주 보문관광단지 보덕동 헬기장', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.cherrymarathon.com', isMajor: true },
-    { id: 'gunsan-saemangeum', name: '군산 새만금 국제마라톤', date: '2027-04-04', regOpenDate: '2027-01-04', month: 4, region: '호남', venue: '군산월명종합경기장 및 시내 일원', distances: ['풀', '하프', '10K', '5K'], status: '접수중', url: 'https://www.gunsanmarathon.com', isMajor: true },
-    { id: 'goyang-half', name: '고양특례시 하프마라톤', date: '2027-04-04', regOpenDate: '2027-01-24', month: 4, region: '수도권', venue: '고양종합운동장', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.goyangmarathon.com', isMajor: false },
-    { id: 'yeongju-sobaeksan', name: '영주 소백산 마라톤', date: '2027-04-04', regOpenDate: '2027-01-04', month: 4, region: '영남', venue: '영주시민운동장·선비촌 순환코스', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://sobaekmarathon.go.kr', isMajor: true },
-    { id: 'jeju-mbc-intl', name: '제주 MBC 국제평화마라톤', date: '2027-04-04', regOpenDate: '2027-01-14', month: 4, region: '제주', venue: '한림종합운동장 해안도로', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.jejumbcmarathon.com', isMajor: false },
-    { id: 'yeouido-cherry-run', name: '여의도 벚꽃 마라톤', date: '2027-04-10', regOpenDate: '2027-01-15', month: 4, region: '수도권', venue: '여의도한강공원 물빛무대', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.yeouidorun.com', isMajor: false },
-    { id: 'hanam-misa-run', name: '하남 미사강변 마라톤', date: '2027-04-11', regOpenDate: '2027-02-05', month: 4, region: '수도권', venue: '하남 미사경정공원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.hanamrun.com', isMajor: false },
-    { id: 'yeongam-cherry-marathon', name: '영암 왕인박사 벚꽃 마라톤', date: '2027-04-11', regOpenDate: '2027-01-31', month: 4, region: '호남', venue: '영암 왕인박사유적지 일원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.yamarathon.com', isMajor: false },
-    { id: 'gijang-sea-marathon', name: '부산 기장 바다 마라톤', date: '2027-04-11', regOpenDate: '2027-01-26', month: 4, region: '영남', venue: '기장 임랑해수욕장 일원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.gijangmarathon.com', isMajor: false },
-    { id: 'seongnam-tancheon', name: '성남 탄천 마라톤', date: '2027-04-18', regOpenDate: '2027-01-28', month: 4, region: '수도권', venue: '성남종합운동장~탄천', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.snmarathon.com', isMajor: false },
-    { id: 'sejong-lake-marathon', name: '세종시 복숭아꽃 마라톤', date: '2027-04-18', regOpenDate: '2027-01-23', month: 4, region: '충청', venue: '세종호수공원 일원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.sejongmarathon.com', isMajor: false },
-    { id: 'major-boston', name: '보스턴 마라톤 (World Major)', date: '2027-04-19', regOpenDate: '2026-09-16', month: 4, region: '해외', venue: '미국 홉킨턴 ~ 보스턴 보일스턴가', distances: ['풀'], status: '마감', url: 'https://www.baa.org', isMajor: true },
-    { id: 'samcheok-hwangyoungcho', name: '삼척 황영조 국제마라톤', date: '2027-04-24', regOpenDate: '2027-01-24', month: 4, region: '강원', venue: '삼척 엑스포광장~새천년해안도로', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.samcheokmarathon.com', isMajor: true },
-    { id: 'seoul-half-marathon', name: '서울하프마라톤 (조선일보)', date: '2027-04-25', regOpenDate: '2027-01-10', month: 4, region: '수도권', venue: '광화문광장 ~ 상암월드컵공원', distances: ['하프', '10K'], status: '접수중', url: 'https://www.seoulhalfmarathon.com', isMajor: true },
-    { id: 'eumseong-bankimoon', name: '음성 반기문 마라톤', date: '2027-04-25', regOpenDate: '2027-02-04', month: 4, region: '충청', venue: '충북 음성종합운동장', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.bkm.or.kr', isMajor: false },
-    { id: 'pohang-haebyeon', name: '포항 해변 마라톤', date: '2027-04-25', regOpenDate: '2027-01-30', month: 4, region: '영남', venue: '포항 영일대해수욕장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.phmarathon.com', isMajor: false },
-    { id: 'major-london', name: '런던 마라톤 (World Major)', date: '2027-04-25', regOpenDate: '2026-08-28', month: 4, region: '해외', venue: '영국 런던 그리니치 ~ 더 몰', distances: ['풀'], status: '마감', url: 'https://www.tcslondonmarathon.com', isMajor: true },
-
-    // 5월 (11개)
-    { id: 'boseong-greentea', name: '보성 녹차 마라톤', date: '2027-05-01', regOpenDate: '2027-01-31', month: 5, region: '호남', venue: '보성공설운동장', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.boseongmarathon.com', isMajor: true },
-    { id: 'seoul-women-marathon', name: '서울 여성마라톤', date: '2027-05-08', regOpenDate: '2027-02-22', month: 5, region: '수도권', venue: '상암월드컵공원 평화광장', distances: ['10K', '5K'], status: '접수예정', url: 'https://www.womenmarathon.co.kr', isMajor: false },
-    { id: 'bucheon-boksa', name: '부천 복사골 마라톤', date: '2027-05-09', regOpenDate: '2027-02-18', month: 5, region: '수도권', venue: '부천종합운동장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.bcmarathon.com', isMajor: false },
-    { id: 'mirun-busan', name: '아디다스 마이런 부산', date: '2027-05-09', regOpenDate: '2027-02-23', month: 5, region: '영남', venue: '벡스코 ~ 광안대교 ~ 광안리', distances: ['10K'], status: '접수예정', url: 'https://www.mirunbusan.com', isMajor: true },
-    { id: 'daejeon-bbangbbang', name: '대전 빵빵런', date: '2027-05-15', regOpenDate: '2027-03-11', month: 5, region: '충청', venue: '대전 엑스포과학공원 갑천변', distances: ['10K', '5K'], status: '접수예정', url: 'https://www.bbangrun.com', isMajor: false },
-    { id: 'gwangju-518-marathon', name: '광주 5·18 마라톤', date: '2027-05-16', regOpenDate: '2027-03-07', month: 5, region: '호남', venue: '광주 국립5·18민주묘지 일원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.518marathon.com', isMajor: false },
-    { id: 'mungyeong-saejae', name: '문경새재 마라톤', date: '2027-05-16', regOpenDate: '2027-03-02', month: 5, region: '영남', venue: '문경시민운동장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.mgmarathon.com', isMajor: false },
-    { id: 'seoul-citizen-marathon', name: '서울시민 마라톤', date: '2027-05-16', regOpenDate: '2027-02-25', month: 5, region: '수도권', venue: '여의도한강공원 일원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.seoulcitizenrun.com', isMajor: false },
-    { id: 'yangpyeong-ibongju', name: '양평 이봉주 마라톤', date: '2027-05-23', regOpenDate: '2027-02-27', month: 5, region: '수도권', venue: '양평 강상체육공원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.ypmarathon.com', isMajor: false },
-    { id: 'bada-ui-nal-marathon', name: '바다의 날 마라톤', date: '2027-05-29', regOpenDate: '2027-03-25', month: 5, region: '수도권', venue: '상암월드컵공원 평화광장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.badamarathon.com', isMajor: false },
-    { id: 'sokcho-seorak-run', name: '속초 영랑호 설악 마라톤', date: '2027-05-30', regOpenDate: '2027-03-21', month: 5, region: '강원', venue: '속초 영랑호 일원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.sokchorun.com', isMajor: false },
-
-    // 6월 (7개)
-    { id: 'jeju-intl-tourism', name: '제주 국제관광마라톤축제', date: '2027-06-06', regOpenDate: '2027-03-08', month: 6, region: '제주', venue: '김녕해수욕장·구좌생활체육공원 일원', distances: ['풀', '하프', '10K'], status: '접수예정', url: 'https://www.jejumarathon.com', isMajor: true },
-    { id: 'yeongdeok-blueroad', name: '영덕 블루로드 마라톤', date: '2027-06-06', regOpenDate: '2027-03-18', month: 6, region: '영남', venue: '영덕 고래불해수욕장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.ydmarathon.com', isMajor: false },
-    { id: 'chungju-ho-marathon', name: '충주호 호반 마라톤', date: '2027-06-06', regOpenDate: '2027-03-13', month: 6, region: '충청', venue: '충주 탄금호 국제조정경기장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.chungjurun.com', isMajor: false },
-    { id: 'gwangju-peace-run', name: '광주 평화통일 마라톤', date: '2027-06-13', regOpenDate: '2027-04-09', month: 6, region: '호남', venue: '광주 영산강 승촌보 일원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.gjpeacerun.com', isMajor: false },
-    { id: 'seoul-summer-night-run', name: '혹서기 한강 나이트런', date: '2027-06-19', regOpenDate: '2027-04-10', month: 6, region: '수도권', venue: '뚝섬한강공원 수변무대', distances: ['10K', '5K'], status: '접수예정', url: 'https://www.hangangnightrun.com', isMajor: false },
-    { id: 'cheorwon-dmz-run', name: '철원 DMZ 국제평화마라톤', date: '2027-06-20', regOpenDate: '2027-04-06', month: 6, region: '강원', venue: '철원 고석정 일원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.dmzrun.com', isMajor: false },
-    { id: 'jeju-hallasan-trail', name: '제주 한라산 에코 트레일런', date: '2027-06-26', regOpenDate: '2027-04-07', month: 6, region: '제주', venue: '제주 절물자연휴양림 일원', distances: ['하프', '10K'], status: '접수예정', url: 'https://www.jejutrail.com', isMajor: false },
-
-    // 7월 (6개)
-    { id: 'midsummer-water-run', name: '서울 썸머 쿨런 페스티벌', date: '2027-07-10', regOpenDate: '2027-04-16', month: 7, region: '수도권', venue: '잠실한강공원 일원', distances: ['10K', '5K'], status: '접수예정', url: 'https://www.summercoolrun.com', isMajor: false },
-    { id: 'jeju-night-beach-run', name: '제주 이호테우 야간 비치런', date: '2027-07-17', regOpenDate: '2027-05-13', month: 7, region: '제주', venue: '제주 이호테우해수욕장', distances: ['10K', '5K'], status: '접수예정', url: 'https://www.jejunightrun.com', isMajor: false },
-    { id: 'taebaek-cool-run', name: '태백산 쿨(Cool) 고원 마라톤', date: '2027-07-18', regOpenDate: '2027-05-09', month: 7, region: '강원', venue: '태백종합경기장~함백산', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.taebaekrun.com', isMajor: false },
-    { id: 'hangang-night-walk-run', name: '한강 나이트워크·나이트런', date: '2027-07-24', regOpenDate: '2027-05-10', month: 7, region: '수도권', venue: '여의도한강공원 녹음수광장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.nightwalk42k.co.kr', isMajor: false },
-    { id: 'daecheon-night-run', name: '대천해수욕장 머드 나이트런', date: '2027-07-24', regOpenDate: '2027-05-05', month: 7, region: '충청', venue: '대천해수욕장 분수광장', distances: ['10K', '5K'], status: '접수예정', url: 'https://www.mudnightrun.com', isMajor: false },
-    { id: 'busan-night-race', name: '나이트레이스 인 부산', date: '2027-07-31', regOpenDate: '2027-05-02', month: 7, region: '영남', venue: '광안리해수욕장 ~ 광안대교 ~ 벡스코', distances: ['10K', '5K'], status: '접수예정', url: 'https://www.nightrace.co.kr', isMajor: true },
-
-    // 8월 (7개)
-    { id: 'seoul-midnight-run', name: '서울 미드나잇 선셋·나이트런', date: '2027-08-07', regOpenDate: '2027-06-03', month: 8, region: '수도권', venue: '반포한강공원 달빛광장', distances: ['10K', '5K'], status: '접수예정', url: 'https://www.seoulnightrun.com', isMajor: false },
-    { id: 'jeju-seogwipo-starlight', name: '제주 서귀포 별빛 야간런', date: '2027-08-14', regOpenDate: '2027-06-05', month: 8, region: '제주', venue: '서귀포 새연교 일원', distances: ['10K', '5K'], status: '접수예정', url: 'https://www.starlightjeju.com', isMajor: false },
-    { id: 'gwangbokjeol-815-run', name: '815 광복절 기념 마라톤', date: '2027-08-15', regOpenDate: '2027-06-01', month: 8, region: '수도권', venue: '상암월드컵공원 평화광장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.815run.com', isMajor: false },
-    { id: 'daegwallyeong-trail', name: '평창 대관령 스카이 트레일런', date: '2027-08-21', regOpenDate: '2027-06-02', month: 8, region: '강원', venue: '평창 대관령 하늘목장 일원', distances: ['하프', '10K'], status: '접수예정', url: 'https://www.skytrail.kr', isMajor: false },
-    { id: 'muju-deogyusan-cool', name: '무주 덕유산 반딧불 쿨런', date: '2027-08-22', regOpenDate: '2027-05-29', month: 8, region: '호남', venue: '무주 등나무운동장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.mujurun.com', isMajor: false },
-    { id: 'ulsan-yeongnam-alps', name: '울산 영남알프스 썸머 트레일', date: '2027-08-28', regOpenDate: '2027-06-24', month: 8, region: '영남', venue: '영남알프스 복합웰컴센터', distances: ['하프', '10K'], status: '접수예정', url: 'https://www.alpsrun.kr', isMajor: false },
-    { id: 'major-sydney', name: '시드니 마라톤 (World Major)', date: '2027-08-29', regOpenDate: '2027-02-25', month: 8, region: '해외', venue: '호주 시드니 노스시드니 ~ 오페라하우스', distances: ['풀', '10K'], status: '접수예정', url: 'https://sydneymarathon.com', isMajor: true },
-
-    // 9월 (11개)
-    { id: 'run-on-seoul', name: '뉴발란스 런온 서울', date: '2027-09-12', regOpenDate: '2027-07-09', month: 9, region: '수도권', venue: '여의도공원 문화의마당', distances: ['10K'], status: '접수예정', url: 'https://www.nbkorea.com', isMajor: true },
-    { id: 'cheonan-yugwansun', name: '천안 유관순 평화마라톤', date: '2027-09-12', regOpenDate: '2027-06-24', month: 9, region: '충청', venue: '천안 독립기념관', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.yugwansunrun.com', isMajor: false },
-    { id: 'paju-peace-dmz', name: '파주 평화 마라톤', date: '2027-09-12', regOpenDate: '2027-06-19', month: 9, region: '수도권', venue: '파주 임진각 평화누리공원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.pajumarathon.com', isMajor: false },
-    { id: 'geumsan-insam-marathon', name: '금산 인삼축제 마라톤', date: '2027-09-18', regOpenDate: '2027-07-15', month: 9, region: '충청', venue: '충남 금산세계인삼엑스포주차장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.geumsanrun.com', isMajor: false },
-    { id: 'gongju-baekje', name: '공주 백제 마라톤', date: '2027-09-19', regOpenDate: '2027-06-16', month: 9, region: '충청', venue: '공주시민운동장 (풀·32K·하프·10K)', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.gongjumarathon.com', isMajor: true },
-    { id: 'incheon-songdo-intl', name: '인천 송도국제마라톤', date: '2027-09-19', regOpenDate: '2027-06-21', month: 9, region: '수도권', venue: '인천대학교 송도캠퍼스 정문 앞', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.songdorun.net', isMajor: true },
-    { id: 'ansan-daebudo', name: '안산 대부도 마라톤', date: '2027-09-19', regOpenDate: '2027-07-01', month: 9, region: '수도권', venue: '대부바다향기테마파크', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.ansanmarathon.com', isMajor: false },
-    { id: 'cheongwon-life-marathon', name: '청주 청원생명쌀 대청호 마라톤', date: '2027-09-19', regOpenDate: '2027-06-26', month: 9, region: '충청', venue: '청주 문의체육공원~대청호', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.cwliferun.com', isMajor: false },
-    { id: 'yeonggwang-bulgapsan', name: '영광 불갑산 상사화 마라톤', date: '2027-09-19', regOpenDate: '2027-07-16', month: 9, region: '호남', venue: '영광 스포티움 일원', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.ygmarathon.com', isMajor: false },
-    { id: 'wonju-chiaksan', name: '원주 치악산 마라톤', date: '2027-09-26', regOpenDate: '2027-07-18', month: 9, region: '강원', venue: '원주종합운동장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.wonjumarathon.com', isMajor: false },
-    { id: 'major-berlin', name: '베를린 마라톤 (World Major)', date: '2027-09-26', regOpenDate: '2027-01-29', month: 9, region: '해외', venue: '독일 베를린 브란덴부르크 문 일원', distances: ['풀'], status: '접수예정', url: 'https://www.bmw-berlin-marathon.com', isMajor: true },
-
-    // 10월 (13개)
-    { id: 'andong-nakdong', name: '안동 마라톤', date: '2027-10-03', regOpenDate: '2027-07-05', month: 10, region: '영남', venue: '안동시민운동장·낙동강변', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.andongmarathon.com', isMajor: true },
-    { id: 'gangneung-gyeongpo', name: '강릉 경포 마라톤', date: '2027-10-09', regOpenDate: '2027-07-16', month: 10, region: '강원', venue: '강릉 경포호수광장·해안코스', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.gnmarathon.com', isMajor: false },
-    { id: 'jeju-trans-trail', name: '트랜스제주 국제트레일러닝', date: '2027-10-09', regOpenDate: '2027-07-11', month: 10, region: '제주', venue: '제주월드컵경기장~한라산', distances: ['풀', '하프'], status: '접수예정', url: 'https://transjeju.utmb.world', isMajor: true },
-    { id: 'seoul-race-donga', name: '서울레이스 (서울달리기)', date: '2027-10-10', regOpenDate: '2027-07-12', month: 10, region: '수도권', venue: '서울광장 ~ 도심 순환 (하프·11K/10K)', distances: ['하프', '10K'], status: '접수예정', url: 'https://www.seoul-race.co.kr', isMajor: true },
-    { id: 'naju-yeongsan-marathon', name: '나주 영산강 마라톤', date: '2027-10-10', regOpenDate: '2027-07-27', month: 10, region: '호남', venue: '나주종합스포츠파크', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.najumarathon.com', isMajor: false },
-    { id: 'major-chicago', name: '시카고 마라톤 (World Major)', date: '2027-10-10', regOpenDate: '2027-02-27', month: 10, region: '해외', venue: '미국 시카고 그랜트 파크', distances: ['풀'], status: '접수예정', url: 'https://www.chicagomarathon.com', isMajor: true },
-    { id: 'gyeongju-intl-marathon', name: '경주국제마라톤 (동아일보)', date: '2027-10-16', regOpenDate: '2027-07-03', month: 10, region: '영남', venue: '경주시민운동장 일원', distances: ['풀', '하프', '10K'], status: '접수예정', url: 'https://www.gyeongjumarathon.com', isMajor: true },
-    { id: 'geoje-trail-run', name: '거제 지맥 트레일런', date: '2027-10-16', regOpenDate: '2027-08-12', month: 10, region: '영남', venue: '거제 스포츠파크~계룡산', distances: ['풀', '하프', '10K'], status: '접수예정', url: 'https://www.geojetrail.com', isMajor: false },
-    { id: 'daecheongho-marathon', name: '대전 대청호 마라톤', date: '2027-10-17', regOpenDate: '2027-08-08', month: 10, region: '충청', venue: '대전 대청공원 잔디광장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.daecheongmarathon.com', isMajor: false },
-    { id: 'suwon-hwaseong-autumn', name: '수원 화성 국제마라톤', date: '2027-10-17', regOpenDate: '2027-08-03', month: 10, region: '수도권', venue: '수원월드컵경기장', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.suwonmarathon.com', isMajor: false },
-    { id: 'gangneung-coffee-run', name: '강릉 커피축제 마라톤', date: '2027-10-17', regOpenDate: '2027-07-29', month: 10, region: '강원', venue: '강릉 안목해변~경포호', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.coffeerun.kr', isMajor: false },
-    { id: 'chuncheon-marathon', name: '춘천마라톤 (조선일보)', date: '2027-10-24', regOpenDate: '2027-07-01', month: 10, region: '강원', venue: '춘천 공지천교 ~ 의암호 순환코스', distances: ['풀', '10K'], status: '접수예정', url: 'https://marathon.chosun.com', isMajor: true },
-    { id: 'busan-sea-marathon', name: '부산 바다 마라톤', date: '2027-10-24', regOpenDate: '2027-07-26', month: 10, region: '영남', venue: '부산 벡스코 야외광장 ~ 광안대교 (15K·10K·5K)', distances: ['10K', '5K'], status: '접수예정', url: 'https://marathon.busan.com', isMajor: true },
-
-    // 11월 (10개)
-    { id: 'jtbc-seoul-marathon', name: 'JTBC 서울마라톤', date: '2027-11-07', regOpenDate: '2027-07-10', month: 11, region: '수도권', venue: '상암월드컵공원 평화의광장 ~ 잠실올림픽공원', distances: ['풀', '10K'], status: '접수예정', url: 'https://marathon.jtbc.com', isMajor: true },
-    { id: 'major-newyork', name: '뉴욕시티 마라톤 (World Major)', date: '2027-11-07', regOpenDate: '2027-03-07', month: 11, region: '해외', venue: '미국 뉴욕 스태튼아일랜드 ~ 센트럴파크', distances: ['풀'], status: '접수예정', url: 'https://www.nyrr.org/tcsnycmarathon', isMajor: true },
-    { id: 'suncheon-namseungryong', name: '순천 남승룡 마라톤', date: '2027-11-13', regOpenDate: '2027-08-15', month: 11, region: '호남', venue: '순천 팔마종합운동장', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.sc-marathon.kr', isMajor: true },
-    { id: 'son-keechung-peace', name: '손기정 평화마라톤', date: '2027-11-14', regOpenDate: '2027-08-11', month: 11, region: '수도권', venue: '파주 임진각 평화누리공원 일원 (풀·하프·10K·6K)', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.sonkeechungrun.com', isMajor: true },
-    { id: 'jeju-gamgyul-intl', name: '제주 감귤 국제마라톤', date: '2027-11-14', regOpenDate: '2027-08-16', month: 11, region: '제주', venue: '제주시 조천운동장 ~ 월정리 해안도로', distances: ['풀', '하프', '10K'], status: '접수예정', url: 'https://www.gamgyulmarathon.com', isMajor: true },
-    { id: 'sangju-gotgam', name: '상주 곶감 마라톤', date: '2027-11-14', regOpenDate: '2027-08-16', month: 11, region: '영남', venue: '상주시민운동장', distances: ['풀', '하프', '10K', '5K'], status: '접수예정', url: 'https://www.sjmarathon.com', isMajor: true },
-    { id: 'mbn-seoul-marathon', name: 'MBN 서울마라톤', date: '2027-11-14', regOpenDate: '2027-08-11', month: 11, region: '수도권', venue: '광화문광장 ~ 잠실종합운동장 일원', distances: ['하프', '10K'], status: '접수예정', url: 'https://www.mbnmarathon.com', isMajor: true },
-    { id: 'changwon-tongil', name: '창원 통일 마라톤', date: '2027-11-14', regOpenDate: '2027-08-26', month: 11, region: '영남', venue: '창원종합운동장 보조경기장 (5K 단일)', distances: ['5K'], status: '접수예정', url: 'https://www.cwmarathon.com', isMajor: false },
-    { id: 'gimcheon-marathon', name: '김천 전국 마라톤', date: '2027-11-14', regOpenDate: '2027-08-21', month: 11, region: '영남', venue: '김천종합스포츠타운', distances: ['하프', '10K', '5K'], status: '접수예정', url: 'https://www.gcmarathon.com', isMajor: false },
-    { id: 'jeonju-gunsan-marathon', name: '전주·군산 번영로 마라톤', date: '2027-11-21', regOpenDate: '2027-09-17', month: 11, region: '호남', venue: '전주월드컵경기장 ~ 군산', distances: ['풀', '하프', '10K'], status: '접수예정', url: 'https://www.jjgsmarathon.com', isMajor: false },
-
-    // 12월 (6개)
-    { id: 'busan-bridge-marathon', name: '부산 브릿지 마라톤', date: '2026-12-06', regOpenDate: '2026-09-02', month: 12, region: '영남', venue: '부산 벡스코 제1전시장 (광안·부산항·남항대교)', distances: ['풀', '10K'], status: '마감', url: 'https://www.busanbridgerun.com', isMajor: true },
-    { id: 'yangsan-half-marathon', name: '양산 전국 하프마라톤', date: '2026-12-06', regOpenDate: '2026-09-22', month: 12, region: '영남', venue: '양산종합운동장 및 시내 일원', distances: ['하프', '10K', '5K'], status: '마감', url: 'https://www.ysmarathon.kr', isMajor: false },
-    { id: 'jinju-namgang', name: '진주 남강 마라톤', date: '2026-12-13', regOpenDate: '2026-09-14', month: 12, region: '영남', venue: '진주 노을공원·남강댐 일원', distances: ['풀', '하프', '10K', '5K'], status: '접수중', url: 'https://www.jinma.co.kr', isMajor: true },
-    { id: 'season-closing-seoul', name: '시즌마감 마라톤', date: '2026-12-13', regOpenDate: '2026-09-14', month: 12, region: '수도권', venue: '인천아시아드주경기장 북측 광장', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.seasonclosing.kr', isMajor: true },
-    { id: 'incheon-onemore-run', name: '인천 원모어런', date: '2026-12-20', regOpenDate: '2026-10-16', month: 12, region: '수도권', venue: '인천 아시아드주경기장~아라뱃길', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.onemorerun.kr', isMajor: false },
-    { id: 'hangang-adieu-run', name: '한강 아듀 연말 마라톤', date: '2026-12-27', regOpenDate: '2026-10-18', month: 12, region: '수도권', venue: '여의도한강공원 이벤트광장', distances: ['하프', '10K', '5K'], status: '접수중', url: 'https://www.hangangyearend.com', isMajor: false }
-  ];
+  const BUILTIN_RACES = [];
 
   /* ==========================================================================
      2. 내부 상태 (필터, 동기화 메타, 커스텀 대회)
@@ -221,28 +83,54 @@
   };
 
   const store = {
-    feedRaces: BUILTIN_RACES.map(cloneRace),
+    feedRaces: [],
     customRaces: [],
-    feedUrl: DEFAULT_FEED_URL,
+    feedUrl: LIVE_FEED_URL,
     lastSyncedAt: null,
-    syncSource: '내장 DB'
+    feedUpdatedAt: null,
+    syncSource: '마라톤온라인 공식 등록 (매일 오전 8시 자동 확인)'
   };
 
   /* ==========================================================================
      3. 유틸리티 함수
      ========================================================================== */
+  function computeDynamicStatus(dateStr, regOpenStr, regCloseStr, fallbackStatus) {
+    const raceDiff = calcDDay(dateStr);
+    if (raceDiff != null && raceDiff < 0) return '마감';
+    const closeDiff = regCloseStr ? calcDDay(regCloseStr) : null;
+    if (closeDiff != null && closeDiff < 0) return '마감';
+    const openDiff = regOpenStr ? calcDDay(regOpenStr) : null;
+    if (openDiff != null && openDiff > 0) return '접수예정';
+    if (openDiff != null && (closeDiff == null || closeDiff >= 0)) return '접수중';
+    if (closeDiff != null && closeDiff >= 0) return '접수중';
+    return VALID_STATUSES.includes(fallbackStatus) ? fallbackStatus : '접수예정';
+  }
+
   function cloneRace(r) {
+    const dateStr = String(r.date || '');
+    const regOpen = r.regOpenDate ? String(r.regOpenDate) : '';
+    const regClose = r.regCloseDate ? String(r.regCloseDate) : '';
+    const dynamicStatus = r.isCustom
+      ? (VALID_STATUSES.includes(r.status) ? r.status : '접수예정')
+      : computeDynamicStatus(dateStr, regOpen, regClose, r.status);
     return {
       id: String(r.id),
       name: String(r.name),
-      date: String(r.date),
-      regOpenDate: r.regOpenDate ? String(r.regOpenDate) : '',
-      month: Number(r.month) || extractMonth(r.date),
+      date: dateStr,
+      regOpenDate: regOpen,
+      regCloseDate: regClose,
+      regPeriod: r.regPeriod ? String(r.regPeriod) : '',
+      month: Number(r.month) || extractMonth(dateStr),
       region: VALID_REGIONS.includes(r.region) ? r.region : '수도권',
       venue: String(r.venue || ''),
+      organizer: r.organizer ? String(r.organizer) : '',
+      rawCourses: r.rawCourses ? String(r.rawCourses) : '',
       distances: Array.isArray(r.distances) && r.distances.length ? r.distances.slice() : ['10K'],
-      status: VALID_STATUSES.includes(r.status) ? r.status : '접수예정',
+      status: dynamicStatus,
       url: String(r.url || ''),
+      sourceName: r.sourceName ? String(r.sourceName) : '',
+      sourceUrl: r.sourceUrl ? String(r.sourceUrl) : '',
+      verified: Boolean(r.verified !== false && !r.isCustom),
       isMajor: Boolean(r.isMajor),
       isCustom: Boolean(r.isCustom)
     };
@@ -389,16 +277,19 @@
             return Object.assign(cloneRace(r), { isCustom: true });
           });
         }
-        if (parsed.feedVersion === FEED_SCHEMA_VERSION && Array.isArray(parsed.feedRaces) && parsed.feedRaces.length >= 85) {
-          store.feedRaces = mergeRaceArrays(BUILTIN_RACES, parsed.feedRaces);
+        if (parsed.feedVersion === FEED_SCHEMA_VERSION && Array.isArray(parsed.feedRaces) && parsed.feedRaces.length > 0) {
+          store.feedRaces = parsed.feedRaces.map(cloneRace);
         } else {
-          store.feedRaces = BUILTIN_RACES.map(cloneRace);
+          store.feedRaces = [];
         }
-        if (parsed.feedUrl && typeof parsed.feedUrl === 'string') {
+        if (parsed.feedUrl && typeof parsed.feedUrl === 'string' && parsed.feedUrl !== DEFAULT_FEED_URL) {
           store.feedUrl = parsed.feedUrl;
         }
         if (parsed.lastSyncedAt) {
           store.lastSyncedAt = parsed.lastSyncedAt;
+        }
+        if (parsed.feedUpdatedAt) {
+          store.feedUpdatedAt = parsed.feedUpdatedAt;
         }
         if (parsed.syncSource) {
           store.syncSource = parsed.syncSource;
@@ -423,6 +314,7 @@
         feedRaces: store.feedRaces,
         feedUrl: store.feedUrl,
         lastSyncedAt: store.lastSyncedAt,
+        feedUpdatedAt: store.feedUpdatedAt,
         syncSource: store.syncSource
       }));
     } catch (e) {
@@ -549,19 +441,21 @@
       };
     }
     if (race.status === '접수중') {
+      const periodTxt = race.regPeriod ? ` (${race.regPeriod})` : ` (${md} 오픈)`;
       return {
-        text: `🎟️ 접수 중 (${md} 오픈)`,
+        text: `🎟️ 접수 중${periodTxt}`,
         cls: 'reg-open'
       };
     }
     if (race.status === '마감') {
+      const periodTxt = race.regPeriod ? ` (${race.regPeriod})` : ` (${md})`;
       return {
-        text: `🎟️ 접수 마감 참고 (${md})`,
+        text: `🎟️ 접수 마감${periodTxt}`,
         cls: 'reg-closed'
       };
     }
     return {
-      text: `🎟️ 접수 일정 참고 (${race.regOpenDate})`,
+      text: `🎟️ 접수 기간: ${race.regPeriod || race.regOpenDate}`,
       cls: 'reg-upcoming'
     };
   }
@@ -672,33 +566,52 @@
   }
 
   /* ==========================================================================
-     5. 실시간 JSON 피드 동기화 (로컬 korea-races.json 또는 사용자 원격 URL)
+     5. 실시간 공식 확정 JSON 피드 자동 동기화 (GitHub 매일 오전 8시 자동 갱신 -> 로컬 폴백)
      ========================================================================== */
   async function syncRaces(customUrl, silent) {
-    const targetUrl = (customUrl && customUrl.trim()) || store.feedUrl || DEFAULT_FEED_URL;
+    const requested = (customUrl && customUrl.trim()) || store.feedUrl || LIVE_FEED_URL;
+    const candidates = requested === LIVE_FEED_URL
+      ? [LIVE_FEED_URL, PAGES_FEED_URL, DEFAULT_FEED_URL]
+      : [requested, LIVE_FEED_URL, DEFAULT_FEED_URL];
+
     ui.syncing = true;
     updateSyncStatusDom();
 
     try {
-      const sep = targetUrl.includes('?') ? '&' : '?';
-      const fetchUrl = `${targetUrl}${sep}t=${Date.now()}`;
-      const res = await fetch(fetchUrl, { cache: 'no-store' });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const data = await res.json();
-      const rawList = Array.isArray(data) ? data : (Array.isArray(data && data.races) ? data.races : null);
-      if (!rawList || !rawList.length) {
-        throw new Error('유효한 대회 목록이 없습니다.');
+      let data = null;
+      let usedUrl = requested;
+      let lastErr = null;
+
+      for (let i = 0; i < candidates.length; i++) {
+        const cand = candidates[i];
+        try {
+          const sep = cand.includes('?') ? '&' : '?';
+          const res = await fetch(`${cand}${sep}t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const parsed = await res.json();
+          const listCheck = Array.isArray(parsed) ? parsed : (Array.isArray(parsed && parsed.races) ? parsed.races : null);
+          if (listCheck && listCheck.length > 0) {
+            data = parsed;
+            usedUrl = cand;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
       }
 
+      if (!data) {
+        throw lastErr || new Error('공식 대회 피드를 불러오지 못했습니다.');
+      }
+
+      const rawList = Array.isArray(data) ? data : data.races;
       const prevIds = new Set(store.feedRaces.map(function (r) { return r.id; }));
       const validIncoming = rawList
         .filter(function (r) { return r && r.id && r.name && r.date; })
         .map(cloneRace);
 
       if (!validIncoming.length) {
-        throw new Error('파싱 가능한 대회 항목이 없습니다.');
+        throw new Error('파싱 가능한 공식 대회 항목이 없습니다.');
       }
 
       let addedCount = 0;
@@ -706,30 +619,24 @@
         if (!prevIds.has(r.id)) addedCount++;
       });
 
-      store.feedRaces = mergeRaceArrays(BUILTIN_RACES, validIncoming);
-      store.feedUrl = targetUrl;
+      // 미확정/취소된 대회가 남지 않도록 공식 확정 피드로 깔끔히 교체!
+      store.feedRaces = validIncoming;
+      store.feedUrl = requested;
       store.lastSyncedAt = new Date().toISOString();
-      store.syncSource = (data && data.source) || (targetUrl === DEFAULT_FEED_URL ? '로컬 최신 피드' : '원격 JSON 피드');
+      store.feedUpdatedAt = (data && data.updatedAt) || store.lastSyncedAt;
+      store.syncSource = (data && data.source) || (usedUrl === DEFAULT_FEED_URL ? '오프라인 공식 스냅샷' : '마라톤온라인 공식 등록 (매일 오전 8시 자동 확인)');
       window.RG_RACES = getAllRaces();
       saveLocalMeta();
 
       if (!silent) {
         const msg = addedCount > 0
-          ? `🔄 ${store.feedRaces.length}개 대회 최신화 완료 (+${addedCount}개 신규)`
-          : `🔄 전국 ${store.feedRaces.length}개 마라톤 일정 최신 상태입니다`;
+          ? `✅ 공식 확정 대회 ${store.feedRaces.length}개 최신화 완료 (+${addedCount}개 신규)`
+          : `✅ 공식 확정 마라톤 ${store.feedRaces.length}개 최신 상태입니다`;
         notify(msg);
       }
     } catch (err) {
-      // 오프라인 또는 file:// 환경에서는 내장 109개 폴백으로 안전 유지
-      store.lastSyncedAt = new Date().toISOString();
-      store.syncSource = '내장 DB 폴백';
-      saveLocalMeta();
       if (!silent) {
-        if (targetUrl !== DEFAULT_FEED_URL) {
-          notify(`⚠️ 원격 피드 연결 실패(${err.message}) — 내장 ${store.feedRaces.length}개 유지`);
-        } else {
-          notify(`🔄 내장 전국 ${store.feedRaces.length}개 대회 DB로 최신화 완료`);
-        }
+        notify(`⚠️ 실시간 확인 실패(${err.message}) — 마지막 확인 목록(${store.feedRaces.length}개) 유지`);
       }
     } finally {
       ui.syncing = false;
@@ -1952,7 +1859,7 @@
           <div class="rgr-card-head">
             <div class="rgr-badges">
               ${race.isMajor ? '<span class="rgr-tag major">⭐ MAJOR</span>' : ''}
-              ${race.isCustom ? '<span class="rgr-tag custom">✨ MY</span>' : ''}
+              ${race.isCustom ? '<span class="rgr-tag custom">✨ MY</span>' : '<span class="rgr-tag" style="background:rgba(16,185,129,0.12);color:#059669;">✓ 공식확인</span>'}
               <span class="rgr-tag ${statusCls}">${escapeHtml(race.status)}</span>
               <span class="rgr-tag region">${escapeHtml(race.region)}</span>
             </div>
@@ -1963,13 +1870,18 @@
           <div class="rgr-card-sub">
             <span>📅 ${escapeHtml(formatDatePretty(race.date))}</span>
             <span>📍 ${escapeHtml(race.venue || race.region)}</span>
+            ${race.organizer ? `<span>🏛️ ${escapeHtml(race.organizer)}</span>` : ''}
           </div>
 
           ${regBadge ? `
             <div class="rgr-reg-row">
               <span class="rgr-reg-badge ${regBadge.cls}">${escapeHtml(regBadge.text)}</span>
             </div>
-          ` : ''}
+          ` : (race.regPeriod ? `
+            <div class="rgr-reg-row">
+              <span class="rgr-reg-badge reg-upcoming">🎟️ 접수: ${escapeHtml(race.regPeriod)}</span>
+            </div>
+          ` : '')}
 
           <div class="rgr-dist-row">
             ${race.distances.map(function (d) {
@@ -2091,16 +2003,16 @@
       <div class="rgr-wrap">
         ${renderHeroHtml()}
 
-        <!-- 실시간 동기화 & 커스텀 챌린지 바 -->
+        <!-- 실시간 공식 확정 대회 동기화 바 -->
         <section class="rgr-sync-bar">
           <div class="rgr-sync-row">
             <div class="rgr-sync-info">
-              <span class="rgr-sync-title">🇰🇷 전국 1~12월 마라톤 · ${totalCount}개 수록</span>
-              <span class="rgr-sync-time">마지막 동기화: ${escapeHtml(formatSyncTime(store.lastSyncedAt))} · ${escapeHtml(store.syncSource)}</span>
+              <span class="rgr-sync-title">✅ 공식 공지 확인 대회 · ${totalCount}개 수록</span>
+              <span class="rgr-sync-time">매일 오전 8시 자동 모니터링 · 확인: ${escapeHtml(formatSyncTime(store.feedUpdatedAt || store.lastSyncedAt))} · 출처: 마라톤온라인 공식 등록</span>
             </div>
             <div class="rgr-sync-actions">
               <button type="button" class="rgr-pill-btn orange ${ui.syncing ? 'is-spin' : ''}" id="rgr-sync-btn" ${ui.syncing ? 'disabled' : ''}>
-                <span class="rgr-spin-ico">🔄</span> ${ui.syncing ? '동기화 중...' : '대회 일정 최신화'}
+                <span class="rgr-spin-ico">🔄</span> ${ui.syncing ? '확인 중...' : '최신 확인'}
               </button>
               <button type="button" class="rgr-pill-btn" id="rgr-feed-toggle-btn" title="원격 JSON 피드 URL 설정">⚙️</button>
               <button type="button" class="rgr-pill-btn solid" id="rgr-add-custom-btn">➕ 직접 추가</button>
@@ -2108,7 +2020,7 @@
           </div>
           ${ui.showFeedSettings ? `
             <div class="rgr-feed-box">
-              <input type="text" id="rgr-feed-url-input" class="rgr-feed-input" value="${escapeHtml(store.feedUrl)}" placeholder="data/korea-races.json 또는 https://.../races.json" />
+              <input type="text" id="rgr-feed-url-input" class="rgr-feed-input" value="${escapeHtml(store.feedUrl)}" placeholder="${LIVE_FEED_URL}" />
               <button type="button" class="rgr-pill-btn solid" id="rgr-feed-apply-btn">적용·갱신</button>
               <button type="button" class="rgr-pill-btn" id="rgr-feed-reset-btn">기본</button>
             </div>
@@ -2236,9 +2148,9 @@
     const feedResetBtn = document.getElementById('rgr-feed-reset-btn');
     if (feedResetBtn) {
       feedResetBtn.addEventListener('click', function () {
-        store.feedUrl = DEFAULT_FEED_URL;
+        store.feedUrl = LIVE_FEED_URL;
         saveLocalMeta();
-        syncRaces(DEFAULT_FEED_URL, false);
+        syncRaces(LIVE_FEED_URL, false);
       });
     }
 
@@ -2373,6 +2285,10 @@
       const detail = (e && e.detail) || {};
       if (detail.tab === 'plan') {
         render();
+        const lastMs = store.lastSyncedAt ? Date.parse(store.lastSyncedAt) : 0;
+        if (!ui.syncing && (store.feedRaces.length === 0 || !lastMs || Date.now() - lastMs > 3600000)) {
+          syncRaces(store.feedUrl, true);
+        }
       }
     });
 

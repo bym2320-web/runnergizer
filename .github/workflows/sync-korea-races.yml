@@ -1,0 +1,61 @@
+name: Sync Official Korean Marathon Races (Daily)
+
+on:
+  schedule:
+    # 매일 한국시간 오전 08:00 (UTC 23:00) 자동 모니터링 & 최신화
+    - cron: '0 23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "sync-korea-races"
+  cancel-in-progress: false
+
+jobs:
+  sync_races:
+    name: Fetch & Verify Confirmed Korean Marathons
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Sync official registered races into www/data/korea-races.json
+        run: python3 scripts/sync_korea_races.py
+
+      - name: Commit & Push Updated Race Feed (if changed)
+        id: commit
+        run: |
+          if git diff --quiet www/data/korea-races.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No changes in official Korean marathon list today."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            COUNT=$(python3 -c "import json; print(json.load(open('www/data/korea-races.json'))['count'])")
+            TODAY_KST=$(TZ=Asia/Seoul date +"%Y-%m-%d")
+            git config user.name "kkulrun-race-bot"
+            git config user.email "actions@users.noreply.github.com"
+            git add www/data/korea-races.json
+            git commit -m "chore(races): auto-sync ${COUNT} official Korean marathons (${TODAY_KST})"
+            git push origin main
+            echo "race_count=${COUNT}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Write Sync Summary
+        run: |
+          COUNT=$(python3 -c "import json; print(json.load(open('www/data/korea-races.json'))['count'])")
+          UPDATED=$(python3 -c "import json; print(json.load(open('www/data/korea-races.json'))['updatedAt'])")
+          {
+            echo "## 🏁 꿀런 공식 마라톤 대회 매일 자동 동기화"
+            echo "- **최종 확인 시각 (KST):** \`${UPDATED}\`"
+            echo "- **공식 확정 수록 대회:** **${COUNT}개**"
+            echo "- **출처:** 마라톤온라인 공식 등록 일정 (\`roadrun.co.kr\`)"
+            echo "- **변경 반영 여부:** \`${{ steps.commit.outputs.changed }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

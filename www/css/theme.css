@@ -2503,6 +2503,36 @@ html[data-theme="dark"] .rg-wp-strip-day.is-selected {
 html[data-theme="dark"] .rg-wp-strip-day.is-today:not(.is-selected) {
   border-color: rgba(255, 255, 255, 0.36);
 }
+html[data-theme="dark"] .rgr-sync-bar,
+html[data-theme="dark"] .rgr-filter-card,
+html[data-theme="dark"] .rgr-card {
+  background: var(--rg-surface);
+  border-color: var(--rg-border);
+  color: var(--rg-ink);
+}
+html[data-theme="dark"] .rgr-month-chip,
+html[data-theme="dark"] .rgr-mini-chip,
+html[data-theme="dark"] .rgr-search-input,
+html[data-theme="dark"] .rgr-pill-btn,
+html[data-theme="dark"] .rgr-sort-toggle,
+html[data-theme="dark"] .rgr-alert-btn,
+html[data-theme="dark"] .rgr-link-btn,
+html[data-theme="dark"] .rgr-goal-btn {
+  background: var(--rg-surface-2);
+  border-color: var(--rg-border);
+  color: var(--rg-ink);
+}
+html[data-theme="dark"] .rgr-month-chip.is-active,
+html[data-theme="dark"] .rgr-goal-btn.is-active {
+  background: #FC4C02;
+  border-color: #FC4C02;
+  color: #FFFFFF;
+}
+html[data-theme="dark"] .rgr-mini-chip.is-active {
+  background: rgba(252, 76, 2, 0.22);
+  border-color: #FC4C02;
+  color: #FF9F6E;
+}
 html[data-theme="dark"] .rg-wp-cal-cell.done-day {
   background: rgba(252, 76, 2, 0.22);
   color: #FDBA74;
