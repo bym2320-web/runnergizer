@@ -41,7 +41,7 @@ jobs:
             if ! command -v ffmpeg >/dev/null 2>&1; then
               sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
             fi
-            ffmpeg -y -i "$RAW_MP4" -t 3.55 \
+            ffmpeg -y -i "$RAW_MP4" -t 4.45 \
               -vf "crop=trunc(in_w*0.74/2)*2:in_h:trunc(in_w*0.13/2)*2:0,scale=480:-2:flags=lanczos,fps=18" \
               -c:v libwebp_anim -lossless 0 -compression_level 5 -q:v 72 -loop 1 -an \
               /tmp/intro.webp

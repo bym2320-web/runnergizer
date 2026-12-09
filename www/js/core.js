@@ -1500,7 +1500,7 @@
     }
 
     var isReturning = !forceWelcome && Boolean(RG.state.onboardingDone || RG.state.hasEnteredApp);
-    var duration = hasIntroAnim ? (isReturning ? 3150 : 3550) : (isReturning ? 1220 : 1380);
+    var duration = hasIntroAnim ? (isReturning ? 4350 : 4550) : (isReturning ? 1220 : 1380);
     var startTs = null;
 
     function tick(ts) {
