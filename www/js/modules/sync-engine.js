@@ -66,6 +66,7 @@
   let otaBannerData = null;
   let selectedPlatform = null;
   let fileDrawerOpen = false;
+  let workoutsDrawerOpen = false;
   let advancedDrawerOpen = false;
   let otaDrawerOpen = false;
   let openGuideId = null;
@@ -2340,37 +2341,40 @@
           ` : ''}
         </div>
 
-        <!-- 불러온 내 러닝 기록 -->
+        <!-- 접이식: 불러온 내 러닝 기록 (기본 접힘) -->
         <div class="rg-card">
-          <div class="rg-section-head">
+          <div class="rgsync-collapse-head" data-rgsync-action="toggle-workouts-drawer">
             <div>
-              <h3 class="rg-section-title">동기화된 내 러닝 기록</h3>
+              <h3 class="rg-section-title" style="font-size:14.5px;">동기화된 내 러닝 기록</h3>
               <p class="rg-section-sub">불러온 기록은 주간 플랜 · AI 코치 · SNS 릴스에 바로 반영돼요</p>
             </div>
-            <span class="rg-badge">${workouts.length}건</span>
+            <span class="rg-badge">${workouts.length}건 · ${workoutsDrawerOpen ? '접기 ▲' : '열기 ▼'}</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            ${workouts.slice(0, 8).map((w) => `
-              <div class="rgsync-recent-item">
-                <div class="rgsync-recent-left">
-                  <div class="rgsync-recent-title">${escapeHtml(w.title || '러닝 기록')}</div>
-                  <div class="rgsync-recent-meta">
-                    ${escapeHtml(w.date || '')}${w.startTime ? ' ' + escapeHtml(w.startTime) : ''} · ${escapeHtml(w.sourceName || w.source || '동기화')}
-                    ${w.gpsTrack && w.gpsTrack.length >= 2 ? ` · 📍GPS ${w.gpsTrack.length}pt` : ''}
+          ${workoutsDrawerOpen ? `
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+              ${workouts.slice(0, 12).map((w) => `
+                <div class="rgsync-recent-item">
+                  <div class="rgsync-recent-left">
+                    <div class="rgsync-recent-title">${escapeHtml(w.customLabel || w.title || '러닝 기록')}</div>
+                    <div class="rgsync-recent-meta">
+                      ${escapeHtml(w.date || '')}${w.startTime ? ' ' + escapeHtml(w.startTime) : ''} · ${escapeHtml(w.sourceName || w.source || '동기화')}
+                      ${w.gpsTrack && w.gpsTrack.length >= 2 ? ` · 📍GPS ${w.gpsTrack.length}pt` : ''}
+                    </div>
+                    ${w.routeNeedsConsent && w.hcSessionId && native ? `
+                      <button type="button" class="rgsync-route-btn" data-rgsync-route-id="${escapeHtml(w.hcSessionId)}">
+                        📍 GPS 경로 가져오기 (1회 동의)
+                      </button>
+                    ` : ''}
                   </div>
-                  ${w.routeNeedsConsent && w.hcSessionId && native ? `
-                    <button type="button" class="rgsync-route-btn" data-rgsync-route-id="${escapeHtml(w.hcSessionId)}">
-                      📍 GPS 경로 가져오기 (1회 동의)
-                    </button>
-                  ` : ''}
+                  <div>
+                    <div class="rgsync-recent-dist">${Number(w.distance || w.distanceKm || 0).toFixed(2)} km</div>
+                    <div class="rgsync-recent-pace">${escapeHtml(w.avgPace || w.pace || formatPace(w.avgPaceSec))}/km${w.avgHr ? ` · ❤${w.avgHr}` : ''}</div>
+                  </div>
                 </div>
-                <div>
-                  <div class="rgsync-recent-dist">${Number(w.distance || w.distanceKm || 0).toFixed(2)} km</div>
-                  <div class="rgsync-recent-pace">${escapeHtml(w.avgPace || w.pace || formatPace(w.avgPaceSec))}/km${w.avgHr ? ` · ❤${w.avgHr}` : ''}</div>
-                </div>
-              </div>
-            `).join('') || `<p class="rg-section-sub" style="text-align:center;padding:14px 0;">아직 불러온 러닝 기록이 없어요.<br>위에서 사용 중인 헬스 앱을 연결해 첫 기록을 가져와 보세요!</p>`}
-          </div>
+              `).join('') || `<p class="rg-section-sub" style="text-align:center;padding:14px 0;">아직 불러온 러닝 기록이 없어요.<br>위에서 사용 중인 헬스 앱을 연결해 첫 기록을 가져와 보세요!</p>`}
+              ${workouts.length > 12 ? `<p class="rg-section-sub" style="text-align:center;margin-top:4px;">최근 12건 표시 중 · 전체 기록은 플랜 캘린더와 SNS 스튜디오에서 확인할 수 있어요</p>` : ''}
+            </div>
+          ` : ''}
         </div>
 
         <!-- 접이식: 백업 · 업데이트 · 앱 관리 -->
@@ -2483,6 +2487,9 @@
           if (RG && typeof RG.navigate === 'function') RG.navigate('gear', 'sync');
         } else if (action === 'toggle-file-drawer') {
           fileDrawerOpen = !fileDrawerOpen;
+          renderGearSync();
+        } else if (action === 'toggle-workouts-drawer') {
+          workoutsDrawerOpen = !workoutsDrawerOpen;
           renderGearSync();
         } else if (action === 'toggle-advanced-drawer') {
           advancedDrawerOpen = !advancedDrawerOpen;

@@ -41,7 +41,8 @@
     showZonesPanel: false,
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth(), // 0..11
-    selectedCalDate: null
+    selectedCalDate: null,
+    calSplitsOpenId: null
   };
 
   var boundSlots = new WeakSet();
@@ -1349,7 +1350,7 @@
       var km = extractWorkoutKm(w);
       var hr = extractWorkoutHour(w);
       if (!map[ds]) {
-        map[ds] = { km: 0, amKm: 0, pmKm: 0, count: 0, title: w.title || w.name || '러닝 기록' };
+        map[ds] = { km: 0, amKm: 0, pmKm: 0, count: 0, title: w.customLabel || w.title || w.name || '러닝 기록', items: [] };
       }
       map[ds].km = Math.round((map[ds].km + km) * 100) / 100;
       if (hr < 12) {
@@ -1358,6 +1359,7 @@
         map[ds].pmKm = Math.round((map[ds].pmKm + km) * 100) / 100;
       }
       map[ds].count += 1;
+      map[ds].items.push(w);
     }
     return map;
   }
@@ -1858,7 +1860,25 @@
       '.rg-wp-cal-legend { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rg-border-soft, rgba(17,24,39,0.06)); font-size: 11px; color: var(--rg-muted, #6B7280); flex-wrap: wrap; }',
       '.rg-wp-legend-items { display: flex; align-items: center; gap: 10px; }',
       '.rg-wp-legend-item { display: inline-flex; align-items: center; gap: 4px; }',
-      '.rg-wp-cal-detail { margin-top: 10px; padding: 9px 11px; border-radius: 10px; background: var(--rg-bg, #F5F6F8); font-size: 12px; display: flex; align-items: center; justify-content: space-between; }',
+      '.rg-wp-cal-detail { margin-top: 12px; padding: 13px; border-radius: 14px; background: var(--rg-bg, #F5F6F8); border: 1px solid var(--rg-border-soft, rgba(17,24,39,0.08)); font-size: 12px; display: flex; flex-direction: column; gap: 10px; }',
+      '.rg-wp-cal-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }',
+      '.rg-wp-cal-detail-date { font-size: 13.5px; font-weight: 900; color: var(--rg-ink, #111827); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }',
+      '.rg-wp-cal-goal-banner { padding: 9px 11px; border-radius: 11px; background: linear-gradient(135deg, rgba(252,76,2,0.12) 0%, rgba(255,138,61,0.14) 100%); border: 1px solid rgba(252,76,2,0.28); color: #C2410C; font-weight: 800; font-size: 12px; }',
+      '.rg-wp-cal-wcard { background: var(--rg-surface, #FFFFFF); border-radius: 13px; padding: 12px; border: 1px solid var(--rg-border-soft, rgba(17,24,39,0.06)); box-shadow: 0 2px 6px rgba(15,23,42,0.04); display: flex; flex-direction: column; gap: 9px; }',
+      '.rg-wp-cal-wtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }',
+      '.rg-wp-cal-wtitle { font-size: 13.5px; font-weight: 800; color: var(--rg-ink, #111827); line-height: 1.3; }',
+      '.rg-wp-cal-wsub { font-size: 11px; color: var(--rg-muted, #6B7280); margin-top: 2px; }',
+      '.rg-wp-cal-wdist { font-size: 19px; font-weight: 900; color: #FC4C02; line-height: 1.05; text-align: right; white-space: nowrap; }',
+      '.rg-wp-cal-wdur { font-size: 11px; font-weight: 700; color: var(--rg-muted, #6B7280); text-align: right; margin-top: 2px; }',
+      '.rg-wp-cal-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }',
+      '.rg-wp-cal-mbox { background: var(--rg-bg, #F5F6F8); border-radius: 10px; padding: 7px 8px; }',
+      '.rg-wp-cal-mlabel { font-size: 10px; font-weight: 700; color: var(--rg-muted, #6B7280); margin-bottom: 2px; }',
+      '.rg-wp-cal-mval { font-size: 12.5px; font-weight: 800; color: var(--rg-ink, #111827); white-space: nowrap; }',
+      '.rg-wp-cal-mextra { font-size: 11px; color: var(--rg-muted, #4B5563); background: rgba(252,76,2,0.05); border-radius: 9px; padding: 7px 9px; line-height: 1.45; }',
+      '.rg-wp-cal-splits-toggle { width: 100%; border: 1px dashed var(--rg-border, #D1D5DB); background: transparent; border-radius: 9px; padding: 6px 9px; font-size: 11px; font-weight: 700; color: var(--rg-muted, #4B5563); cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: space-between; }',
+      '.rg-wp-cal-splits-list { display: flex; flex-direction: column; gap: 4px; max-height: 190px; overflow-y: auto; padding-right: 2px; }',
+      '.rg-wp-cal-split-row { display: grid; grid-template-columns: 44px 1fr 56px 46px; gap: 6px; align-items: center; padding: 4px 8px; border-radius: 8px; background: var(--rg-bg, #F5F6F8); font-size: 11px; }',
+      '.rg-wp-cal-empty { font-size: 12px; color: var(--rg-muted, #6B7280); padding: 4px 2px; line-height: 1.5; }',
 
       /* 오전·오후 2부 세션 UI */
       '.rg-wp-sessions-stack { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }',
@@ -2101,28 +2121,139 @@
       ].join('');
     }
 
-    // 선택된 날짜 상세 칩
+    // 선택된 날짜 상세 운동 기록 카드
     var detailHtml = '';
     if (uiState.selectedCalDate) {
       var sel = uiState.selectedCalDate;
+      var selDateObj = parseLocalDate(sel);
+      var selDow = selDateObj ? DAY_NAMES[getMondayDayIdx(selDateObj)] : '';
+      var selDateTitle = selDateObj
+        ? (selDateObj.getFullYear() + '년 ' + (selDateObj.getMonth() + 1) + '월 ' + selDateObj.getDate() + '일 (' + selDow + ')')
+        : formatShortMD(sel);
       var selSync = wMap[sel];
       var selPlan = planByDate[sel];
       var selSaved = plan.completedDates && plan.completedDates[sel];
-      var label = formatShortMD(sel);
-      var text = '기록 없음';
+      var shoesList = (window.RG && window.RG.state && Array.isArray(window.RG.state.shoes)) ? window.RG.state.shoes : [];
+
+      var blocks = [];
       if (sel === goal.date) {
-        text = '🏆 목표 대회: ' + goal.name + ' (' + goal.distLabel + ')';
-      } else if (selSync && selSync.km > 0) {
-        text = '⚡ 완주 ' + selSync.km.toFixed(1) + ' km · ' + selSync.title;
-      } else if (selSaved) {
-        text = '✓ 완주 ' + Number(selSaved.km || 0).toFixed(1) + ' km · ' + (selSaved.title || '훈련 완료');
-      } else if (selPlan) {
-        text = (selPlan.type === 'rest' ? '휴식일' : '예정: ' + selPlan.title + ' (' + formatKm(selPlan.distanceKm) + ')');
+        blocks.push('<div class="rg-wp-cal-goal-banner">🏆 목표 대회일 · ' + escHtml(goal.name) + ' (' + escHtml(goal.distLabel) + ' · 목표 ' + escHtml(goal.targetTime) + ')</div>');
       }
+
+      if (selSync && Array.isArray(selSync.items) && selSync.items.length > 0) {
+        selSync.items.forEach(function (w, idx) {
+          var wId = String(w.id || (sel + '_' + idx));
+          var wTitle = w.customLabel || w.title || w.name || '러닝 기록';
+          var wDist = extractWorkoutKm(w);
+          var wDurSec = Number(w.durationSec || w.duration || 0);
+          var wDurText = w.durationText || (wDurSec > 0 ? formatDuration(wDurSec) : '-');
+          var wPace = w.avgPace || w.pace || (w.avgPaceSec ? formatPace(w.avgPaceSec).replace('/km', '') : "-'--\"");
+          var paceDisplay = String(wPace).indexOf('/km') !== -1 ? String(wPace) : (String(wPace) + '/km');
+          var avgHr = Number(w.avgHr || 0);
+          var maxHr = Number(w.maxHr || 0);
+          var hrDisplay = avgHr > 0 ? (Math.round(avgHr) + ' bpm' + (maxHr > 0 ? ' (최대 ' + Math.round(maxHr) + ')' : '')) : '-';
+          var cad = Number(w.cadence || 0);
+          var cal = Number(w.calories || 0);
+          var ele = Number(w.elevationGain || w.elevation || 0);
+          var srcName = w.sourceName || w.source || '동기화';
+          var timePart = w.startTime || w.time || '';
+          var gpsTag = (w.hasGps || (Array.isArray(w.gpsTrack) && w.gpsTrack.length >= 2)) ? ' · 📍GPS' : '';
+          var shoeObj = w.shoeId ? shoesList.find(function (sh) { return sh && sh.id === w.shoeId; }) : null;
+          var shoeName = shoeObj ? (shoeObj.brand ? (shoeObj.brand + ' ' + shoeObj.name) : shoeObj.name) : '';
+
+          var metricBoxes = [
+            '<div class="rg-wp-cal-mbox"><div class="rg-wp-cal-mlabel">평균 페이스</div><div class="rg-wp-cal-mval rg-wp-num">' + escHtml(paceDisplay) + '</div></div>',
+            '<div class="rg-wp-cal-mbox"><div class="rg-wp-cal-mlabel">운동 시간</div><div class="rg-wp-cal-mval rg-wp-num">' + escHtml(wDurText) + '</div></div>',
+            '<div class="rg-wp-cal-mbox"><div class="rg-wp-cal-mlabel">평균 심박</div><div class="rg-wp-cal-mval rg-wp-num">' + escHtml(avgHr > 0 ? (Math.round(avgHr) + ' bpm') : '-') + '</div></div>',
+            '<div class="rg-wp-cal-mbox"><div class="rg-wp-cal-mlabel">케이던스</div><div class="rg-wp-cal-mval rg-wp-num">' + escHtml(cad > 0 ? (Math.round(cad) + ' spm') : '-') + '</div></div>',
+            '<div class="rg-wp-cal-mbox"><div class="rg-wp-cal-mlabel">칼로리</div><div class="rg-wp-cal-mval rg-wp-num">' + escHtml(cal > 0 ? (Math.round(cal).toLocaleString() + ' kcal') : '-') + '</div></div>',
+            '<div class="rg-wp-cal-mbox"><div class="rg-wp-cal-mlabel">상승 고도</div><div class="rg-wp-cal-mval rg-wp-num">' + escHtml(ele > 0 ? ('+' + Math.round(ele) + ' m') : '-') + '</div></div>'
+          ].join('');
+
+          var extraParts = [];
+          if (maxHr > 0) extraParts.push('❤️ 최대 심박 ' + Math.round(maxHr) + ' bpm');
+          if (shoeName) extraParts.push('👟 ' + shoeName);
+          if (w.memo) extraParts.push('📝 ' + w.memo);
+          var extraHtml = extraParts.length
+            ? '<div class="rg-wp-cal-mextra">' + escHtml(extraParts.join(' · ')) + '</div>'
+            : '';
+
+          var splitsHtml = '';
+          if (Array.isArray(w.splits) && w.splits.length > 0) {
+            var isSplitsOpen = uiState.calSplitsOpenId === wId;
+            splitsHtml = [
+              '<button type="button" class="rg-wp-cal-splits-toggle" data-wp-action="toggle-cal-splits" data-workout-id="' + escHtml(wId) + '">',
+              '  <span>📊 구간별(1km) 페이스·심박 (' + w.splits.length + '구간)</span>',
+              '  <span>' + (isSplitsOpen ? '접기 ▴' : '펼치기 ▾') + '</span>',
+              '</button>',
+              isSplitsOpen
+                ? '<div class="rg-wp-cal-splits-list">' +
+                    w.splits.map(function (sp, spIdx) {
+                      var spPace = sp.pace || formatPace(sp.paceSec || 0).replace('/km', '');
+                      var spHr = Number(sp.hr || 0) > 0 ? ('❤' + Math.round(sp.hr)) : '-';
+                      var spEle = Number(sp.eleDiff || 0);
+                      var spEleTxt = spEle !== 0 ? ((spEle > 0 ? '+' : '') + spEle + 'm') : '-';
+                      return '<div class="rg-wp-cal-split-row rg-wp-num"><b>' + (sp.km || (spIdx + 1)) + 'km</b><span>' + escHtml(spPace) + '/km</span><span>' + escHtml(spHr) + '</span><span style="text-align:right;color:var(--rg-muted,#6B7280);">' + escHtml(spEleTxt) + '</span></div>';
+                    }).join('') +
+                  '</div>'
+                : ''
+            ].join('');
+          }
+
+          blocks.push([
+            '<div class="rg-wp-cal-wcard">',
+            '  <div class="rg-wp-cal-wtop">',
+            '    <div style="min-width:0;flex:1;">',
+            '      <div class="rg-wp-cal-wtitle">' + escHtml(wTitle) + '</div>',
+            '      <div class="rg-wp-cal-wsub rg-wp-num">' + escHtml((timePart ? timePart + ' · ' : '') + srcName + gpsTag) + '</div>',
+            '    </div>',
+            '    <div>',
+            '      <div class="rg-wp-cal-wdist rg-wp-num">' + wDist.toFixed(2) + ' km</div>',
+            '      <div class="rg-wp-cal-wdur rg-wp-num">' + escHtml(wDurText) + '</div>',
+            '    </div>',
+            '  </div>',
+            '  <div class="rg-wp-cal-metrics">' + metricBoxes + '</div>',
+            extraHtml,
+            splitsHtml,
+            '</div>'
+          ].join(''));
+        });
+      } else if (selSaved) {
+        blocks.push([
+          '<div class="rg-wp-cal-wcard">',
+          '  <div class="rg-wp-cal-wtop">',
+          '    <div><div class="rg-wp-cal-wtitle">✓ ' + escHtml(selSaved.title || '훈련 완료') + '</div><div class="rg-wp-cal-wsub">수동 완료 체크 기록</div></div>',
+          '    <div class="rg-wp-cal-wdist rg-wp-num">' + Number(selSaved.km || 0).toFixed(1) + ' km</div>',
+          '  </div>',
+          '</div>'
+        ].join(''));
+      } else if (selPlan) {
+        blocks.push([
+          '<div class="rg-wp-cal-wcard">',
+          '  <div class="rg-wp-cal-wtop">',
+          '    <div>',
+          '      <div class="rg-wp-cal-wtitle">' + (selPlan.type === 'rest' ? '🛌 휴식일' : ('예정 · ' + escHtml(selPlan.title))) + '</div>',
+          '      <div class="rg-wp-cal-wsub rg-wp-num">' + (selPlan.distanceKm > 0 ? (escHtml(selPlan.paceText) + ' · ' + escHtml(selPlan.hrZone) + ' (' + escHtml(selPlan.hrRange) + ')') : '회복 휴무 · 스트레칭 & 수분 보충') + '</div>',
+          '    </div>',
+          selPlan.distanceKm > 0 ? ('    <div class="rg-wp-cal-wdist rg-wp-num">' + escHtml(formatKm(selPlan.distanceKm)) + '</div>') : '',
+          '  </div>',
+          '</div>'
+        ].join(''));
+      } else if (sel !== goal.date) {
+        blocks.push('<div class="rg-wp-cal-empty">이날 동기화된 운동 기록이 없어요. 휴식일이거나 아직 워치 기록이 연동되지 않았습니다.</div>');
+      }
+
+      var headerBadge = (selSync && selSync.km > 0)
+        ? '<span class="rg-wp-pill rg-wp-pill-orange rg-wp-num">총 ' + selSync.km.toFixed(2) + 'km · ' + selSync.count + '건</span>'
+        : '';
+
       detailHtml = [
         '<div class="rg-wp-cal-detail">',
-        '  <span><b>' + escHtml(label) + '</b> · ' + escHtml(text) + '</span>',
-        '  <button type="button" class="rg-wp-link-btn" data-wp-action="clear-cal-date">닫기</button>',
+        '  <div class="rg-wp-cal-detail-head">',
+        '    <div class="rg-wp-cal-detail-date rg-wp-num"><span>📅 ' + escHtml(selDateTitle) + '</span>' + headerBadge + '</div>',
+        '    <button type="button" class="rg-wp-link-btn" data-wp-action="clear-cal-date">닫기</button>',
+        '  </div>',
+        blocks.join(''),
         '</div>'
       ].join('');
     }
@@ -2198,9 +2329,13 @@
       '</div>'
     ].join('');
 
-    // 완주 후 다음 대회 추천 카드 (4~12주 뒤 10K/하프)
+    // 완주 후 다음 대회 추천 카드 (아직 미래의 다음 목표 대회가 설정되지 않았을 때만 표시)
+    var hasFutureNextGoal = Boolean(
+      goal && goal.hasUserGoal && goal.dDay > 0 &&
+      (!recentRace || !recentRace.date || goal.date > recentRace.date)
+    );
     var postRaceRecHtml = '';
-    if (recentRace) {
+    if (recentRace && !hasFutureNextGoal) {
       var recList = getPostRaceRecommendations(recentRace, goal);
       if (recList.length) {
         postRaceRecHtml = [
@@ -2618,12 +2753,21 @@
         case 'select-cal-date': {
           var ds = target.getAttribute('data-date');
           uiState.selectedCalDate = uiState.selectedCalDate === ds ? null : ds;
+          uiState.calSplitsOpenId = null;
+          renderPlanWeeklyView();
+          break;
+        }
+
+        case 'toggle-cal-splits': {
+          var wId = target.getAttribute('data-workout-id');
+          uiState.calSplitsOpenId = uiState.calSplitsOpenId === wId ? null : wId;
           renderPlanWeeklyView();
           break;
         }
 
         case 'clear-cal-date':
           uiState.selectedCalDate = null;
+          uiState.calSplitsOpenId = null;
           renderPlanWeeklyView();
           break;
       }
