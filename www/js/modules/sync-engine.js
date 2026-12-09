@@ -59,6 +59,8 @@
   ];
 
   let isSyncing = false;
+  let isSilentSync = false;
+  let lastAutoSyncMs = 0;
   let nativeStatus = null;
   let otaStatus = null;
   let otaBannerData = null;
@@ -1165,8 +1167,9 @@
   // ------------------------------------------------------------------------
   // Sync Actions (Direct Native Health Connect / Apple HealthKit)
   // ------------------------------------------------------------------------
-  function runRealtimeSync(platformId) {
+  function runRealtimeSync(platformId, opts) {
     if (isSyncing) return;
+    const silent = Boolean(opts && opts.silent);
     const targetPlatform = platformId || selectedPlatform || getDefaultPlatformForOs();
     selectedPlatform = targetPlatform;
 
@@ -1178,15 +1181,20 @@
 
     if (bridge && typeof bridge.syncTodayRuns === 'function') {
       isSyncing = true;
-      render();
+      isSilentSync = silent;
+      lastAutoSyncMs = Date.now();
+      if (!silent) render();
       try {
         const resStr = bridge.syncTodayRuns(targetPlatform);
         const res = resStr ? JSON.parse(resStr) : null;
         if (res && res.ok && !res.async) {
           isSyncing = false;
+          isSilentSync = false;
           if (Array.isArray(res.workouts) && res.workouts.length) {
             const summary = upsertSyncedWorkouts(res.workouts, true);
-            if (RG && RG.toast) RG.toast(`⚡ 러닝 기록 ${summary.added}건 새로 불러옴!`);
+            if (RG && RG.toast && (!silent || summary.added > 0)) {
+              RG.toast(`⚡ 러닝 기록 ${summary.added}건 새로 불러옴!`);
+            }
           } else if (res.workout) {
             commitSyncedWorkout(res.workout, true);
           }
@@ -1196,17 +1204,21 @@
         setTimeout(() => {
           if (isSyncing) {
             isSyncing = false;
+            isSilentSync = false;
             render();
           }
         }, 18000);
         return;
       } catch (e) {
         isSyncing = false;
+        isSilentSync = false;
         render();
-        if (RG && RG.toast) RG.toast('연동 중 오류가 발생했어요. 권한 설정을 확인해 주세요.');
+        if (!silent && RG && RG.toast) RG.toast('연동 중 오류가 발생했어요. 권한 설정을 확인해 주세요.');
         return;
       }
     }
+
+    if (silent) return;
 
     // 웹 브라우저 환경: 가짜 기록을 넣지 않고 실제 연동 방법 안내
     fileDrawerOpen = true;
@@ -1214,6 +1226,37 @@
     if (RG && RG.toast) {
       RG.toast('모바일 앱에서 헬스 커넥트/Apple 건강과 직접 연동하거나, GPX·TCX·CSV 파일을 불러와 보세요!');
     }
+  }
+
+  function maybeAutoSyncFromNative() {
+    if (isSyncing) return;
+    if (!nativeStatus || !(nativeStatus.permissionsGranted || nativeStatus.authorized)) return;
+    const bridge = getNativeBridge();
+    if (!bridge || typeof bridge.syncTodayRuns !== 'function') return;
+
+    const now = Date.now();
+    // 같은 세션 내 최소 3분 쿨다운 (동기화 직후 refreshHealthConnectStatusAsync 재호출 무한루프 방지)
+    if (now - lastAutoSyncMs < 3 * 60 * 1000) return;
+
+    const RG = getRG();
+    const syncState = ensureSyncState();
+    const lastIso = (syncState && syncState.lastSyncAt) || (RG && RG.state && RG.state.syncConfig && RG.state.syncConfig.lastSyncAt) || null;
+    const lastMs = lastIso ? Date.parse(lastIso) : 0;
+    const isStale = !Number.isFinite(lastMs) || lastMs <= 0 || (now - lastMs >= 5 * 60 * 1000);
+
+    const today = (RG && typeof RG.todayYmd === 'function') ? RG.todayYmd() : formatToday().date;
+    const cond = (RG && RG.state && RG.state.condition) || {};
+    const needsTodaySleep = cond.date !== today || cond.sleepHours == null;
+
+    if (!isStale && !needsTodaySleep) return;
+
+    lastAutoSyncMs = now;
+    const targetPlatform = (syncState && syncState.activePlatform) || selectedPlatform || getDefaultPlatformForOs();
+    setTimeout(() => {
+      if (!isSyncing) {
+        runRealtimeSync(targetPlatform, { silent: true });
+      }
+    }, 350);
   }
 
   function requestExerciseRoute(hcSessionId) {
@@ -1253,6 +1296,7 @@
     try {
       nativeStatus = typeof statusJson === 'string' ? JSON.parse(statusJson) : statusJson;
       render();
+      maybeAutoSyncFromNative();
     } catch (_) {}
   };
 
@@ -1300,13 +1344,15 @@
   }
 
   window.onRunnergizerNativeSync = function (payloadJson) {
+    const wasSilent = isSilentSync;
     isSyncing = false;
+    isSilentSync = false;
     try {
       const data = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
       const RG = getRG();
-      if (data && data.recovery) {
-        applyNativeRecovery(data.recovery);
-      }
+      const prevSleep = RG && RG.state && RG.state.condition ? RG.state.condition.sleepHours : null;
+      const hadRecovery = Boolean(data && data.recovery && applyNativeRecovery(data.recovery));
+      const newSleep = RG && RG.state && RG.state.condition ? RG.state.condition.sleepHours : null;
       if (data && data.ok) {
         const list = Array.isArray(data.workouts) && data.workouts.length
           ? data.workouts
@@ -1322,7 +1368,15 @@
             RG.syncPersonalBestsFromWorkouts(pbs, hasNativePbs);
           }
           if (RG && RG.toast) {
-            if (data.dateTargeted && summary.latest) {
+            if (wasSilent) {
+              if (summary.added > 0) {
+                RG.toast(`⚡ 새 러닝 기록 ${summary.added}건 자동 동기화 완료!`);
+              } else if (summary.merged > 0) {
+                RG.toast(`💚 GPS 경로 ${summary.merged}건 자동 합체 완료!`);
+              } else if (hadRecovery && prevSleep == null && newSleep != null) {
+                RG.toast(`🌙 오늘 수면 ${newSleep}시간 자동 반영 완료!`);
+              }
+            } else if (data.dateTargeted && summary.latest) {
               RG.toast(`💚 ${data.dateTargeted} 삼성헬스 공식 기록(${summary.latest.distance.toFixed(2)}km · ${summary.latest.durationText})을 정확하게 맞췄어요!`);
             } else if (summary.merged > 0) {
               RG.toast(`💚 삼성헬스 공식 기록과 GPS 경로 ${summary.merged}건을 합쳤어요!`);
@@ -1337,7 +1391,7 @@
           return;
         }
       }
-      if (data && data.error && !(data.empty && data.dateTargeted)) {
+      if (!wasSilent && data && data.error && !(data.empty && data.dateTargeted)) {
         if (RG && RG.toast) RG.toast(data.error);
       }
       render();

@@ -1,8 +1,10 @@
 # Secrets & Environment
 .env
 .env.*
+.keystore/
 *.keystore
 *.jks
+*.p12
 local.properties
 
 # Android / Gradle build outputs
