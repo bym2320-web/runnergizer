@@ -256,6 +256,17 @@ class HealthBridge(
     }
 
     @JavascriptInterface
+    fun updateHomeWidget(
+        headline: String,
+        workoutTitle: String,
+        workoutMeta: String,
+        ddayLabel: String,
+        badgeText: String
+    ) {
+        activity.updateHomeWidgetData(headline, workoutTitle, workoutMeta, ddayLabel, badgeText)
+    }
+
+    @JavascriptInterface
     fun shareWorkoutText(title: String, text: String) {
         activity.runOnUiThread {
             val intent = Intent(Intent.ACTION_SEND).apply {

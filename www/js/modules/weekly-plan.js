@@ -357,7 +357,7 @@
         maxLongKm: 24,
         allowLSD: true,
         color: '#10B981',
-        summary: 'Zone 2 유산소 모세혈관 확장 · 부상 없는 주행거리 기반 다지기'
+        summary: 'Zone 2 유산소 모세혈관 확장 · 무리 없는 주행거리 기반 다지기'
       };
     }
     if (dDay >= 29) {
@@ -2057,6 +2057,9 @@
     ].join('');
 
     bindSlotEvents(slot);
+    if (window.RG && typeof window.RG.syncHomeWidget === 'function') {
+      window.RG.syncHomeWidget();
+    }
   }
 
   /* =========================================================================
@@ -2626,6 +2629,9 @@
     ].join('');
 
     bindSlotEvents(slot);
+    if (window.RG && typeof window.RG.syncHomeWidget === 'function') {
+      window.RG.syncHomeWidget();
+    }
   }
 
   /* =========================================================================

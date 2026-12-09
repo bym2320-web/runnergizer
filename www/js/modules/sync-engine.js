@@ -1180,6 +1180,14 @@
     const bridge = getNativeBridge();
     const RG = getRG();
 
+    // 최초 수동 워치 연동 시 개인정보보호법·Health Connect 심사 기준에 맞춰 민감정보 별도 동의 확인
+    if (!silent && bridge && RG && typeof RG.ensureHealthConsent === 'function' && typeof RG.hasHealthConsent === 'function' && !RG.hasHealthConsent()) {
+      RG.ensureHealthConsent(() => {
+        runRealtimeSync(targetPlatform, opts);
+      });
+      return;
+    }
+
     if (bridge && typeof bridge.syncTodayRuns === 'function') {
       isSyncing = true;
       isSilentSync = silent;
@@ -2425,6 +2433,13 @@
             </div>
           ` : ''}
         </div>
+
+        <!-- 개인정보처리방침 · 건강 데이터 안내 푸터 -->
+        <div style="text-align:center;padding:4px 0 8px;">
+          <button type="button" data-rgsync-action="open-privacy" style="background:none;border:0;color:var(--rg-muted,#6B7280);font-size:12px;font-weight:700;text-decoration:underline;cursor:pointer;">
+            🛡️ 개인정보처리방침 · 건강 데이터 동의 안내
+          </button>
+        </div>
       </div>
     `;
 
@@ -2494,9 +2509,22 @@
         } else if (action === 'toggle-advanced-drawer') {
           advancedDrawerOpen = !advancedDrawerOpen;
           renderGearSync();
+        } else if (action === 'open-privacy') {
+          const RG = getRG();
+          if (RG && typeof RG.openPrivacyModal === 'function') {
+            RG.openPrivacyModal({ requireConsent: false });
+          }
         } else if (action === 'request-perms') {
-          if (bridge && typeof bridge.requestHealthPermissions === 'function') {
-            bridge.requestHealthPermissions();
+          const RG = getRG();
+          const goPerms = () => {
+            if (bridge && typeof bridge.requestHealthPermissions === 'function') {
+              bridge.requestHealthPermissions();
+            }
+          };
+          if (RG && typeof RG.ensureHealthConsent === 'function') {
+            RG.ensureHealthConsent(goPerms);
+          } else {
+            goPerms();
           }
         } else if (action === 'open-hc-settings') {
           if (bridge && typeof bridge.openHealthConnectSettings === 'function') {

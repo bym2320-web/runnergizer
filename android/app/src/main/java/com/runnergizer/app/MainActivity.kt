@@ -47,6 +47,7 @@ import com.runnergizer.app.bridge.HealthConnectHelper
 import com.runnergizer.app.bridge.RaceAlertReceiver
 import com.runnergizer.app.bridge.ReelVideoEncoder
 import com.runnergizer.app.ota.OtaUpdateManager
+import com.runnergizer.app.widget.KkulrunWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1145,6 +1146,25 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             false
         }
+    }
+
+    fun updateHomeWidgetData(
+        headline: String,
+        workoutTitle: String,
+        workoutMeta: String,
+        ddayLabel: String,
+        badgeText: String
+    ) {
+        try {
+            KkulrunWidgetProvider.saveAndRefresh(
+                applicationContext,
+                headline,
+                workoutTitle,
+                workoutMeta,
+                ddayLabel,
+                badgeText
+            )
+        } catch (_: Exception) {}
     }
 
     private fun dispatchJsCallback(fnName: String, jsonPayload: String) {

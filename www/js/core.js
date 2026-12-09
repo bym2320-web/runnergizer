@@ -678,6 +678,56 @@
           if (cta) cta.textContent = _homeDetailsExpanded ? '세부 지표 접기 ▲' : '세부 지표 보기 ▼';
         });
       }
+
+      if (typeof RG.syncHomeWidget === 'function') {
+        RG.syncHomeWidget();
+      }
+    },
+
+    syncHomeWidget: function () {
+      try {
+        if (!window.RunnergizerNative || typeof window.RunnergizerNative.updateHomeWidget !== 'function') {
+          return;
+        }
+        var c = RG.getDailyConclusion();
+        var state = RG.state || {};
+        var goal = state.primaryGoal || null;
+        var focus = state.trainingFocus || (goal && goal.name ? 'race' : 'everyday');
+        var dDay = (goal && goal.date) ? calcDDay(goal.date) : null;
+        var ddayLabel = focus === 'everyday'
+          ? '🌿 일상 즐런'
+          : (dDay !== null
+              ? ((goal && goal.name ? (goal.name.slice(0, 7) + ' ') : '') + (dDay > 0 ? 'D-' + dDay : (dDay === 0 ? 'D-DAY' : 'D+' + Math.abs(dDay))))
+              : '🎯 목표 설정');
+
+        var todayStr = todayYmd();
+        var days = (state.weeklyPlan && Array.isArray(state.weeklyPlan.days)) ? state.weeklyPlan.days : [];
+        var todayPlan = null;
+        for (var i = 0; i < days.length; i++) {
+          if (days[i] && days[i].date === todayStr) {
+            todayPlan = days[i];
+            break;
+          }
+        }
+
+        var workoutTitle = '오늘 훈련 확인하기';
+        var workoutMeta = '앱 열기 →';
+        if (todayPlan) {
+          if (todayPlan.type === 'rest' || !(Number(todayPlan.distanceKm) > 0)) {
+            workoutTitle = (todayPlan.completed ? '✓ ' : '🛌 ') + (todayPlan.title || '완전 휴식 & 회복');
+            workoutMeta = todayPlan.completed ? '완료' : '휴식일';
+          } else {
+            workoutTitle = (todayPlan.completed ? '✓ 완료 · ' : '🏃 ') + (todayPlan.title || '오늘 훈련');
+            var distStr = Number(todayPlan.distanceKm).toFixed(Number(todayPlan.distanceKm) % 1 === 0 ? 0 : 1) + 'km';
+            var paceStr = (todayPlan.paceText && todayPlan.paceText !== '휴식') ? String(todayPlan.paceText).replace('/km', '') : '';
+            workoutMeta = paceStr ? (distStr + ' · ' + paceStr) : distStr;
+          }
+        }
+
+        var headline = (c && c.headline) ? String(c.headline) : '오늘도 내 페이스로 즐겁게 꿀런! 🐷';
+        var badgeText = (c && c.badge) ? String(c.badge) : '오늘의 컨디션';
+        window.RunnergizerNative.updateHomeWidget(headline, workoutTitle, workoutMeta, ddayLabel, badgeText);
+      } catch (_) {}
     },
 
     openOnboardingModal: function () {
@@ -1071,6 +1121,9 @@
             '<button type="button" id="rg-replay-onboarding-btn" class="rg-btn rg-btn-secondary">초기 설정</button>' +
             '<button type="button" id="rg-replay-intro-btn" class="rg-btn rg-btn-ghost">인트로</button>' +
           '</div>' +
+          '<div class="rg-field full" style="margin-top:4px;">' +
+            '<button type="button" id="rg-open-privacy-btn" class="rg-btn rg-btn-ghost" style="width:100%;font-size:12px;">🛡️ 개인정보처리방침 · 건강 데이터 동의 관리</button>' +
+          '</div>' +
           '<div class="rg-field full" style="text-align:center;margin-top:4px;">' +
             '<button type="button" id="rg-reset-all-btn" style="background:none;border:0;color:#9CA3AF;font-size:11.5px;text-decoration:underline;">모든 데이터 초기화 (처음부터 시작)</button>' +
           '</div>' +
@@ -1115,6 +1168,14 @@
         });
       }
 
+      var privacyBtn = document.getElementById('rg-open-privacy-btn');
+      if (privacyBtn) {
+        privacyBtn.addEventListener('click', function () {
+          RG.closeModal();
+          RG.openPrivacyModal({ requireConsent: false });
+        });
+      }
+
       var resetBtn = document.getElementById('rg-reset-all-btn');
       if (resetBtn) {
         resetBtn.addEventListener('click', function () {
@@ -1149,6 +1210,130 @@
           RG.renderAll();
           RG.toast('프로필 저장 완료 🐷');
         });
+      }
+    },
+
+    hasHealthConsent: function () {
+      return Boolean(RG.state && RG.state.healthConsent && RG.state.healthConsent.accepted);
+    },
+
+    ensureHealthConsent: function (onApproved) {
+      if (RG.hasHealthConsent()) {
+        if (typeof onApproved === 'function') onApproved();
+        return;
+      }
+      RG.openPrivacyModal({
+        requireConsent: true,
+        onApproved: onApproved
+      });
+    },
+
+    openPrivacyModal: function (opts) {
+      opts = opts || {};
+      var requireConsent = Boolean(opts.requireConsent);
+      var consent = (RG.state && RG.state.healthConsent) || null;
+      var accepted = Boolean(consent && consent.accepted);
+      var acceptedDate = (consent && consent.acceptedAt) ? String(consent.acceptedAt).slice(0, 10) : '';
+      var policyUrl = 'https://bym2320-web.github.io/runnergizer/privacy.html';
+
+      var statusBadge = accepted
+        ? '<span style="display:inline-block;padding:3px 9px;border-radius:999px;background:#ECFDF5;color:#059669;font-size:11px;font-weight:800;">✅ 동의 완료' + (acceptedDate ? ' (' + escapeHtml(acceptedDate) + ')' : '') + '</span>'
+        : '<span style="display:inline-block;padding:3px 9px;border-radius:999px;background:#FFF7ED;color:#C2410C;font-size:11px;font-weight:800;">동의 대기</span>';
+
+      var consentBoxHtml = requireConsent
+        ? '<label style="display:flex;align-items:flex-start;gap:9px;padding:12px;border-radius:12px;background:#FFF7ED;border:1.5px solid #FDBA74;cursor:pointer;margin-top:12px;font-size:12.5px;line-height:1.5;color:#7C2D12;font-weight:700;">' +
+            '<input type="checkbox" id="rg-consent-check" style="margin-top:3px;width:18px;height:18px;accent-color:#FC4C02;flex-shrink:0;">' +
+            '<span>[필수] 위 건강 데이터(민감정보) 읽기 및 기기 내 저장·처리에 별도 동의합니다.</span>' +
+          '</label>' +
+          '<div style="display:flex;gap:8px;margin-top:12px;">' +
+            '<button type="button" id="rg-consent-cancel" class="rg-btn rg-btn-ghost" style="flex:0.8;">나중에</button>' +
+            '<button type="button" id="rg-consent-agree" class="rg-btn rg-btn-primary" style="flex:1.4;opacity:0.5;" disabled>동의하고 연동하기</button>' +
+          '</div>'
+        : '<div style="display:flex;gap:8px;margin-top:14px;">' +
+            (accepted
+              ? '<button type="button" id="rg-consent-revoke" class="rg-btn rg-btn-ghost" style="flex:1;color:#DC2626;">건강 데이터 동의 철회</button>'
+              : '<button type="button" id="rg-consent-accept-now" class="rg-btn rg-btn-primary" style="flex:1;">건강 데이터 이용 동의</button>') +
+            '<button type="button" id="rg-privacy-ok" class="rg-btn rg-btn-secondary" style="flex:0.8;">닫기</button>' +
+          '</div>';
+
+      var html =
+        '<div class="rg-modal-head">' +
+          '<h3 class="rg-modal-title">' + (requireConsent ? '🛡️ 건강 데이터 별도 동의' : '🛡️ 개인정보 · 건강 데이터 안내') + '</h3>' +
+          '<button type="button" class="rg-modal-x" id="rg-privacy-x" aria-label="닫기">✕</button>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;line-height:1.55;color:#374151;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+            '<span style="font-weight:800;color:#111827;">민감정보(건강 데이터) 처리 안내</span>' +
+            statusBadge +
+          '</div>' +
+          '<div style="padding:11px 12px;border-radius:12px;background:#F9FAFB;border:1px solid #E5E7EB;">' +
+            '<b>• 읽는 항목:</b> 러닝 거리·시간·페이스·심박·케이던스·칼로리·고도·GPS 경로(선택) 및 수면·HRV·안정심박(선택)<br>' +
+            '<b>• 이용 목적:</b> 3초 컨디션 브리핑, 주간 플랜 달성 체크, 신발 마일리지 계산, SNS 카드 생성<br>' +
+            '<b>• 보관 위치:</b> <b>내 스마트폰 내부에만 저장</b> (외부 서버 무단 전송·광고·제3자 판매 일절 없음)<br>' +
+            '<b>• 철회 방법:</b> Android 헬스 커넥트 설정 또는 프로필 초기화로 언제든 중단·삭제 가능' +
+          '</div>' +
+          '<div style="padding:10px 12px;border-radius:12px;background:#F3F4F6;font-size:11.5px;color:#4B5563;">' +
+            '※ 꿀런의 점수·가이드는 <b>의료적 진단이나 치료가 아닌 러닝 컨디션 참고 정보</b>입니다. 통증이나 이상 증상이 있으면 전문 의료진과 상담해 주세요.' +
+          '</div>' +
+          '<a href="' + escapeAttr(policyUrl) + '" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 12px;border-radius:10px;border:1px solid #E5E7EB;background:#FFFFFF;color:#FC4C02;font-weight:800;font-size:12px;text-decoration:none;">' +
+            '📄 개인정보처리방침 전문 보기 ↗' +
+          '</a>' +
+        '</div>' +
+        consentBoxHtml;
+
+      RG.openModal(html);
+
+      var xBtn = document.getElementById('rg-privacy-x');
+      if (xBtn) xBtn.addEventListener('click', RG.closeModal);
+
+      if (requireConsent) {
+        var chk = document.getElementById('rg-consent-check');
+        var agreeBtn = document.getElementById('rg-consent-agree');
+        var cancelBtn = document.getElementById('rg-consent-cancel');
+        if (chk && agreeBtn) {
+          chk.addEventListener('change', function () {
+            agreeBtn.disabled = !chk.checked;
+            agreeBtn.style.opacity = chk.checked ? '1' : '0.5';
+          });
+          agreeBtn.addEventListener('click', function () {
+            if (!chk.checked) return;
+            RG.state.healthConsent = {
+              accepted: true,
+              version: '2026-12-09',
+              acceptedAt: new Date().toISOString()
+            };
+            RG.save(true);
+            RG.closeModal();
+            RG.toast('🛡️ 건강 데이터 이용 동의가 저장되었어요!');
+            if (typeof opts.onApproved === 'function') opts.onApproved();
+          });
+        }
+        if (cancelBtn) cancelBtn.addEventListener('click', RG.closeModal);
+      } else {
+        var okBtn = document.getElementById('rg-privacy-ok');
+        if (okBtn) okBtn.addEventListener('click', RG.closeModal);
+        var revokeBtn = document.getElementById('rg-consent-revoke');
+        if (revokeBtn) {
+          revokeBtn.addEventListener('click', function () {
+            if (window.confirm('건강 데이터 연동 동의를 철회할까요? (기존 기기 내 기록은 유지되며, 다음 연동 시 다시 동의를 확인합니다.)')) {
+              RG.state.healthConsent = {
+                accepted: false,
+                version: '2026-12-09',
+                revokedAt: new Date().toISOString()
+              };
+              RG.save(true);
+              RG.closeModal();
+              RG.toast('건강 데이터 동의를 철회했어요. 헬스 커넥트 권한도 설정에서 해제할 수 있어요.');
+            }
+          });
+        }
+        var acceptNowBtn = document.getElementById('rg-consent-accept-now');
+        if (acceptNowBtn) {
+          acceptNowBtn.addEventListener('click', function () {
+            RG.closeModal();
+            RG.openPrivacyModal({ requireConsent: true });
+          });
+        }
       }
     },
 
@@ -1329,17 +1514,19 @@
       var hcBtn = overlay.querySelector('#rg-ob-connect-hc');
       if (hcBtn) {
         hcBtn.addEventListener('click', function () {
-          try {
-            if (window.RunnergizerNative && typeof window.RunnergizerNative.syncTodayRuns === 'function') {
-              window.RunnergizerNative.syncTodayRuns('samsung');
-            } else if (window.RGSyncEngine && typeof window.RGSyncEngine.runRealtimeSync === 'function') {
-              window.RGSyncEngine.runRealtimeSync();
-            } else {
-              RG.toast('앱의 [신발·더보기 → 기기연동]에서 언제든 연결할 수 있어요!');
-            }
-          } catch (_) {}
-          _obState.step = 3;
-          renderOnboardingStep();
+          RG.ensureHealthConsent(function () {
+            try {
+              if (window.RunnergizerNative && typeof window.RunnergizerNative.syncTodayRuns === 'function') {
+                window.RunnergizerNative.syncTodayRuns('samsung');
+              } else if (window.RGSyncEngine && typeof window.RGSyncEngine.runRealtimeSync === 'function') {
+                window.RGSyncEngine.runRealtimeSync();
+              } else {
+                RG.toast('앱의 [신발·더보기 → 기기연동]에서 언제든 연결할 수 있어요!');
+              }
+            } catch (_) {}
+            _obState.step = 3;
+            renderOnboardingStep();
+          });
         });
       }
       var next2 = overlay.querySelector('#rg-ob-next-2');

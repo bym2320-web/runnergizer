@@ -1,10 +1,13 @@
 package com.runnergizer.app.ui
 
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.runnergizer.app.R
@@ -15,14 +18,25 @@ import com.runnergizer.app.R
  */
 class PermissionsRationaleActivity : AppCompatActivity() {
 
+    companion object {
+        private const val PRIVACY_POLICY_URL =
+            "https://bym2320-web.github.io/runnergizer/privacy.html"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val pad = (24 * resources.displayMetrics.density).toInt()
+        val gap = (10 * resources.displayMetrics.density).toInt()
+
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#0B0E17"))
+            isFillViewport = true
+        }
+
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B0E17"))
-            setPadding(pad, pad * 2, pad, pad)
+            setPadding(pad, pad * 2, pad, pad * 2)
             gravity = Gravity.CENTER_VERTICAL
         }
 
@@ -36,9 +50,20 @@ class PermissionsRationaleActivity : AppCompatActivity() {
         val bodyView = TextView(this).apply {
             text = getString(R.string.health_rationale_body)
             setTextColor(Color.parseColor("#F8FAFC"))
-            textSize = 15f
-            setLineSpacing(6f, 1.2f)
+            textSize = 14.5f
+            setLineSpacing(6f, 1.25f)
             setPadding(0, 0, 0, pad)
+        }
+
+        val policyButton = Button(this).apply {
+            text = getString(R.string.health_rationale_policy_btn)
+            setBackgroundColor(Color.parseColor("#1E293B"))
+            setTextColor(Color.parseColor("#FDBA74"))
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)))
+                } catch (_: Exception) {}
+            }
         }
 
         val okButton = Button(this).apply {
@@ -48,9 +73,18 @@ class PermissionsRationaleActivity : AppCompatActivity() {
             setOnClickListener { finish() }
         }
 
+        val btnParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = gap
+        }
+
         container.addView(titleView)
         container.addView(bodyView)
-        container.addView(okButton)
-        setContentView(container)
+        container.addView(policyButton, btnParams)
+        container.addView(okButton, btnParams)
+        scroll.addView(container)
+        setContentView(scroll)
     }
 }

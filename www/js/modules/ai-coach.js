@@ -988,8 +988,9 @@
       }
       var hintText = causeHints.length ? '데이터를 보니 ' + causeHints.join(', ') + '.' : '큰 과부하 패턴은 없지만 미세 피로가 쌓였을 수 있어요.';
       return '뻐근할 땐 절대 참고 뛰면 안 돼요! ' + hintText + '\n' +
-        '① 내일은 러닝 쉬고 15분 냉찜질 + 허벅지 앞·엉덩이 폼롤링 해주세요.\n' +
-        '② 걸을 때도 찌릿하면 3~4일 완전 휴식, 뻐근함만 남으면 복귀 첫날은 4km 가벼운 조깅 + 케이던스 176+ 짧게 밟기로 체크하세요.';
+        '① 내일은 러닝 쉬고 15분 냉찜질 + 허벅지 앞·엉덩이 폼롤링으로 가볍게 회복해 주세요.\n' +
+        '② 걸을 때도 불편함이 남으면 3~4일 충분히 쉬고, 복귀 첫날은 4km 가벼운 조깅으로 컨디션을 확인하세요.\n' +
+        '(※ 의료적 진단이 아닌 컨디션 참고 안내이며, 통증이 계속되면 전문 의료진과 상담하세요.)';
     }
 
     // 2. Weight loss & race time impact (check before generic "기록")
@@ -1767,7 +1768,7 @@
         '</form>' +
       '</div>';
 
-    var disclaimerHtml = '<div class="rgc-disclaimer">※ 참고용 러닝 가이드이며 통증이 지속되면 무리하지 말고 충분히 휴식하세요.</div>';
+    var disclaimerHtml = '<div class="rgc-disclaimer">※ 꿀런의 점수·코칭은 의료적 진단이나 치료가 아닌 일반적인 러닝 컨디션 참고 정보입니다. 통증이나 이상 증상이 지속되면 무리하지 말고 전문 의료진과 상담하세요.</div>';
 
     el.innerHTML = '<div class="rgc-wrap">' +
       pickerHtml +

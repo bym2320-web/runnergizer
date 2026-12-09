@@ -110,6 +110,19 @@
             android:name=".bridge.RaceAlertReceiver"
             android:exported="false" />
 
+        <!-- 꿀런 (KKULRUN) 홈 화면 4x2 위젯 -->
+        <receiver
+            android:name=".widget.KkulrunWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kkulrun_widget_info" />
+        </receiver>
+
         <!-- SNS 이미지/동영상 파일 공유용 FileProvider -->
         <provider
             android:name="androidx.core.content.FileProvider"
