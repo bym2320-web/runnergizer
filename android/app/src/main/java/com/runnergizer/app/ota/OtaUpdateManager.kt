@@ -124,7 +124,7 @@ class OtaUpdateManager(private val context: Context) {
             )
             put("appliedNotes", prefs.getString(KEY_APPLIED_NOTES, "") ?: "")
             put("runningVersionCode", runningVersionCode)
-            put("restartNeeded", applied != runningVersionCode)
+            put("restartNeeded", active && applied != runningVersionCode)
             put("lastCheckAt", prefs.getLong(KEY_LAST_CHECK_AT, 0L))
             put("lastResult", prefs.getString(KEY_LAST_RESULT, "") ?: "")
         }.toString()
@@ -134,10 +134,10 @@ class OtaUpdateManager(private val context: Context) {
     // 앱 시작 시 안전 점검 (APK 교체 / 부팅 실패 자동 복구)
     // ------------------------------------------------------------------
     fun prepareOnLaunch() {
-        // 1) APK가 새로 설치되면 내장 www 가 최신이므로 OTA 캐시를 비웁니다.
+        // 1) APK가 새로 설치되면 내장 www 가 최신이므로 OTA 캐시와 이전 버전 기록을 함께 비웁니다.
         val installedApk = prefs.getInt(KEY_APK_CODE, -1)
         if (installedApk != BuildConfig.BUNDLED_VERSION_CODE) {
-            clearOtaFiles()
+            rollbackToBundled()
             prefs.edit()
                 .putInt(KEY_APK_CODE, BuildConfig.BUNDLED_VERSION_CODE)
                 .putInt(KEY_BLOCKED_CODE, 0)

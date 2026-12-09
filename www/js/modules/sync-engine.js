@@ -1592,11 +1592,14 @@
   window.onRunnergizerOtaStatus = function (statusJson) {
     try {
       otaStatus = typeof statusJson === 'string' ? JSON.parse(statusJson) : statusJson;
-      if (otaStatus && otaStatus.restartNeeded && otaStatus.appliedVersionName && !otaBannerData) {
+      if (otaStatus && otaStatus.otaActive && otaStatus.restartNeeded && otaStatus.appliedVersionName && !otaBannerData) {
         otaBannerData = {
           version: otaStatus.appliedVersionName,
           notes: otaStatus.appliedNotes || '새 버전이 자동 적용 준비되었어요'
         };
+        renderOtaBanner();
+      } else if (otaStatus && (!otaStatus.otaActive || !otaStatus.restartNeeded) && otaBannerData) {
+        otaBannerData = null;
         renderOtaBanner();
       }
       renderGearSync();
