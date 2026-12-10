@@ -1,10 +1,10 @@
 {
-  "version": "verified-2026.12.10",
-  "updatedAt": "2026-12-10T08:48:07+09:00",
+  "version": "verified-2026.12.11",
+  "updatedAt": "2026-12-11T08:55:56+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
-  "count": 112,
+  "count": 117,
   "races": [
     {
       "id": "roadrun-41675",
@@ -978,7 +978,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://r.dgrunner.co.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41940",
@@ -1384,6 +1384,30 @@
       "isMajor": false
     },
     {
+      "id": "roadrun-42035",
+      "name": "2027 고구려마라톤",
+      "date": "2027-02-21",
+      "regOpenDate": "2026-01-22",
+      "regCloseDate": "2026-12-08",
+      "regPeriod": "2026.01.22 ~ 2026.12.08",
+      "month": 2,
+      "region": "수도권",
+      "venue": "성북구 우이천 다목적광장",
+      "organizer": "러너블 주식회사",
+      "rawCourses": "풀,하프,10km,32Km 코스",
+      "distances": [
+        "풀",
+        "하프",
+        "10K"
+      ],
+      "status": "마감",
+      "url": "http://runable.me",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42035",
+      "verified": true,
+      "isMajor": true
+    },
+    {
       "id": "roadrun-41631",
       "name": "희망드림 제24회 동계 국제마라톤대회",
       "date": "2027-02-27",
@@ -1527,30 +1551,6 @@
       "isMajor": true
     },
     {
-      "id": "roadrun-42015",
-      "name": "2027 고구려마라톤",
-      "date": "2027-02-28",
-      "regOpenDate": "2026-11-20",
-      "regCloseDate": "2027-01-21",
-      "regPeriod": "2026.11.20 ~ 2027.01.21",
-      "month": 2,
-      "region": "수도권",
-      "venue": "한강시민공원 뚝섬유원지 수변마",
-      "organizer": "러너블(주)",
-      "rawCourses": "풀,하프,10km,32km",
-      "distances": [
-        "풀",
-        "하프",
-        "10K"
-      ],
-      "status": "접수중",
-      "url": "http://runable.me",
-      "sourceName": "마라톤온라인 공식 등록",
-      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42015",
-      "verified": true,
-      "isMajor": true
-    },
-    {
       "id": "roadrun-42019",
       "name": "전북특별자치도 3.1절 마라톤",
       "date": "2027-02-28",
@@ -1595,6 +1595,30 @@
       "url": "http://mara1080.com/event/83acaaf1-1e30-411a-ac71-5e909ba1f7d9",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41901",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42039",
+      "name": "2027 안양천 새봄맞이 마라톤",
+      "date": "2027-03-06",
+      "regOpenDate": "2026-12-09",
+      "regCloseDate": "2027-02-28",
+      "regPeriod": "2026.12.09 ~ 2027.02.28",
+      "month": 3,
+      "region": "수도권",
+      "venue": "신정교 하부 영롱이 억새구장",
+      "organizer": "(사)국민성공시대",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://new-spring.kr/",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42039",
       "verified": true,
       "isMajor": false
     },
@@ -2141,6 +2165,53 @@
       "isMajor": false
     },
     {
+      "id": "roadrun-42034",
+      "name": "제23회 청남대울트라마라톤대회",
+      "date": "2027-04-10",
+      "regOpenDate": "2027-01-01",
+      "regCloseDate": "2027-02-28",
+      "regPeriod": "2027.01.01 ~ 2027.02.28",
+      "month": 4,
+      "region": "충청",
+      "venue": "청남대",
+      "organizer": "청남대울트라마라톤조직위",
+      "rawCourses": "100km",
+      "distances": [
+        "트레일"
+      ],
+      "status": "접수예정",
+      "url": "http://cndu.kr",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42034",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42040",
+      "name": "2027 월드런 마라톤 페스타",
+      "date": "2027-04-10",
+      "regOpenDate": "2026-12-09",
+      "regCloseDate": "2027-03-31",
+      "regPeriod": "2026.12.09 ~ 2027.03.31",
+      "month": 4,
+      "region": "충청",
+      "venue": "금산세계인삼엑스포광장",
+      "organizer": "전국마라톤협회",
+      "rawCourses": "풀,하프,10km,5km",
+      "distances": [
+        "풀",
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://mara1080.com/event/3dfc6737-6633-40a0-bffb-0d07c69d638a",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42040",
+      "verified": true,
+      "isMajor": false
+    },
+    {
       "id": "roadrun-41970",
       "name": "2027 인천k-마라톤",
       "date": "2027-04-11",
@@ -2161,6 +2232,30 @@
       "url": "http://k-player.or.kr/incheon2027",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41970",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42037",
+      "name": "제2회 안양천 벚꽃 마라톤",
+      "date": "2027-04-11",
+      "regOpenDate": "2026-12-09",
+      "regCloseDate": "2027-04-04",
+      "regPeriod": "2026.12.09 ~ 2027.04.04",
+      "month": 4,
+      "region": "수도권",
+      "venue": "안양천 영롱이 억새구장",
+      "organizer": "(사)대한생활체육연맹",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://flowerrun.kr/",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42037",
       "verified": true,
       "isMajor": false
     },
@@ -2281,9 +2376,9 @@
       "id": "roadrun-41971",
       "name": "2027 통일기원포항마라톤",
       "date": "2027-04-25",
-      "regOpenDate": "2026-12-20",
+      "regOpenDate": "2026-12-17",
       "regCloseDate": "2027-01-31",
-      "regPeriod": "2026.12.20 ~ 2027.01.31",
+      "regPeriod": "2026.12.17 ~ 2027.01.31",
       "month": 4,
       "region": "영남",
       "venue": "포항종합운동장",
@@ -2366,6 +2461,30 @@
       "url": "http://gultra100k.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41992",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42038",
+      "name": "제2회 안양천 장미꽃 축제 마라톤",
+      "date": "2027-05-22",
+      "regOpenDate": "2026-12-09",
+      "regCloseDate": "2027-05-16",
+      "regPeriod": "2026.12.09 ~ 2027.05.16",
+      "month": 5,
+      "region": "수도권",
+      "venue": "신정교 하부 영롱이 억새구장",
+      "organizer": "(사)행복한가게",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://roserun.kr/",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42038",
       "verified": true,
       "isMajor": false
     },
