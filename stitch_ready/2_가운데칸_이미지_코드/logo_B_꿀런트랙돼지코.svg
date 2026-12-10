@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 326 106" fill="none">
+  <defs>
+    <linearGradient id="gb" x1="10" y1="15" x2="185" y2="95" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FC4C02"/>
+      <stop offset="65%" stop-color="#FF7F1F"/>
+      <stop offset="100%" stop-color="#FFB420"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(8, 22)">
+    <rect x="2" y="8" width="66" height="44" rx="22" fill="url(#gb)"/>
+    <rect x="8" y="14" width="54" height="32" rx="16" stroke="#FFFFFF" stroke-width="2.4" opacity="0.5"/>
+    <rect x="21" y="21" width="9" height="18" rx="4.5" fill="#FFFFFF"/>
+    <rect x="40" y="21" width="9" height="18" rx="4.5" fill="#FFFFFF"/>
+  </g>
+  <g transform="translate(68, 0) skewX(-7)">
+    <path d="M40 16 H69 V29" stroke="url(#gb)" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M84 16 H113 V29" stroke="url(#gb)" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M34 41 H120" stroke="url(#gb)" stroke-width="9.6" stroke-linecap="round"/>
+    <path d="M77 41 V50" stroke="url(#gb)" stroke-width="9.6" stroke-linecap="round"/>
+    <path d="M46 63 H108 V77 H46 V91 H110" stroke="url(#gb)" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M138 16 H180 V33 H138 V50 H182" stroke="#111827" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M194 34 H208" stroke="#111827" stroke-width="9.2" stroke-linecap="round"/>
+    <path d="M208 14 V60" stroke="#111827" stroke-width="9.4" stroke-linecap="round"/>
+    <path d="M148 68 V91 H212" stroke="#111827" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

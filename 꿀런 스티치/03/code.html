@@ -1,0 +1,325 @@
+<!DOCTYPE html><html lang="ko"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>꿀런 (KKULRUN) — 플랜·대회</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-orange': '#FC4C02',
+        'brand-orange-hover': '#E34402',
+        'brand-orange-deep': '#C43800',
+        'brand-orange-light': '#FF6E30',
+        'brand-orange-soft': '#FFF3ED',
+        'brand-orange-border': '#FFD6C4',
+        'accent-amber': '#FF9F1C',
+        'accent-gold': '#FACC15',
+        'canvas-outer': '#ECEEF2',
+        'dark-splash': '#0B0F17',
+        'dark-card': '#141B29',
+        'dark-elevated': '#1E283B',
+        'success': '#096D4B',
+        'success-soft': '#ECFDF5',
+        'warning': '#8F5B05',
+        'warning-soft': '#FFFBEB',
+        'danger': '#D83D3D',
+        'danger-soft': '#FEF2F2',
+        'info': '#3473DB',
+        'info-soft': '#EFF6FF',
+        'light-primary': '#C43800',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FFF3ED',
+        'light-on-primary-container': '#852400',
+        'light-secondary': '#111827',
+        'light-on-secondary': '#FFFFFF',
+        'light-background': '#F5F6F8',
+        'light-on-background': '#111827',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#111827',
+        'light-surface-variant': '#F9FAFB',
+        'light-on-surface-variant': '#374151',
+        'light-muted': '#6B7280',
+        'light-subtle': '#9CA3AF',
+        'light-outline': '#E5E7EB',
+        'light-outline-strong': '#D1D5DB',
+        'dark-primary': '#FF6E30',
+        'dark-on-primary': '#111827',
+        'dark-primary-container': '#3A0A00',
+        'dark-on-primary-container': '#FFDBD0',
+        'dark-background': '#0B0F17',
+        'dark-on-background': '#F9FAFB',
+        'dark-surface': '#141B29',
+        'dark-on-surface': '#F9FAFB',
+        'dark-surface-variant': '#1E283B',
+        'dark-on-surface-variant': '#D1D5DB',
+        'dark-muted': '#9CA3AF',
+        'dark-subtle': '#6B7280',
+        'dark-outline': '#293040',
+        'dark-outline-strong': '#374151',
+      },
+      borderRadius: {
+        'xs': '8px',
+        'sm': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        'section': '28px',
+        'page-x': '20px',
+      },
+      fontFamily: {
+        'display': ['"Montserrat"', 'sans-serif'],
+        'metric': ['"Montserrat"', 'sans-serif'],
+        'headline': ['"Noto Sans KR"', 'sans-serif'],
+        'title': ['"Noto Sans KR"', 'sans-serif'],
+        'body': ['"Noto Sans KR"', 'sans-serif'],
+        'label': ['"Noto Sans KR"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.03em', fontWeight: '800' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.03em', fontWeight: '800' }],
+        'metric-lg': ['28px', { lineHeight: '32px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'metric-md': ['20px', { lineHeight: '24px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'headline-lg': ['22px', { lineHeight: '30px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '25px', letterSpacing: '-0.015em', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.015em', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '-0.01em', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0em', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'tap-feedback': '100ms',
+        'accordion-expand': '220ms',
+        'sheet-enter': '280ms',
+      },
+      transitionDelay: {
+        'tap-feedback': '0ms',
+        'accordion-expand': '0ms',
+        'sheet-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap-feedback': 'ease-out',
+        'accordion-expand': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&amp;family=Noto+Sans+KR:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    body { word-break: keep-all; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    details summary::-webkit-details-marker { display: none; }
+    details[open] .accordion-chevron { transform: rotate(180deg); }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-[480px] mx-auto bg-light-background flex flex-col pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Shared App Header -->
+    <header class="sticky top-0 z-20 h-14 bg-light-surface border-b border-light-outline px-page-x flex items-center justify-between">
+      <div class="flex items-center gap-sm">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrCgtD1__7SvOyJH0Y2iX1kLgHORO-sP07UUkOu4rIUvzHkhKNUYKiH04HOu7WHuPVWxmtIo8PZDYaWdPWA5K5oLRKFoQGhmmMtmzcUoWINJf4mADwYG6d6hZKoZ3-l7op9E44Sa0lIWiG-_ctRVL8k7dU4NSTffGNsu5hiNgcob4qPh0cEjWDgVCoFQ0l0ZdJYOTbxR-5NV1n989WuBt5nvhpAGL-C63jvT1U74Sopdom6PM_M-YM9vCE-A" alt="꿀런 앱 아이콘" class="w-8 h-8 rounded-xs object-cover">
+        <div class="flex items-baseline gap-xs">
+          <span class="font-headline text-title-md text-light-on-surface">꿀런</span>
+          <span class="font-display text-label-sm text-light-primary">KKULRUN</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-sm">
+        <button type="button" class="inline-flex items-center gap-xs px-sm py-xs rounded-xs bg-light-primary-container text-light-on-primary-container font-metric text-label-sm tabular-nums">
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">flag</span>
+          <span>D-101</span>
+        </button>
+        <button type="button" aria-label="다크 모드 전환" class="w-9 h-9 rounded-full border border-light-outline bg-light-surface flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-variant">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+        </button>
+        <button type="button" aria-label="프로필 열기" class="w-9 h-9 rounded-full overflow-hidden border border-light-outline">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBIzADnLpVkPD4j8LBfHXjv5peYqEC96cAElvwAb7SDQoPHT_neOgdmEzrSup4V3BkG6vms0ZUk8kk67x_8mDtbq5k8N0WUFp3hudkd0GFSd1WqO8Bu9qdYFeC1HzjBG9n6CUJbWTNUxg7hqcIyHbnfYoxvGmNmoXrxUsrBtHszjR7g0d_YN5XAsUi1uZ7sKKU8qTavspc29U3OvYty4qmRleaRutwK3Q-6QeXEByTha-onyubBLc_Hi35n" alt="러너 프로필" class="w-full h-full object-cover">
+        </button>
+      </div>
+    </header>
+
+    <main class="flex flex-col gap-sm">
+      <!-- Top Segmented Control + Routine Summary (Open Canvas) -->
+      <section class="bg-light-surface px-page-x pt-lg pb-xl border-b border-light-outline">
+        <div role="tablist" aria-label="플랜 보기 전환" class="grid grid-cols-2 p-xs bg-light-background rounded-sm mb-xl">
+          <a href="../03-plan/Plan.html" role="tab" aria-selected="true" class="py-sm px-md rounded-xs bg-light-surface text-light-on-surface font-label text-label-lg text-center">
+            주간 플랜
+          </a>
+          <a href="../07-races/Races.html" role="tab" aria-selected="false" class="py-sm px-md rounded-xs text-light-on-surface-variant font-label text-label-lg text-center hover:text-light-on-surface">
+            대회 일정
+          </a>
+        </div>
+
+        <div class="flex items-center justify-between gap-md mb-md">
+          <div class="flex items-center gap-md">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDy-p7IAqaHqtgvFHISJG_1dWrT5eRao8pLZGIfMZNav56x61u6h-n1W-xnnf4e9R7x82WYuDaxKDzpmfvLfHSFJvEZKNebrv363d9tE8VPwxOdlM2WzW7fvvRMLGgpkJ4njX8VriBFm8t5xf4wuxjpN5ecnFesrnaNkLpVLZ-etHCbVv46UAl6NhyGHW8vixHzSXe0UG-FU271hOi4jeDot7Mc4Y-r-O2JtzaNUUTa2DmuEx0wotCQ36bF" alt="플랜 마스코트" class="w-10 h-10 rounded-full object-cover bg-light-surface-variant border border-light-outline shrink-0">
+            <div>
+              <span class="block font-label text-label-sm text-light-primary">일상 즐런 모드</span>
+              <h1 class="font-headline text-headline-md text-light-on-surface">일상 즐런 루틴</h1>
+            </div>
+          </div>
+          <div class="text-right tabular-nums">
+            <span class="block font-metric text-title-md text-light-on-surface">0 / 4회</span>
+            <span class="block font-metric text-label-sm text-light-muted">0.0 / 21.5 km</span>
+          </div>
+        </div>
+
+        <div class="w-full h-1.5 bg-light-surface-variant rounded-full overflow-hidden mb-md">
+          <div class="h-full bg-brand-orange rounded-full w-0"></div>
+        </div>
+
+        <details class="border-t border-light-outline pt-md">
+          <summary class="flex items-center justify-between cursor-pointer select-none text-light-on-surface-variant hover:text-light-on-surface">
+            <span class="font-label text-label-sm">꿀런 코치 한마디 · 플랜 설정 보기</span>
+            <span class="material-symbols-outlined accordion-chevron text-[18px] transition-transform duration-accordion-expand" aria-hidden="true">expand_more</span>
+          </summary>
+          <div class="pt-md flex flex-col gap-sm">
+            <p class="font-body text-body-sm text-light-on-surface-variant text-pretty">
+              목표 대회가 없어도 괜찮아요. 주 3~4회 존2 슬로우 조깅으로 꾸준히 뛰는 습관이 가장 좋습니다.
+            </p>
+            <div class="flex items-center justify-between pt-sm border-t border-light-outline">
+              <span class="font-body text-body-sm text-light-muted">주 4회 · 존2 페이스 자동 산출</span>
+              <button type="button" class="font-label text-label-sm text-light-primary">설정 열기</button>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- Weekly 7-Day Schedule (Strava Training Log Style) -->
+      <section class="bg-light-surface px-page-x py-xl border-b border-light-outline">
+        <div class="flex items-center justify-between mb-lg">
+          <h2 class="font-headline text-title-md text-light-on-surface">이번 주 훈련 스케줄</h2>
+          <span class="font-label text-label-sm text-light-primary">전체 7일</span>
+        </div>
+
+        <div class="grid grid-cols-7 gap-xs mb-xl text-center">
+          <div class="flex flex-col items-center gap-xs">
+            <span class="text-label-sm text-light-muted">월</span>
+            <span class="w-9 h-9 rounded-full flex items-center justify-center font-metric text-title-md text-light-on-surface tabular-nums">7</span>
+            <span class="text-label-sm text-light-muted">휴식</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs">
+            <span class="text-label-sm text-light-muted">화</span>
+            <span class="w-9 h-9 rounded-full bg-light-surface-variant flex items-center justify-center font-metric text-title-md text-light-on-surface tabular-nums">8</span>
+            <span class="font-metric text-label-sm text-light-on-surface-variant tabular-nums">4.5k</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs">
+            <span class="text-label-sm text-light-muted">수</span>
+            <span class="w-9 h-9 rounded-full flex items-center justify-center font-metric text-title-md text-light-on-surface tabular-nums">9</span>
+            <span class="text-label-sm text-light-muted">휴식</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs">
+            <span class="text-label-sm text-light-primary">목</span>
+            <span class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center font-metric text-title-md tabular-nums">10</span>
+            <span class="font-metric text-label-sm text-light-primary tabular-nums">5.5k</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs">
+            <span class="text-label-sm text-light-muted">금</span>
+            <span class="w-9 h-9 rounded-full flex items-center justify-center font-metric text-title-md text-light-on-surface tabular-nums">11</span>
+            <span class="text-label-sm text-light-muted">휴식</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs">
+            <span class="text-label-sm text-light-muted">토</span>
+            <span class="w-9 h-9 rounded-full bg-light-surface-variant flex items-center justify-center font-metric text-title-md text-light-on-surface tabular-nums">12</span>
+            <span class="font-metric text-label-sm text-light-on-surface-variant tabular-nums">4k</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs">
+            <span class="text-label-sm text-light-muted">일</span>
+            <span class="w-9 h-9 rounded-full bg-light-surface-variant flex items-center justify-center font-metric text-title-md text-light-on-surface tabular-nums">13</span>
+            <span class="font-metric text-label-sm text-light-on-surface-variant tabular-nums">7.5k</span>
+          </div>
+        </div>
+
+        <!-- Today Highlight Row -->
+        <div class="p-lg rounded-md bg-light-primary-container border border-brand-orange-border flex items-center justify-between gap-md">
+          <div>
+            <span class="block font-label text-label-sm text-light-on-primary-container">TODAY · 즐런 5K+</span>
+            <h3 class="font-headline text-title-md text-light-on-surface">퇴근 후 가벼운 즐런 (5.5km)</h3>
+            <span class="font-metric text-body-sm text-light-on-surface-variant tabular-nums">5.5 km · 6&#39;06&#34;~6&#39;26&#34;/km · Z2</span>
+          </div>
+          <button type="button" aria-label="오늘 훈련 완료 체크" class="w-9 h-9 rounded-full border border-light-outline-strong bg-light-surface shrink-0 flex items-center justify-center text-light-muted hover:border-brand-orange">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">check</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Monthly Calendar -->
+      <section class="bg-light-surface px-page-x py-xl">
+        <div class="flex items-center justify-between mb-lg">
+          <div class="flex items-center gap-sm">
+            <button type="button" aria-label="이전 달" class="w-8 h-8 rounded-xs border border-light-outline flex items-center justify-center text-light-on-surface-variant">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
+            </button>
+            <h2 class="font-headline text-title-md text-light-on-surface tabular-nums">2026년 12월</h2>
+            <button type="button" aria-label="다음 달" class="w-8 h-8 rounded-xs border border-light-outline flex items-center justify-center text-light-on-surface-variant">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
+            </button>
+          </div>
+          <span class="font-metric text-label-sm text-light-primary tabular-nums">완주 0일 · 0.0km</span>
+        </div>
+
+        <div class="grid grid-cols-7 text-center gap-y-md text-body-sm tabular-nums">
+          <span class="text-label-sm text-light-muted">월</span>
+          <span class="text-label-sm text-light-muted">화</span>
+          <span class="text-label-sm text-light-muted">수</span>
+          <span class="text-label-sm text-light-muted">목</span>
+          <span class="text-label-sm text-light-muted">금</span>
+          <span class="text-label-sm text-light-muted">토</span>
+          <span class="text-label-sm text-light-muted">일</span>
+
+          <span></span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>
+          <span>7</span>
+          <span class="flex flex-col items-center">8<span class="w-1 h-1 rounded-full bg-brand-orange mt-0.5"></span></span>
+          <span>9</span>
+          <span class="flex flex-col items-center font-bold text-light-primary">10<span class="w-1 h-1 rounded-full bg-brand-orange mt-0.5"></span></span>
+          <span>11</span>
+          <span class="flex flex-col items-center">12<span class="w-1 h-1 rounded-full bg-brand-orange mt-0.5"></span></span>
+          <span class="flex flex-col items-center">13<span class="w-1 h-1 rounded-full bg-brand-orange mt-0.5"></span></span>
+        </div>
+      </section>
+    </main>
+
+    <!-- Shared 5-Tab Bottom Navigation -->
+    <nav aria-label="하단 내비게이션" class="fixed bottom-0 inset-x-0 max-w-[480px] mx-auto bg-light-surface border-t border-light-outline grid grid-cols-5 h-[68px] px-xs z-30">
+      <a href="../02-home/Home.html" class="flex flex-col items-center justify-center gap-xs text-light-muted hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+        <span class="font-label text-label-sm">홈</span>
+      </a>
+      <a href="../03-plan/Plan.html" aria-current="page" class="flex flex-col items-center justify-center gap-xs">
+        <span class="material-symbols-outlined text-[22px] text-brand-orange" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">calendar_today</span>
+        <span class="font-label text-label-sm text-light-primary">플랜·대회</span>
+      </a>
+      <a href="../04-coach/Coach.html" class="flex flex-col items-center justify-center gap-xs text-light-muted hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">bolt</span>
+        <span class="font-label text-label-sm">AI코치</span>
+      </a>
+      <a href="../05-sns/Sns.html" class="flex flex-col items-center justify-center gap-xs text-light-muted hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_camera</span>
+        <span class="font-label text-label-sm">SNS</span>
+      </a>
+      <a href="../06-gear/Gear.html" class="flex flex-col items-center justify-center gap-xs text-light-muted hover:text-light-on-surface">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">steps</span>
+        <span class="font-label text-label-sm">신발·더보기</span>
+      </a>
+    </nav>
+  </div>
+
+
+</body></html>
