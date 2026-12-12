@@ -1,6 +1,6 @@
 {
-  "version": "verified-2026.12.11",
-  "updatedAt": "2026-12-11T08:55:56+09:00",
+  "version": "verified-2026.12.12",
+  "updatedAt": "2026-12-12T21:00:43+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
@@ -731,28 +731,6 @@
       "isMajor": false
     },
     {
-      "id": "roadrun-41642",
-      "name": "부산금정산성트레일",
-      "date": "2026-12-13",
-      "regOpenDate": "2026-08-15",
-      "regCloseDate": "2026-12-12",
-      "regPeriod": "2026.08.15 ~ 2026.12.12",
-      "month": 12,
-      "region": "영남",
-      "venue": "금정산성공원",
-      "organizer": "파브코리아/명품",
-      "rawCourses": "18km",
-      "distances": [
-        "트레일"
-      ],
-      "status": "접수중",
-      "url": "http://www.mtrailrun.kr/",
-      "sourceName": "마라톤온라인 공식 등록",
-      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41642",
-      "verified": true,
-      "isMajor": false
-    },
-    {
       "id": "roadrun-41745",
       "name": "제36회 진주마라톤",
       "date": "2026-12-13",
@@ -1098,6 +1076,29 @@
       "url": "http://jcaaf.com/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41975",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-41642",
+      "name": "광주 무등산트레일",
+      "date": "2027-01-17",
+      "regOpenDate": "2026-12-06",
+      "regCloseDate": "2027-01-16",
+      "regPeriod": "2026.12.06 ~ 2027.01.16",
+      "month": 1,
+      "region": "호남",
+      "venue": "증심사버스종점 표지석앞",
+      "organizer": "파브코리아/명품",
+      "rawCourses": "20km",
+      "distances": [
+        "트레일",
+        "하프"
+      ],
+      "status": "접수중",
+      "url": "http://www.mtrailrun.kr/",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41642",
       "verified": true,
       "isMajor": false
     },
