@@ -1759,11 +1759,24 @@
      -------------------------------------------------------------------------- */
   var _splashRaf = null;
   var _splashDone = false;
+  var _splashBlobUrl = null;
+
+  function stopSplashVideo() {
+    var vid = document.getElementById('rg-splash-video');
+    if (vid) {
+      try { vid.pause(); } catch (_) {}
+    }
+    if (_splashBlobUrl) {
+      try { URL.revokeObjectURL(_splashBlobUrl); } catch (_) {}
+      _splashBlobUrl = null;
+    }
+  }
 
   function finishSplash(forceWelcome) {
     if (_splashDone && !forceWelcome) return;
     _splashDone = true;
     if (_splashRaf) cancelAnimationFrame(_splashRaf);
+    stopSplashVideo();
 
     var splash = document.getElementById('screen-splash');
     var welcome = document.getElementById('screen-welcome');
@@ -1788,29 +1801,75 @@
     }
   }
 
+  function startSplashHdVideo(splash, vid) {
+    if (!splash || !vid) return;
+    splash.classList.add('has-intro-video');
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.setAttribute('playsinline', '');
+    vid.setAttribute('webkit-playsinline', '');
+
+    function tryPlay() {
+      try {
+        vid.currentTime = 0;
+        var p = vid.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(function () {});
+        }
+      } catch (_) {}
+    }
+
+    vid.onerror = function () {
+      splash.classList.remove('has-intro-video');
+    };
+
+    // Android WebViewAssetLoader(206 Range 미지원) 호환을 위해 Blob URL 우선 로딩 후 직접 경로 폴백
+    if (typeof fetch === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      fetch('assets/intro.mp4')
+        .then(function (res) {
+          if (!res.ok) throw new Error('status ' + res.status);
+          return res.blob();
+        })
+        .then(function (blob) {
+          if (_splashDone) return;
+          if (_splashBlobUrl) {
+            try { URL.revokeObjectURL(_splashBlobUrl); } catch (_) {}
+          }
+          _splashBlobUrl = URL.createObjectURL(blob);
+          vid.src = _splashBlobUrl;
+          vid.load();
+          tryPlay();
+        })
+        .catch(function () {
+          if (_splashDone) return;
+          vid.src = 'assets/intro.mp4';
+          vid.load();
+          tryPlay();
+        });
+    } else {
+      vid.src = 'assets/intro.mp4';
+      vid.load();
+      tryPlay();
+    }
+  }
+
   function runSplashAnimation(forceWelcome) {
     _splashDone = false;
     var splash = document.getElementById('screen-splash');
-    var introImg = document.getElementById('rg-splash-intro-anim');
+    var vid = document.getElementById('rg-splash-video');
     var pctMeta = document.getElementById('splash-meta-pct');
     var bar = document.getElementById('splash-bar');
     var sub = document.getElementById('splash-sub');
 
-    var hasIntroAnim = Boolean(window.RG_INTRO_WEBP && String(window.RG_INTRO_WEBP).indexOf('data:image/webp;base64,') === 0);
-    if (splash && introImg) {
-      if (hasIntroAnim) {
-        splash.classList.add('has-intro-anim');
-        introImg.classList.remove('rg-hidden');
-        introImg.src = '';
-        introImg.src = window.RG_INTRO_WEBP;
-      } else {
-        splash.classList.remove('has-intro-anim');
-        introImg.classList.add('rg-hidden');
-      }
+    var hasVideoEl = Boolean(splash && vid);
+    if (hasVideoEl) {
+      startSplashHdVideo(splash, vid);
+    } else if (splash) {
+      splash.classList.remove('has-intro-video');
     }
 
     var isReturning = !forceWelcome && Boolean(RG.state.onboardingDone || RG.state.hasEnteredApp);
-    var duration = hasIntroAnim ? (isReturning ? 4350 : 4550) : (isReturning ? 1220 : 1380);
+    var duration = hasVideoEl ? (isReturning ? 4600 : 5200) : (isReturning ? 1220 : 1380);
     var startTs = null;
 
     function tick(ts) {

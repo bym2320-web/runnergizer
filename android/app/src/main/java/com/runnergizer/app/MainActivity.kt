@@ -332,6 +332,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (response != null && pathStr.endsWith(".webp", ignoreCase = true)) {
                     response.mimeType = "image/webp"
+                } else if (response != null && pathStr.endsWith(".mp4", ignoreCase = true)) {
+                    response.mimeType = "video/mp4"
                 }
                 return response
             }

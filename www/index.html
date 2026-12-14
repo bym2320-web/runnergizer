@@ -21,17 +21,14 @@
 <body>
 
   <!-- ========================================================================
-       1. SPLASH SCREEN (풀스크린 오프닝 애니메이션 + 러닝 모토)
+       1. SPLASH SCREEN (고화질 원본 MP4 영상 + 비율/겹침 없는 풀캔버스 레이아웃)
        ======================================================================== -->
-  <section id="screen-splash" aria-label="꿀런 로딩 화면">
-    <!-- Fullscreen Animated Intro Media Layer -->
-    <img id="rg-splash-intro-anim" class="rg-splash-intro-anim rg-hidden" alt="꿀런 결승선 돌파 오프닝">
-    <div class="rg-splash-scrim" aria-hidden="true"></div>
-
-    <!-- Fallback Ambient Glows (when WebP intro is not bundled) -->
+  <section id="screen-splash" class="has-intro-video" aria-label="꿀런 로딩 화면">
+    <!-- Fallback Ambient Glows (when video fails to load) -->
     <div class="rg-splash-glow-1" aria-hidden="true"></div>
     <div class="rg-splash-glow-2" aria-hidden="true"></div>
 
+    <!-- Top Bar (영상 위 독립 영역 — 캐릭터와 겹치지 않음) -->
     <div class="rg-splash-top">
       <span class="rg-splash-pill">
         <span class="rg-pulse-dot"></span>
@@ -43,7 +40,12 @@
       </button>
     </div>
 
-    <!-- Center Stage (Fallback mascot animation; hidden when fullscreen video plays) -->
+    <!-- Center HD Video Stage (16:9 원본 좌우 100% 무손실 · 글자 잘림/겹침 없음) -->
+    <div class="rg-splash-video-stage" id="rg-splash-video-stage">
+      <video id="rg-splash-video" class="rg-splash-video" muted playsinline webkit-playsinline autoplay preload="auto"></video>
+    </div>
+
+    <!-- Fallback Center Stage (비디오 미지원 환경 전용) -->
     <div class="rg-splash-center">
       <div class="rg-splash-stage">
         <div class="rg-splash-streaks" aria-hidden="true">
@@ -92,7 +94,7 @@
       </div>
     </div>
 
-    <!-- Bottom Motto & Sleek Progress -->
+    <!-- Bottom Motto & Sleek Progress (영상 아래 독립 영역 — 영상 내 KKULRUN 로고와 겹침 없음) -->
     <div class="rg-splash-bottom">
       <div class="rg-splash-motto">
         <span class="rg-splash-motto-en">RUN AT YOUR SWEET PACE</span>
