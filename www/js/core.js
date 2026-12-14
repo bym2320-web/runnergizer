@@ -503,8 +503,21 @@
       var state = RG.state || {};
       var workouts = Array.isArray(state.workouts) ? state.workouts : [];
       var focus = state.trainingFocus || ((state.primaryGoal && state.primaryGoal.name) ? 'race' : 'everyday');
+      var todayStr = todayYmd();
+      var dayNames = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+      var todayDow = dayNames[new Date().getDay()];
 
-      // Weekly km preview for 1-tap toggle bar
+      // 오늘의 훈련 계획 찾기
+      var planDays = (state.weeklyPlan && Array.isArray(state.weeklyPlan.days)) ? state.weeklyPlan.days : [];
+      var todayPlan = null;
+      var planWeekTargetKm = 0;
+      for (var i = 0; i < planDays.length; i++) {
+        if (!planDays[i]) continue;
+        planWeekTargetKm += Number(planDays[i].distanceKm || 0);
+        if (planDays[i].date === todayStr) todayPlan = planDays[i];
+      }
+
+      // 이번 주 실제 거리 계산
       var now = new Date();
       var weekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
       var weeklyKm = 0;
@@ -516,166 +529,197 @@
           if (wd >= weekAgo) weeklyKm += Number(w.distanceKm || w.distance || 0);
         }
       });
+      var goalKm = planWeekTargetKm > 0 ? planWeekTargetKm : Number((state.profile && state.profile.weeklyGoalKm) || 25);
+      var weekPct = goalKm > 0 ? Math.min(100, Math.round((weeklyKm / goalKm) * 100)) : 0;
 
-      var hasHcMetrics = (cond.sleepHours != null || cond.restingHr != null || cond.hrvMs != null);
+      // 오늘의 훈련 정보 (플랜 기반 또는 기본)
+      var isRestDay = Boolean(todayPlan && (todayPlan.type === 'rest' || !(Number(todayPlan.distanceKm) > 0)));
+      var isCompleted = Boolean(todayPlan && todayPlan.completed);
+      var heroTitle = todayPlan ? (todayPlan.title || '오늘의 훈련') : (focus === 'everyday' ? '가벼운 일상 즐런' : '오늘의 추천 러닝');
+      var heroDistNum = todayPlan
+        ? (isRestDay ? '휴식' : Number(todayPlan.distanceKm || 0).toFixed(Number(todayPlan.distanceKm || 0) % 1 === 0 ? 0 : 1))
+        : '5.0';
+      var heroDistUnit = isRestDay ? '' : 'km';
+      var heroPace = (todayPlan && todayPlan.paceText && todayPlan.paceText !== '휴식')
+        ? todayPlan.paceText
+        : (isRestDay ? '스트레칭 · 회복' : "6'00\"~6'30\"/km");
+      var heroZone = (todayPlan && todayPlan.hrZone)
+        ? todayPlan.hrZone
+        : (isRestDay ? '완전 휴식 또는 가벼운 걷기' : 'Z2 · 대화 가능한 편한 호흡');
+
       var chipsHtml = '';
       if (cond.restingHr != null || cond.hrvMs != null) {
         var chips = [];
-        if (cond.restingHr != null) chips.push('<span class="rg-recovery-chip">❤️ 안정심박 ' + Math.round(cond.restingHr) + 'bpm</span>');
-        if (cond.hrvMs != null) chips.push('<span class="rg-recovery-chip">📈 HRV ' + Math.round(cond.hrvMs) + 'ms</span>');
-        chipsHtml = '<div class="rg-recovery-chips">' + chips.join('') + '</div>';
+        if (cond.restingHr != null) chips.push('<span class="st-metric-chip">안정심박 ' + Math.round(cond.restingHr) + ' bpm</span>');
+        if (cond.hrvMs != null) chips.push('<span class="st-metric-chip">HRV ' + Math.round(cond.hrvMs) + ' ms</span>');
+        chipsHtml = '<div class="st-chip-row">' + chips.join('') + '</div>';
       }
 
       var scores = RG.computeReadinessScores();
-      var energyTagCls = scores.hasEnergy ? (scores.energyScore >= 80 ? 'tone-good' : (scores.energyScore < 62 ? 'tone-low' : '')) : 'tone-muted';
-      var energyBarCls = (scores.hasEnergy && scores.energyScore >= 80) ? 'tone-good' : '';
-      var energyCardHtml = scores.hasEnergy
-        ? '<div class="rg-score-mini">' +
-            '<div class="rg-score-mini-top">' +
-              '<span class="rg-score-mini-kicker">⚡ 에너지 점수</span>' +
-              '<span class="rg-score-mini-tag ' + energyTagCls + '">' + escapeHtml(scores.energyLabel) + '</span>' +
-            '</div>' +
-            '<div class="rg-score-mini-val-row">' +
-              '<span class="rg-score-mini-val">' + scores.energyScore + '<small>점</small></span>' +
-              '<span class="rg-score-mini-sub">' + escapeHtml(scores.energySub) + '</span>' +
-            '</div>' +
-            '<div class="rg-score-bar-track"><div class="rg-score-bar-fill energy ' + energyBarCls + '" style="width:' + scores.energyScore + '%;"></div></div>' +
-          '</div>'
-        : '<button type="button" class="rg-score-mini is-clickable" id="rg-open-energy-sync">' +
-            '<div class="rg-score-mini-top">' +
-              '<span class="rg-score-mini-kicker">⚡ 에너지 점수</span>' +
-              '<span class="rg-score-mini-tag tone-muted">연동 →</span>' +
-            '</div>' +
-            '<div class="rg-score-mini-val-row">' +
-              '<span class="rg-score-mini-val" style="font-size:14px;color:var(--rg-muted);">측정 대기</span>' +
-            '</div>' +
-            '<div class="rg-score-bar-track"><div class="rg-score-bar-fill energy" style="width:0%;"></div></div>' +
-          '</button>';
-
-      var sleepCardHtml = scores.hasSleep
-        ? '<div class="rg-score-mini">' +
-            '<div class="rg-score-mini-top">' +
-              '<span class="rg-score-mini-kicker">🌙 수면 점수</span>' +
-              '<span class="rg-score-mini-tag tone-sleep">' + escapeHtml(scores.sleepLabel) + '</span>' +
-            '</div>' +
-            '<div class="rg-score-mini-val-row">' +
-              '<span class="rg-score-mini-val">' + scores.sleepScore + '<small>점</small></span>' +
-              '<span class="rg-score-mini-sub">' + escapeHtml(scores.sleepSub) + '</span>' +
-            '</div>' +
-            '<div class="rg-score-bar-track"><div class="rg-score-bar-fill sleep" style="width:' + scores.sleepScore + '%;"></div></div>' +
-          '</div>'
-        : '<button type="button" class="rg-score-mini is-clickable" id="rg-open-sleep-sync">' +
-            '<div class="rg-score-mini-top">' +
-              '<span class="rg-score-mini-kicker">🌙 수면 점수</span>' +
-              '<span class="rg-score-mini-tag tone-muted">연동 →</span>' +
-            '</div>' +
-            '<div class="rg-score-mini-val-row">' +
-              '<span class="rg-score-mini-val" style="font-size:14px;color:var(--rg-muted);">수면 미연동</span>' +
-            '</div>' +
-            '<div class="rg-score-bar-track"><div class="rg-score-bar-fill sleep" style="width:0%;"></div></div>' +
-          '</button>';
-
-      var scoreGridHtml =
-        '<div class="rg-score-grid">' +
-          energyCardHtml +
-          sleepCardHtml +
-        '</div>';
+      var energyVal = scores.hasEnergy
+        ? ('<span class="st-tile-val st-num">' + scores.energyScore + '점 · ' + escapeHtml(scores.energyLabel) + '</span>')
+        : '<span class="st-tile-val">측정 대기 · 연동</span>';
+      var sleepVal = scores.hasSleep
+        ? ('<span class="st-tile-val st-num">' + scores.sleepScore + '점 · ' + escapeHtml(scores.sleepLabel) + '</span>')
+        : '<span class="st-tile-val">미연동 · 연결</span>';
 
       var moods = [
-        { id: 'tired', label: '😴 피곤' },
-        { id: 'normal', label: '😐 보통' },
-        { id: 'good', label: '🔥 최고' }
+        { id: 'tired', label: '피곤' },
+        { id: 'normal', label: '보통' },
+        { id: 'good', label: '최고' }
       ];
 
+      var ctaLabel = isCompleted ? '오늘 훈련 완료됨' : (isRestDay ? '오늘 휴식 체크' : '오늘 훈련 완료');
+
       container.innerHTML =
-        '<div class="rg-conclusion-card tone-' + escapeAttr(c.tone || 'easy') + '">' +
-          '<div class="rg-conclusion-top">' +
-            '<span class="rg-conclusion-badge">' + escapeHtml(c.badge) + '</span>' +
-            '<button type="button" class="rg-conclusion-focus-pill" id="rg-toggle-focus-pill" title="일상 즐런 / 대회 준비 전환">' +
-              (focus === 'everyday' ? '🌿 일상 즐런' : '🎯 대회 준비') +
+        '<section class="st-band st-home-hero-band">' +
+          '<div class="st-home-head">' +
+            '<div class="st-home-head-left">' +
+              '<img src="' + escapeAttr(RG.mascot(c.mascotKey || 'run')) + '" alt="달리는 꿀런 마스코트" class="st-mascot-avatar">' +
+              '<div>' +
+                '<span class="st-eyebrow">오늘의 훈련 · ' + escapeHtml(todayDow) + '</span>' +
+                '<h1 class="st-headline-md">' + escapeHtml(heroTitle) + '</h1>' +
+              '</div>' +
+            '</div>' +
+            '<button type="button" id="rg-home-open-plan" class="st-link-btn">' +
+              '<span>전체 플랜</span>' +
+              '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>' +
             '</button>' +
           '</div>' +
-          '<div class="rg-conclusion-main">' +
-            '<img src="' + escapeAttr(RG.mascot(c.mascotKey)) + '" alt="꿀런 코치" class="rg-conclusion-mascot">' +
-            '<div class="rg-conclusion-copy">' +
-              '<h2 class="rg-conclusion-headline">' + escapeHtml(c.headline) + '</h2>' +
-              '<p class="rg-conclusion-detail">' + escapeHtml(c.detail) + '</p>' +
+
+          '<div class="st-telemetry-row">' +
+            '<div>' +
+              '<span class="st-label-muted">목표 거리</span>' +
+              '<div class="st-telemetry-dist">' +
+                '<span class="st-display-num">' + escapeHtml(heroDistNum) + '</span>' +
+                (heroDistUnit ? '<span class="st-display-unit">' + heroDistUnit + '</span>' : '') +
+              '</div>' +
+            '</div>' +
+            '<div class="st-telemetry-right">' +
+              '<span class="st-label-muted">목표 페이스 · 심박존</span>' +
+              '<span class="st-telemetry-pace st-num">' + escapeHtml(heroPace) + '</span>' +
+              '<span class="st-telemetry-zone st-num">' + escapeHtml(heroZone) + '</span>' +
             '</div>' +
           '</div>' +
-          '<div class="rg-cond-section">' +
-            scoreGridHtml +
-            '<div class="rg-cond-label-row">' +
-              '<span class="rg-cond-label">오늘 컨디션</span>' +
+
+          '<p class="st-body-prompt">' + escapeHtml(c.headline) + '</p>' +
+
+          '<button type="button" id="rg-home-complete-btn" class="st-btn-primary' + (isCompleted ? ' is-done' : '') + '">' +
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>' +
+            '<span>' + escapeHtml(ctaLabel) + '</span>' +
+          '</button>' +
+
+          '<div class="st-cond-block">' +
+            '<div class="st-cond-head">' +
+              '<span class="st-label-muted">오늘 컨디션 1탭 체크</span>' +
+              '<span class="st-label-muted st-num">이번 주 ' + weeklyKm.toFixed(1) + ' / ' + goalKm.toFixed(1) + ' km (' + weekPct + '%)</span>' +
             '</div>' +
-            '<div class="rg-cond-pills" role="group" aria-label="오늘 컨디션 선택">' +
+            '<div class="st-cond-grid" role="group" aria-label="오늘 컨디션 선택">' +
               moods.map(function (m) {
-                var active = cond.mood === m.id ? ' is-active' : '';
-                return '<button type="button" class="rg-cond-pill' + active + '" data-cond-mood="' + m.id + '">' + m.label + '</button>';
+                var active = cond.mood === m.id;
+                return '<button type="button" class="st-cond-btn' + (active ? ' is-active' : '') + '" aria-pressed="' + (active ? 'true' : 'false') + '" data-cond-mood="' + m.id + '">' + m.label + '</button>';
               }).join('') +
             '</div>' +
             chipsHtml +
           '</div>' +
-          '<button type="button" class="rg-conclusion-toggle" id="rg-toggle-home-detail">' +
-            '<span>이번 주 ' + weeklyKm.toFixed(1) + 'km · ' + workouts.length + '회</span>' +
-            '<span class="rg-conclusion-toggle-cta">' + (_homeDetailsExpanded ? '접기 ▲' : '상세 ▼') + '</span>' +
-          '</button>' +
-        '</div>';
 
-      // Bind energy/sleep sync shortcuts when not synced yet
+          '<details class="st-accordion st-home-accordion"' + (_homeDetailsExpanded ? ' open' : '') + '>' +
+            '<summary class="st-accordion-summary" id="rg-toggle-home-detail">' +
+              '<span>코칭 가이드 · 에너지/수면 지표 자세히 보기</span>' +
+              '<svg class="st-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>' +
+            '</summary>' +
+            '<div class="st-accordion-body">' +
+              '<p class="st-body-sm">' + escapeHtml(c.detail) + '</p>' +
+              '<div class="st-score-tiles">' +
+                '<button type="button" class="st-score-tile" id="rg-open-energy-sync">' +
+                  '<span class="st-label-muted">에너지 점수</span>' +
+                  energyVal +
+                '</button>' +
+                '<button type="button" class="st-score-tile" id="rg-open-sleep-sync">' +
+                  '<span class="st-label-muted">수면 점수</span>' +
+                  sleepVal +
+                '</button>' +
+              '</div>' +
+              '<div class="st-focus-switch-row">' +
+                '<span class="st-body-sm">현재 모드: <strong>' + (focus === 'everyday' ? '일상 즐런' : '대회 준비') + '</strong></span>' +
+                '<button type="button" id="rg-toggle-focus-pill" class="st-inline-action">' +
+                  (focus === 'everyday' ? '대회 준비로 전환' : '일상 즐런으로 전환') +
+                '</button>' +
+              '</div>' +
+            '</div>' +
+          '</details>' +
+        '</section>';
+
+      // 전체 플랜 이동
+      var openPlanBtn = container.querySelector('#rg-home-open-plan');
+      if (openPlanBtn) {
+        openPlanBtn.addEventListener('click', function () {
+          RG.navigate('plan', 'weekly');
+        });
+      }
+
+      // 오늘 훈련 완료 토글
+      var completeBtn = container.querySelector('#rg-home-complete-btn');
+      if (completeBtn) {
+        completeBtn.addEventListener('click', function () {
+          if (todayPlan) {
+            todayPlan.completed = !todayPlan.completed;
+            RG.save();
+            RG.emit('rg:plan-updated', { date: todayStr, completed: todayPlan.completed });
+            RG.renderAll();
+            RG.toast(todayPlan.completed ? '오늘 훈련 완료! 멋지게 해냈어요.' : '오늘 훈련 완료 표시를 해제했어요.');
+          } else {
+            RG.navigate('plan', 'weekly');
+            RG.toast('주간 플랜에서 오늘 훈련을 확인해 보세요!');
+          }
+        });
+      }
+
+      // 에너지/수면 타일 클릭 -> 기기연동 이동
       var energySyncBtn = container.querySelector('#rg-open-energy-sync');
       if (energySyncBtn) {
         energySyncBtn.addEventListener('click', function () {
-          RG.navigate('gear');
-          applySubTab('gear', 'sync');
-          RG.toast('워치를 연동하거나 홈에서 오늘 컨디션을 누르면 에너지 점수가 계산돼요!');
+          RG.navigate('gear', 'sync');
+          RG.toast('워치를 연동하거나 오늘 컨디션을 체크하면 에너지 점수가 계산돼요!');
         });
       }
       var sleepSyncBtn = container.querySelector('#rg-open-sleep-sync');
       if (sleepSyncBtn) {
         sleepSyncBtn.addEventListener('click', function () {
-          RG.navigate('gear');
-          applySubTab('gear', 'sync');
-          RG.toast('삼성헬스·가민 기록 불러오기를 누르면 수면 점수가 자동 반영돼요!');
+          RG.navigate('gear', 'sync');
+          RG.toast('삼성헬스·애플건강 기록을 연동하면 수면 점수가 자동 반영돼요!');
         });
       }
 
-      // Bind mood pills
+      // 컨디션 1탭 체크
       container.querySelectorAll('[data-cond-mood]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var m = btn.getAttribute('data-cond-mood');
           RG.setDailyCondition(m);
           var msg = m === 'tired'
-            ? '😴 오늘은 무리하지 말고 가볍게 가자!'
-            : (m === 'good' ? '🔥 최상 컨디션 반영! 오늘 계획대로 달려봐요!' : '😐 보통 컨디션 반영! 존2 리듬으로 편하게 가요.');
+            ? '피곤한 날엔 무리하지 말고 가볍게 가자!'
+            : (m === 'good' ? '최상 컨디션 반영! 오늘 계획대로 달려봐요!' : '보통 컨디션 반영! 존2 리듬으로 편하게 가요.');
           RG.toast(msg);
         });
       });
 
-      // Bind focus toggle pill
+      // 일상 즐런 / 대회 준비 모드 전환
       var focusBtn = container.querySelector('#rg-toggle-focus-pill');
       if (focusBtn) {
         focusBtn.addEventListener('click', function () {
           var nextFocus = focus === 'everyday' ? 'race' : 'everyday';
           RG.state.trainingFocus = nextFocus;
           RG.save();
-          RG.renderHomeConclusion();
-          RG.toast(nextFocus === 'everyday' ? '🌿 일상 즐런 모드로 전환했어요!' : '🎯 대회 준비 모드로 전환했어요!');
+          RG.renderAll();
+          RG.toast(nextFocus === 'everyday' ? '일상 즐런 모드로 전환했어요!' : '대회 준비 모드로 전환했어요!');
         });
       }
 
-      // Bind 1-tap detail toggle
-      var detailWrap = document.getElementById('rg-home-detail-wrap');
-      if (detailWrap) {
-        detailWrap.classList.toggle('is-collapsed', !_homeDetailsExpanded);
-      }
-      var toggleBtn = container.querySelector('#rg-toggle-home-detail');
-      if (toggleBtn) {
-        toggleBtn.addEventListener('click', function () {
-          _homeDetailsExpanded = !_homeDetailsExpanded;
-          var wrap = document.getElementById('rg-home-detail-wrap');
-          if (wrap) wrap.classList.toggle('is-collapsed', !_homeDetailsExpanded);
-          var cta = toggleBtn.querySelector('.rg-conclusion-toggle-cta');
-          if (cta) cta.textContent = _homeDetailsExpanded ? '세부 지표 접기 ▲' : '세부 지표 보기 ▼';
+      // 아코디언 열림 상태 기억
+      var accEl = container.querySelector('.st-home-accordion');
+      if (accEl) {
+        accEl.addEventListener('toggle', function () {
+          _homeDetailsExpanded = accEl.open;
         });
       }
 
@@ -1266,12 +1310,15 @@
       document.documentElement.setAttribute('data-theme', next);
       var metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme) {
-        metaTheme.setAttribute('content', next === 'dark' ? '#0B0F17' : '#FC4C02');
+        metaTheme.setAttribute('content', next === 'dark' ? '#0B0F17' : '#FFFFFF');
       }
       var btn = document.getElementById('rg-theme-toggle-btn');
       if (btn) {
-        btn.textContent = next === 'dark' ? '☀️' : '🌙';
-        btn.setAttribute('title', next === 'dark' ? '라이트 모드로 전환' : '나이트 모드로 전환');
+        btn.innerHTML = next === 'dark'
+          ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
+          : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+        btn.setAttribute('title', next === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환');
+        btn.setAttribute('aria-label', next === 'dark' ? '라이트 모드 전환' : '다크 모드 전환');
       }
     },
 
@@ -1777,8 +1824,8 @@
       if (pctMeta) pctMeta.textContent = pct + '%';
 
       if (sub) {
-        if (pct < 72) sub.textContent = '치타처럼 안 뛰어도 돼, 내 페이스로 꿀런!';
-        else sub.textContent = '오늘 꿀페이스 준비 완료! 🐷';
+        if (pct < 72) sub.textContent = '오늘의 꿀페이스를 준비하고 있어요';
+        else sub.textContent = '준비 완료! 내 페이스로 달려볼까요';
       }
 
       if (raw < 1 && !_splashDone) {
@@ -1935,6 +1982,9 @@
       var name2 = _moduleOrder[j];
       safeRun(name2, 'render', _modules[name2].render);
     }
+
+    // Re-render Home Open-Canvas Hero once weeklyPlan & modules have populated state
+    RG.renderHomeConclusion();
 
     // Run Splash Screen
     runSplashAnimation(false);

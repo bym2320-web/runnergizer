@@ -5,7 +5,7 @@ on:
     branches: [ main, master ]
     paths:
       - 'www/**'
-      - '꿀런 이미지/kkulrun_intro_raw.mp4'
+      - '꿀런 이미지/*.mp4'
       - '.github/workflows/deploy-ota.yml'
   workflow_dispatch:
 
@@ -37,13 +37,17 @@ jobs:
       - name: Generate Lightweight Animated WebP Splash Intro (ffmpeg)
         run: |
           RAW_MP4="꿀런 이미지/kkulrun_intro_raw.mp4"
-          if [ -f "$RAW_MP4" ]; then
+          if [ ! -f "$RAW_MP4" ]; then
+            RAW_MP4=$(ls -1 "꿀런 이미지"/*.mp4 2>/dev/null | head -n 1 || true)
+          fi
+          if [ -n "$RAW_MP4" ] && [ -f "$RAW_MP4" ]; then
+            echo "Using splash intro video: $RAW_MP4"
             if ! command -v ffmpeg >/dev/null 2>&1; then
               sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
             fi
             ffmpeg -y -i "$RAW_MP4" -t 4.45 \
-              -vf "crop=trunc(in_w*0.74/2)*2:in_h:trunc(in_w*0.13/2)*2:0,scale=480:-2:flags=lanczos,fps=18" \
-              -c:v libwebp_anim -lossless 0 -compression_level 5 -q:v 72 -loop 1 -an \
+              -vf "crop='if(gt(iw,ih),trunc(ih*0.78/2)*2,iw)':'ih':'if(gt(iw,ih),trunc((iw-ih*0.78)/2),0)':0,scale=560:-2:flags=lanczos,fps=18" \
+              -c:v libwebp_anim -lossless 0 -compression_level 5 -q:v 74 -loop 1 -an \
               /tmp/intro.webp
             ls -lh /tmp/intro.webp
             B64=$(base64 -w 0 /tmp/intro.webp)
