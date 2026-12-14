@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: "pages-ota"
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build_and_deploy_ota:
@@ -50,14 +50,14 @@ jobs:
             if [ "${IW:-0}" -gt "${IH:-0}" ]; then
               CW=$(( (IH * 78 / 100) / 2 * 2 ))
               CX=$(( (IW - CW) / 2 ))
-              VF="crop=${CW}:${IH}:${CX}:0,scale=480:-2:flags=lanczos,fps=16"
+              VF="crop=${CW}:${IH}:${CX}:0,scale=420:-2:flags=lanczos,fps=14"
             else
-              VF="scale=480:-2:flags=lanczos,fps=16"
+              VF="scale=420:-2:flags=lanczos,fps=14"
             fi
             echo "Applying filter: $VF"
-            ffmpeg -y -i "$RAW_MP4" -t 4.45 \
+            ffmpeg -y -i "$RAW_MP4" -t 4.2 \
               -vf "$VF" \
-              -c:v libwebp_anim -lossless 0 -compression_level 5 -q:v 72 -loop 1 -an \
+              -c:v libwebp_anim -lossless 0 -compression_level 2 -q:v 70 -loop 1 -an \
               /tmp/intro.webp
             ls -lh /tmp/intro.webp
             B64=$(base64 -w 0 /tmp/intro.webp)
