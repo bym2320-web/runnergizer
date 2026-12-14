@@ -1450,11 +1450,11 @@
             '<img class="rgc-mascot-sm" src="' + escapeHtml(mascot) + '" alt="꿀런 AI 코치" onerror="this.style.display=\'none\'"/>' +
             '<div>' +
               '<div class="rgc-kicker">AI 코칭</div>' +
-              '<p class="rgc-home-headline">첫 기록을 연동하면 오늘 맞춤 코칭이 시작돼요 🐷</p>' +
+              '<p class="rgc-home-headline">첫 기록을 연동하면 맞춤 분석이 시작돼요</p>' +
             '</div>' +
           '</div>' +
           '<div class="rgc-home-foot">' +
-            '<span class="rgc-home-meta">신발·더보기 → 기기연동</span>' +
+            '<span class="rgc-home-meta">신발·더보기에서 기기 연동</span>' +
             '<button type="button" class="rgc-btn rgc-btn-primary" data-rgc-action="go-coach">코치 열기 →</button>' +
           '</div>' +
         '</div>';
@@ -1525,13 +1525,13 @@
           '<div class="rgc-card rgc-empty">' +
             '<img src="' + escapeHtml(mascot) + '" alt="AI 코치" onerror="this.style.display=\'none\'"/>' +
             '<h3>아직 분석할 러닝 기록이 없어요</h3>' +
-            '<p>홈에서 실시간 동기화를 누르거나 GPX/TCX 파일을 올리면 100점 정밀 분석과 1:1 코칭을 바로 시작할게요.</p>' +
-            '<button type="button" class="rgc-btn rgc-btn-primary" data-rgc-action="go-home">홈에서 기록 동기화하기</button>' +
+            '<p>기기를 연동하거나 GPX 파일을 불러오면 정밀 분석이 시작됩니다.</p>' +
+            '<button type="button" class="rgc-btn rgc-btn-primary" data-rgc-action="go-home">기기 연동하러 가기</button>' +
           '</div>' +
         '</div>';
       var goHome = el.querySelector('[data-rgc-action="go-home"]');
       if (goHome) goHome.addEventListener('click', function () {
-        if (typeof getRG().navigate === 'function') getRG().navigate('home');
+        if (typeof getRG().navigate === 'function') getRG().navigate('gear', 'sync');
       });
       return;
     }
@@ -1555,13 +1555,13 @@
         }).join('') +
       '</div>';
 
-    // 2. Hero Coach Verdict + Score Donut
+    // 2. Hero Coach Verdict + Score Donut + Edit/Delete Actions
     var heroHtml = '' +
       '<div class="rgc-card">' +
         '<div class="rgc-hero">' +
           '<img class="rgc-mascot-md" src="' + escapeHtml(mascot) + '" alt="코치 마스코트" onerror="this.style.display=\'none\'"/>' +
           '<div class="rgc-hero-copy">' +
-            '<span class="rgc-grade-badge" style="color:' + an.grade.color + ';background:' + an.grade.bg + ';">' +
+            '<span class="rgc-grade-badge">' +
               an.grade.grade + '등급 · ' + an.grade.label +
             '</span>' +
             '<h2 class="rgc-hero-title">' + escapeHtml(br.headline) + '</h2>' +
@@ -1569,31 +1569,38 @@
               '<span>' + w.distanceKm + 'km</span>' +
               '<span>' + formatDuration(w.durationSec) + '</span>' +
               '<span>평균 ' + formatPace(w.avgPaceSec) + '</span>' +
-              (m.hasHr ? '<span>♥ ' + w.avgHr + 'bpm</span>' : '') +
+              (m.hasHr ? '<span>' + w.avgHr + ' bpm</span>' : '') +
             '</div>' +
           '</div>' +
-          '<div style="flex-shrink:0;">' + renderScoreDonutSvg(an.totalScore, an.grade, 102) + '</div>' +
+          '<div style="flex-shrink:0;">' + renderScoreDonutSvg(an.totalScore, an.grade, 96) + '</div>' +
+        '</div>' +
+        '<div class="rgc-hero-manage">' +
+          '<span class="rgc-hero-date">' + escapeHtml(w.date) + ' · ' + escapeHtml(w.title) + '</span>' +
+          '<div class="rgc-hero-manage-btns">' +
+            '<button type="button" class="rgc-mini-action" data-rgc-edit="' + escapeHtml(w.id) + '">수정</button>' +
+            '<button type="button" class="rgc-mini-action is-danger" data-rgc-del="' + escapeHtml(w.id) + '">삭제</button>' +
+          '</div>' +
         '</div>' +
       '</div>';
 
-    // 3. Clean 3-Tab Segmented Human Coach Briefing (1 card at a time -> crisp & scannable)
+    // 3. Clean Editorial 3-Tab Briefing (Stitch Minimal Style — no red/green/blue rainbow boxes or emojis)
     var activeTab = uiState.activeBriefTab || 'good';
     var activeBrief = activeTab === 'warn'
-      ? { cls: 'warn', kind: '💡 아쉬운 점', color: '#FC4C02', data: br.critique }
+      ? { kind: '보완 포인트', data: br.critique }
       : activeTab === 'plan'
-        ? { cls: 'plan', kind: '🐷 다음 러닝', color: '#2563EB', data: br.prescription }
-        : { cls: 'good', kind: '🔥 잘한 점', color: '#059669', data: br.strength };
+        ? { kind: '다음 러닝 제안', data: br.prescription }
+        : { kind: '핵심 강점', data: br.strength };
 
     var briefingHtml = '' +
-      '<div class="rgc-card" style="padding:14px;">' +
+      '<div class="rgc-card rgc-brief-section">' +
         '<div class="rgc-brief-tabs" role="tablist">' +
-          '<button type="button" class="rgc-brief-tab' + (activeTab === 'good' ? ' active' : '') + '" data-brief-tab="good">🔥 잘한 점</button>' +
-          '<button type="button" class="rgc-brief-tab' + (activeTab === 'warn' ? ' active' : '') + '" data-brief-tab="warn">💡 아쉬운 점</button>' +
-          '<button type="button" class="rgc-brief-tab' + (activeTab === 'plan' ? ' active' : '') + '" data-brief-tab="plan">🐷 다음 러닝</button>' +
+          '<button type="button" class="rgc-brief-tab' + (activeTab === 'good' ? ' active' : '') + '" data-brief-tab="good">잘한 점</button>' +
+          '<button type="button" class="rgc-brief-tab' + (activeTab === 'warn' ? ' active' : '') + '" data-brief-tab="warn">아쉬운 점</button>' +
+          '<button type="button" class="rgc-brief-tab' + (activeTab === 'plan' ? ' active' : '') + '" data-brief-tab="plan">다음 러닝</button>' +
         '</div>' +
-        '<div class="rgc-brief-card ' + activeBrief.cls + '" style="border-radius:13px;padding:12px 13px;">' +
+        '<div class="rgc-brief-panel">' +
           '<div class="rgc-brief-top">' +
-            '<span class="rgc-brief-kind" style="color:' + activeBrief.color + ';">' + activeBrief.kind + '</span>' +
+            '<span class="rgc-brief-kind">' + activeBrief.kind + '</span>' +
             '<span class="rgc-brief-chip">' + escapeHtml(activeBrief.data.chip) + '</span>' +
           '</div>' +
           '<h3 class="rgc-brief-h">' + escapeHtml(activeBrief.data.title) + '</h3>' +
@@ -1625,7 +1632,7 @@
       '<div class="rgc-card">' +
         '<button type="button" class="rgc-acc-head" data-acc-toggle="scoring">' +
           '<div style="min-width:0;flex:1;">' +
-            '<h3 class="rgc-sec-title">📊 5대 객관 지표 채점 <span style="color:#FC4C02;">' + an.totalScore + '점</span></h3>' +
+            '<h3 class="rgc-sec-title">5대 지표 분석 <span style="color:var(--rg-primary);">' + an.totalScore + '점</span></h3>' +
             '<div class="rgc-acc-preview">' + escapeHtml(scoringPreview) + '</div>' +
           '</div>' +
           '<span class="rgc-acc-pill">' + (uiState.openSections.scoring ? '접기 ▴' : '상세 ▾') + '</span>' +
@@ -1661,10 +1668,10 @@
       var dSec = sp.paceSec - w.avgPaceSec;
       var deltaStr = dSec === 0 ? '평균' : (dSec < 0 ? dSec + '초' : '+' + dSec + '초');
       var deltaCls = dSec < -2 ? 'rgc-delta-pos' : dSec > 4 ? 'rgc-delta-neg' : '';
-      var memo = sp.paceSec === minPace ? '🔥 최고 구간' :
-                 sp.elev >= 12 ? '⛰️ 업힐 구간' :
-                 dSec >= 10 ? '⚠️ 감속 구간' :
-                 dSec <= -5 ? '⚡ 가속' : '안정';
+      var memo = sp.paceSec === minPace ? '최고 구간' :
+                 sp.elev >= 12 ? '업힐' :
+                 dSec >= 10 ? '감속' :
+                 dSec <= -5 ? '가속' : '안정';
       var trCls = (sp.paceSec === minPace ? 'is-fast ' : '') + (selIdx === i ? 'is-sel' : '');
       return '<tr class="' + trCls + '" data-split-row="' + i + '" style="cursor:pointer;">' +
         '<td>' + sp.km + 'km</td>' +
@@ -1679,7 +1686,7 @@
       '<div class="rgc-card">' +
         '<button type="button" class="rgc-acc-head" data-acc-toggle="splits">' +
           '<div style="min-width:0;flex:1;">' +
-            '<h3 class="rgc-sec-title">⏱️ 1km 구간 페이스 · 심박 분석</h3>' +
+            '<h3 class="rgc-sec-title">1km 구간 페이스 · 심박</h3>' +
             '<div class="rgc-acc-preview">최고 ' + formatPace(minPace) + '/km · 평균 ' + formatPace(w.avgPaceSec) + '/km · 총 ' + w.splits.length + '구간</div>' +
           '</div>' +
           '<span class="rgc-acc-pill">' + (uiState.openSections.splits ? '접기 ▴' : '차트·표 ▾') + '</span>' +
@@ -1721,21 +1728,21 @@
       '<div class="rgc-card">' +
         '<button type="button" class="rgc-acc-head" data-acc-toggle="goal">' +
           '<div style="min-width:0;flex:1;">' +
-            '<h3 class="rgc-sec-title">🎯 예상 기록 & 컨디션 가이드</h3>' +
+            '<h3 class="rgc-sec-title">예상 완주 기록</h3>' +
             '<div class="rgc-acc-preview">10K ' + formatDuration(m.predicted10kSec) + ' · 하프 ' + formatDuration(m.predictedHalfSec) + ' · 풀 ' + formatDuration(m.predictedFullSec) + '</div>' +
           '</div>' +
-          '<span class="rgc-acc-pill">' + (uiState.openSections.goal ? '접기 ▴' : '상세 ▾') + '</span>' +
+          '<span class="rgc-acc-pill">' + (uiState.openSections.goal ? '접기' : '상세') + '</span>' +
         '</button>' +
         (uiState.openSections.goal
           ? '<div class="rgc-acc-body">' +
               '<div class="rgc-pred-strip">' +
                 '<div class="rgc-pred-item ' + (g.distanceKm <= 10.5 ? 'is-hi' : '') + '">' +
-                  '<div class="rgc-pred-dist">🔥 10K 예상</div>' +
+                  '<div class="rgc-pred-dist">10K 예상</div>' +
                   '<div class="rgc-pred-time">' + formatDuration(m.predicted10kSec) + '</div>' +
                   '<div class="rgc-pred-pace">' + formatPace(Math.round(m.predicted10kSec / 10)) + '/km</div>' +
                 '</div>' +
                 '<div class="rgc-pred-item ' + (g.distanceKm > 10.5 && g.distanceKm < 40 ? 'is-hi' : '') + '">' +
-                  '<div class="rgc-pred-dist">🏅 하프 예상</div>' +
+                  '<div class="rgc-pred-dist">하프 예상</div>' +
                   '<div class="rgc-pred-time">' + formatDuration(m.predictedHalfSec) + '</div>' +
                   '<div class="rgc-pred-pace">' + formatPace(Math.round(m.predictedHalfSec / 21.0975)) + '/km</div>' +
                 '</div>' +
@@ -1795,7 +1802,7 @@
         '</form>' +
       '</div>';
 
-    var disclaimerHtml = '<div class="rgc-disclaimer">※ 꿀런의 점수·코칭은 의료적 진단이나 치료가 아닌 일반적인 러닝 컨디션 참고 정보입니다. 통증이나 이상 증상이 지속되면 무리하지 말고 전문 의료진과 상담하세요.</div>';
+    var disclaimerHtml = '<div class="rgc-disclaimer">꿀런의 분석은 러닝 참고용이며 의료 진단이 아닙니다.</div>';
 
     el.innerHTML = '<div class="rgc-wrap">' +
       pickerHtml +
@@ -1820,6 +1827,26 @@
         renderMainCoachTab();
       });
     });
+
+    // Edit & Delete selected workout
+    var editWBtn = el.querySelector('[data-rgc-edit]');
+    if (editWBtn) {
+      editWBtn.addEventListener('click', function () {
+        var rg = getRG();
+        if (typeof rg.openWorkoutEditModal === 'function') rg.openWorkoutEditModal(editWBtn.getAttribute('data-rgc-edit'));
+      });
+    }
+    var delWBtn = el.querySelector('[data-rgc-del]');
+    if (delWBtn) {
+      delWBtn.addEventListener('click', function () {
+        var rg = getRG();
+        if (typeof rg.deleteWorkout === 'function') {
+          if (rg.deleteWorkout(delWBtn.getAttribute('data-rgc-del'))) {
+            uiState.selectedWorkoutId = null;
+          }
+        }
+      });
+    }
 
     // Briefing tabs (잘한 점 / 아쉬운 점 / 다음 러닝)
     el.querySelectorAll('[data-brief-tab]').forEach(function (tabBtn) {

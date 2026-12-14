@@ -160,19 +160,42 @@ img {
   pointer-events: none;
 }
 
-/* Full-Width HD Original MP4 Splash (원본 16:9 고화질 무손실 · 글자 잘림/겹침 0%) */
+/* Full-Bleed Ambient + Crisp HD Original MP4 Splash (여백 0% · 글자 잘림/겹침 0%) */
 #screen-splash.has-intro-video {
-  background: linear-gradient(180deg, #DCD6CD 0%, #D5CEC4 42%, #8E6350 70%, #1B181A 84%, #0B0F17 100%);
+  background: #0B0F17;
   color: #FFFFFF;
-  padding: calc(16px + var(--rg-safe-top)) 0 calc(24px + var(--rg-safe-bottom));
+  padding: calc(16px + var(--rg-safe-top)) 0 calc(22px + var(--rg-safe-bottom));
 }
 #screen-splash.has-intro-video .rg-splash-glow-1,
 #screen-splash.has-intro-video .rg-splash-glow-2,
 #screen-splash.has-intro-video .rg-splash-center {
   display: none !important;
 }
-#screen-splash:not(.has-intro-video) .rg-splash-video-stage {
+#screen-splash:not(.has-intro-video) .rg-splash-video-stage,
+#screen-splash:not(.has-intro-video) .rg-splash-video-bg,
+#screen-splash:not(.has-intro-video) .rg-splash-ambient-scrim {
   display: none !important;
+}
+.rg-splash-video-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.16);
+  filter: blur(26px) saturate(1.12) brightness(0.92);
+  z-index: 1;
+  pointer-events: none;
+}
+.rg-splash-ambient-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(11, 15, 23, 0.36) 0%, rgba(11, 15, 23, 0) 20%),
+    linear-gradient(0deg, rgba(11, 15, 23, 0.92) 0%, rgba(11, 15, 23, 0.62) 22%, rgba(11, 15, 23, 0) 40%);
 }
 #screen-splash.has-intro-video .rg-splash-top {
   padding: 0 20px;
@@ -180,7 +203,7 @@ img {
   flex-shrink: 0;
 }
 #screen-splash.has-intro-video .rg-splash-bottom {
-  padding: 12px 22px 0;
+  padding: 8px 22px 0;
   max-width: 480px;
   flex-shrink: 0;
 }
@@ -203,8 +226,8 @@ img {
   object-fit: contain;
   display: block;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
 }
 #screen-splash.has-intro-video .rg-splash-pill {
   background: rgba(17, 24, 39, 0.72);

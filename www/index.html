@@ -21,9 +21,13 @@
 <body>
 
   <!-- ========================================================================
-       1. SPLASH SCREEN (고화질 원본 MP4 영상 + 비율/겹침 없는 풀캔버스 레이아웃)
+       1. SPLASH SCREEN (고화질 원본 MP4 앰비언트 풀스크린 — 잘림·겹침 0%)
        ======================================================================== -->
   <section id="screen-splash" class="has-intro-video" aria-label="꿀런 로딩 화면">
+    <!-- Ambient Full-Bleed Blurred Background Video Layer (여백 없이 화면 전체를 채움) -->
+    <video id="rg-splash-video-bg" class="rg-splash-video-bg" muted playsinline webkit-playsinline autoplay preload="auto" aria-hidden="true"></video>
+    <div class="rg-splash-ambient-scrim" aria-hidden="true"></div>
+
     <!-- Fallback Ambient Glows (when video fails to load) -->
     <div class="rg-splash-glow-1" aria-hidden="true"></div>
     <div class="rg-splash-glow-2" aria-hidden="true"></div>

@@ -83,6 +83,7 @@
       completedRaces: [],
       shoes: [],
       workouts: [],
+      deletedWorkoutIds: [],
       weeklyPlan: null,
       feed: [],
       syncConfig: {
@@ -278,8 +279,8 @@
       var recentRace = findRecentRaceWithinDays(7);
       if (recentRace && recentRace.daysAgo <= 4) {
         return {
-          headline: '완주 직후 회복이 최고야! 오늘은 가볍게 걷기나 푹 쉬자 🐷',
-          detail: recentRace.name + ' 완주 후 ' + (recentRace.daysAgo === 0 ? '당일' : recentRace.daysAgo + '일차') + '예요. 근육 회복과 수분·수면에 집중해요.',
+          headline: '완주 직후 회복 기간이에요. 오늘은 가볍게 걷거나 쉬어요.',
+          detail: recentRace.name + ' 완주 후 ' + (recentRace.daysAgo === 0 ? '당일' : recentRace.daysAgo + '일차') + ' · 수분과 수면에 집중하세요.',
           badge: '회복 우선',
           tone: 'recovery',
           mascotKey: 'calendar',
@@ -289,8 +290,8 @@
 
       if (recentRace && recentRace.daysAgo <= 7) {
         return {
-          headline: '회복이 잘 되고 있어! 오늘은 20~25분 아주 가볍게 몸만 풀어볼까? 🐷',
-          detail: recentRace.name + ' 완주 후 첫 리커버리 조깅은 대화 가능한 존2 페이스로 부담 없이 시작해요.',
+          headline: '회복이 잘 되고 있어요. 20~25분 가볍게 몸만 풀어볼까요?',
+          detail: recentRace.name + ' 완주 후 리커버리 조깅 · 대화 가능한 존2 페이스 권장.',
           badge: '리커버리 런',
           tone: 'recovery',
           mascotKey: 'coach',
@@ -302,8 +303,8 @@
       if (todayRuns.length > 0) {
         var todayKm = todayRuns.reduce(function (sum, w) { return sum + Number(w.distanceKm || w.distance || 0); }, 0);
         return {
-          headline: '오늘 벌써 ' + todayKm.toFixed(1) + 'km 완주! 이제 푹 쉬고 스트레칭하자 🐷',
-          detail: '오늘 운동은 충분해요. 수분 보충과 5분 하체 스트레칭으로 내일 컨디션을 지켜요.',
+          headline: '오늘 ' + todayKm.toFixed(1) + 'km 완주 완료. 스트레칭 후 편히 쉬세요.',
+          detail: '수분 보충과 5분 하체 스트레칭으로 내일 컨디션을 지켜요.',
           badge: '오늘 완료',
           tone: 'go',
           mascotKey: 'welcome',
@@ -313,12 +314,12 @@
 
       if ((cond.sleepHours != null && cond.sleepHours < 6) || cond.mood === 'tired') {
         var sleepNote = (cond.sleepHours != null && cond.sleepHours < 6)
-          ? '수면이 ' + Number(cond.sleepHours).toFixed(1) + '시간으로 짧았어요. 심박 140 이하로 살살 가거나 하루 쉬어도 좋아요.'
-          : '피곤한 날엔 무리한 속도 훈련보다 편한 호흡의 가벼운 조깅이나 휴식이 훨씬 이득이에요.';
+          ? '수면 ' + Number(cond.sleepHours).toFixed(1) + '시간 · 오늘 거리를 70%로 줄여 회복 조깅으로 조정했어요.'
+          : '피곤 컨디션 반영 · 오늘 거리를 70%로 줄여 존2 회복 조깅으로 자동 조정했어요.';
         return {
-          headline: '어제 컨디션이 살짝 피곤했네! 오늘은 존2로 30분만 살살 뛰거나 쉬자 🐷',
+          headline: '피곤한 날이에요. 거리를 줄여 존2로 살살 뛰거나 쉬어도 좋아요.',
           detail: sleepNote,
-          badge: '존2 가볍게',
+          badge: '컨디션 조절',
           tone: 'easy',
           mascotKey: 'coach',
           metricsLine: metricsLine
@@ -327,10 +328,10 @@
 
       if (cond.mood === 'good' || (cond.sleepHours != null && cond.sleepHours >= 7.2 && cond.mood !== 'normal')) {
         var goDetail = (goal && goal.name && dDay !== null && dDay >= 0)
-          ? goal.name + ' ' + formatDDay(goal.date) + '! 오늘 예정된 훈련을 자신 있게 소화해 봐요.'
-          : '몸이 가벼운 날이에요. 5분 워밍업 후 리듬감 있게 즐겁게 달려보세요!';
+          ? goal.name + ' ' + formatDDay(goal.date) + ' · 후반 1~2km만 리듬을 살짝 올려보세요.'
+          : '컨디션이 좋은 날이에요. 5분 워밍업 후 리듬감 있게 달려보세요.';
         return {
-          headline: '컨디션 최고! 오늘 계획대로 신나게 달려볼까? 🔥',
+          headline: '컨디션 최상! 오늘 계획대로 경쾌하게 달려볼까요?',
           detail: goDetail,
           badge: '최상 컨디션',
           tone: 'go',
@@ -341,10 +342,10 @@
 
       if (focus === 'everyday') {
         return {
-          headline: '오늘도 부담 없이 즐런! 편한 호흡으로 25~35분 가볍게 뛰어보자 🏃',
+          headline: '오늘도 부담 없이, 편한 호흡으로 가볍게 뛰어보세요.',
           detail: workouts.length
-            ? '대화할 수 있는 존2 페이스가 지구력과 기분을 가장 잘 올려줘요.'
-            : '워치를 연동하거나 20분 가볍게 뛰고 첫 기록을 남겨 보세요!',
+            ? '대화할 수 있는 존2 페이스가 지구력과 회복에 가장 좋아요.'
+            : '기기를 연동하거나 가볍게 뛰고 첫 기록을 남겨 보세요.',
           badge: '일상 즐런',
           tone: 'easy',
           mascotKey: 'run',
@@ -354,8 +355,8 @@
 
       if (goal && goal.name && dDay !== null && dDay >= 0) {
         return {
-          headline: goal.name + ' ' + formatDDay(goal.date) + '! 오늘은 존2 리듬으로 꾸준히 쌓아보자 🐷',
-          detail: '아래에서 오늘 컨디션을 한 번 탭하면 주간 플랜 강도까지 바로 맞춰드려요.',
+          headline: goal.name + ' ' + formatDDay(goal.date) + ' · 오늘 예정된 리듬을 차분히 쌓아보세요.',
+          detail: '컨디션을 선택하면 오늘 목표 거리와 강도가 즉시 조절됩니다.',
           badge: '대회 준비',
           tone: 'go',
           mascotKey: 'coach',
@@ -364,11 +365,9 @@
       }
 
       return {
-        headline: '오늘 뭐 할지 고민 끝! 편한 존2로 30분 가볍게 시작해 볼까? 🐷',
-        detail: workouts.length
-          ? '오늘 컨디션을 한 번 탭하면 내 몸 상태에 딱 맞게 코칭해 드려요.'
-          : '워치 기록을 불러오거나 오늘 컨디션을 눌러 맞춤 코칭을 받아보세요.',
-        badge: '오늘의 결론',
+        headline: '편한 존2 호흡으로 오늘 러닝을 시작해 보세요.',
+        detail: '컨디션을 선택하면 오늘 목표 거리와 강도가 바로 맞춰져요.',
+        badge: '오늘의 추천',
         tone: 'easy',
         mascotKey: 'coach',
         metricsLine: metricsLine
@@ -532,20 +531,29 @@
       var goalKm = planWeekTargetKm > 0 ? planWeekTargetKm : Number((state.profile && state.profile.weeklyGoalKm) || 25);
       var weekPct = goalKm > 0 ? Math.min(100, Math.round((weeklyKm / goalKm) * 100)) : 0;
 
-      // 오늘의 훈련 정보 (플랜 기반 또는 기본)
+      // 오늘의 훈련 정보 (플랜 + 컨디션 실시간 연동)
       var isRestDay = Boolean(todayPlan && (todayPlan.type === 'rest' || !(Number(todayPlan.distanceKm) > 0)));
       var isCompleted = Boolean(todayPlan && todayPlan.completed);
-      var heroTitle = todayPlan ? (todayPlan.title || '오늘의 훈련') : (focus === 'everyday' ? '가벼운 일상 즐런' : '오늘의 추천 러닝');
-      var heroDistNum = todayPlan
-        ? (isRestDay ? '휴식' : Number(todayPlan.distanceKm || 0).toFixed(Number(todayPlan.distanceKm || 0) % 1 === 0 ? 0 : 1))
-        : '5.0';
+      var isTiredAdjust = !isRestDay && !isCompleted && (cond.mood === 'tired' || (cond.sleepHours != null && cond.sleepHours < 6));
+      var baseDist = todayPlan ? Number(todayPlan.distanceKm || 0) : 5.0;
+      var effectiveDist = isTiredAdjust ? Math.max(2.0, Math.round(baseDist * 0.7 * 2) / 2) : baseDist;
+      var heroTitle = isTiredAdjust
+        ? '회복 위주 가벼운 조깅 (강도 조절)'
+        : (todayPlan ? (todayPlan.title || '오늘의 훈련') : (focus === 'everyday' ? '가벼운 일상 즐런' : '오늘의 추천 러닝'));
+      var heroDistNum = isRestDay
+        ? '휴식'
+        : effectiveDist.toFixed(effectiveDist % 1 === 0 ? 0 : 1);
       var heroDistUnit = isRestDay ? '' : 'km';
-      var heroPace = (todayPlan && todayPlan.paceText && todayPlan.paceText !== '휴식')
-        ? todayPlan.paceText
-        : (isRestDay ? '스트레칭 · 회복' : "6'00\"~6'30\"/km");
-      var heroZone = (todayPlan && todayPlan.hrZone)
-        ? todayPlan.hrZone
-        : (isRestDay ? '완전 휴식 또는 가벼운 걷기' : 'Z2 · 대화 가능한 편한 호흡');
+      var heroPace = isTiredAdjust
+        ? '대화 가능한 편한 페이스'
+        : ((todayPlan && todayPlan.paceText && todayPlan.paceText !== '휴식')
+            ? todayPlan.paceText
+            : (isRestDay ? '스트레칭 · 회복' : "6'00\"~6'30\"/km"));
+      var heroZone = isTiredAdjust
+        ? ('Z1~Z2 · 기존 ' + baseDist.toFixed(baseDist % 1 === 0 ? 0 : 1) + 'km → ' + heroDistNum + 'km 감량')
+        : ((todayPlan && todayPlan.hrZone)
+            ? todayPlan.hrZone
+            : (isRestDay ? '완전 휴식 또는 가벼운 걷기' : 'Z2 · 대화 가능한 편한 호흡'));
 
       var chipsHtml = '';
       if (cond.restingHr != null || cond.hrvMs != null) {
@@ -903,6 +911,7 @@
           try { localStorage.setItem(STORAGE_KEY, JSON.stringify(RG.state)); } catch (_) {}
         }
         if (!Array.isArray(RG.state.shoes)) RG.state.shoes = [];
+        if (!Array.isArray(RG.state.deletedWorkoutIds)) RG.state.deletedWorkoutIds = [];
         if (!Array.isArray(RG.state.goals)) RG.state.goals = [];
         if (!Array.isArray(RG.state.completedRaces)) RG.state.completedRaces = [];
         if (!Array.isArray(RG.state.feed)) RG.state.feed = [];
@@ -1333,7 +1342,158 @@
       var cur = (RG.state && RG.state.theme === 'dark') ? 'dark' : 'light';
       var next = cur === 'dark' ? 'light' : 'dark';
       RG.setTheme(next);
-      RG.toast(next === 'dark' ? '🌙 나이트 모드로 전환했어요!' : '☀️ 라이트 모드로 전환했어요!');
+      RG.toast(next === 'dark' ? '다크 모드로 전환했어요.' : '라이트 모드로 전환했어요.');
+    },
+
+    /* ------------------------------------------------------------------------
+       운동 기록 수정 · 삭제 (삼성헬스/워치 오작동 기록 영구 제외 포함)
+       ------------------------------------------------------------------------ */
+    getWorkoutSig: function (w) {
+      if (!w) return '';
+      var d = String(w.date || '').slice(0, 10);
+      var km = (Number(w.distanceKm || w.distance || 0)).toFixed(2);
+      var dur = Math.round(Number(w.durationSec || w.duration || 0));
+      return d + '|' + km + '|' + dur;
+    },
+
+    isWorkoutDeleted: function (w) {
+      if (!w || !RG.state || !Array.isArray(RG.state.deletedWorkoutIds)) return false;
+      var del = RG.state.deletedWorkoutIds;
+      if (!del.length) return false;
+      var id = w.id ? String(w.id) : '';
+      var hcId = w.hcSessionId ? String(w.hcSessionId) : '';
+      var sig = RG.getWorkoutSig(w);
+      return (id && del.indexOf(id) !== -1) ||
+             (hcId && del.indexOf(hcId) !== -1) ||
+             (sig && del.indexOf('sig:' + sig) !== -1);
+    },
+
+    deleteWorkout: function (workoutId) {
+      if (!workoutId || !RG.state || !Array.isArray(RG.state.workouts)) return false;
+      var idx = RG.state.workouts.findIndex(function (x) { return x && String(x.id) === String(workoutId); });
+      if (idx === -1) return false;
+      var target = RG.state.workouts[idx];
+      var label = (target.customLabel || target.title || '러닝 기록') + ' (' + Number(target.distanceKm || target.distance || 0).toFixed(2) + 'km)';
+      if (!window.confirm(label + ' 기록을 삭제할까요?\n삭제한 기록은 기기 재동기화 시에도 다시 불러오지 않습니다.')) {
+        return false;
+      }
+      if (!Array.isArray(RG.state.deletedWorkoutIds)) RG.state.deletedWorkoutIds = [];
+      if (target.id && RG.state.deletedWorkoutIds.indexOf(String(target.id)) === -1) {
+        RG.state.deletedWorkoutIds.push(String(target.id));
+      }
+      if (target.hcSessionId && RG.state.deletedWorkoutIds.indexOf(String(target.hcSessionId)) === -1) {
+        RG.state.deletedWorkoutIds.push(String(target.hcSessionId));
+      }
+      var sig = RG.getWorkoutSig(target);
+      if (sig && RG.state.deletedWorkoutIds.indexOf('sig:' + sig) === -1) {
+        RG.state.deletedWorkoutIds.push('sig:' + sig);
+      }
+      RG.state.workouts.splice(idx, 1);
+      RG.save();
+      RG.emit('rg:workout-synced', { deletedId: workoutId });
+      RG.renderAll();
+      RG.toast('운동 기록을 삭제했어요.');
+      return true;
+    },
+
+    openWorkoutEditModal: function (workoutId) {
+      if (!workoutId || !RG.state || !Array.isArray(RG.state.workouts)) return;
+      var w = RG.state.workouts.find(function (x) { return x && String(x.id) === String(workoutId); });
+      if (!w) return;
+
+      var curTitle = w.customLabel || w.title || '러닝 기록';
+      var curDate = String(w.date || todayYmd()).slice(0, 10);
+      var curDist = Number(w.distanceKm || w.distance || 0).toFixed(2);
+      var curDurStr = formatDuration(Number(w.durationSec || w.duration || 0));
+      var curHr = w.avgHr ? String(Math.round(Number(w.avgHr))) : '';
+
+      var html =
+        '<div class="rg-modal-close-row">' +
+          '<div>' +
+            '<h3 class="rg-modal-title">운동 기록 수정</h3>' +
+            '<div style="font-size:12px;color:var(--rg-muted);margin-top:2px;">거리·시간·제목을 고치면 평균 페이스가 자동 계산됩니다</div>' +
+          '</div>' +
+          '<button type="button" class="rg-modal-x" id="rg-we-close" aria-label="닫기">✕</button>' +
+        '</div>' +
+        '<form id="rg-we-form" class="rg-form-grid" style="margin-top:12px;">' +
+          '<div class="rg-field full">' +
+            '<label for="rg-we-title">기록 제목</label>' +
+            '<input id="rg-we-title" class="rg-input" type="text" value="' + escapeAttr(curTitle) + '" required />' +
+          '</div>' +
+          '<div class="rg-field">' +
+            '<label for="rg-we-date">날짜</label>' +
+            '<input id="rg-we-date" class="rg-input" type="date" value="' + escapeAttr(curDate) + '" required />' +
+          '</div>' +
+          '<div class="rg-field">' +
+            '<label for="rg-we-dist">거리 (km)</label>' +
+            '<input id="rg-we-dist" class="rg-input" type="number" step="0.01" min="0.1" max="250" value="' + escapeAttr(curDist) + '" required />' +
+          '</div>' +
+          '<div class="rg-field">' +
+            '<label for="rg-we-dur">시간 (분:초 또는 시:분:초)</label>' +
+            '<input id="rg-we-dur" class="rg-input" type="text" value="' + escapeAttr(curDurStr) + '" placeholder="34:25" required />' +
+          '</div>' +
+          '<div class="rg-field">' +
+            '<label for="rg-we-hr">평균 심박 (bpm · 선택)</label>' +
+            '<input id="rg-we-hr" class="rg-input" type="number" min="40" max="230" value="' + escapeAttr(curHr) + '" placeholder="145" />' +
+          '</div>' +
+          '<div class="rg-field full" style="display:flex;gap:8px;margin-top:6px;">' +
+            '<button type="button" id="rg-we-delete" class="rg-btn rg-btn-ghost" style="color:var(--rg-red);border-color:var(--rg-border);">이 기록 삭제</button>' +
+            '<button type="submit" class="rg-btn rg-btn-primary" style="flex:1;">수정 저장</button>' +
+          '</div>' +
+        '</form>';
+
+      RG.openModal(html);
+
+      var closeBtn = document.getElementById('rg-we-close');
+      if (closeBtn) closeBtn.addEventListener('click', function () { RG.closeModal(); });
+
+      var delBtn = document.getElementById('rg-we-delete');
+      if (delBtn) {
+        delBtn.addEventListener('click', function () {
+          if (RG.deleteWorkout(workoutId)) {
+            RG.closeModal();
+          }
+        });
+      }
+
+      var form = document.getElementById('rg-we-form');
+      if (form) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var nextTitle = (document.getElementById('rg-we-title').value || '러닝 기록').trim();
+          var nextDate = (document.getElementById('rg-we-date').value || curDate).trim();
+          var nextDist = Math.max(0.1, Number(document.getElementById('rg-we-dist').value) || 0);
+          var rawDur = (document.getElementById('rg-we-dur').value || '').trim();
+          var durParts = rawDur.split(':').map(function (n) { return parseInt(n, 10); });
+          var nextDurSec = Number(w.durationSec || w.duration || 0);
+          if (!durParts.some(isNaN)) {
+            if (durParts.length === 3) nextDurSec = durParts[0] * 3600 + durParts[1] * 60 + durParts[2];
+            else if (durParts.length === 2) nextDurSec = durParts[0] * 60 + durParts[1];
+          }
+          var nextHrVal = Number(document.getElementById('rg-we-hr').value);
+
+          w.title = nextTitle;
+          w.customLabel = nextTitle;
+          w.date = nextDate;
+          w.distanceKm = Number(nextDist.toFixed(2));
+          w.distance = w.distanceKm;
+          w.durationSec = Math.max(10, Math.round(nextDurSec));
+          w.duration = w.durationSec;
+          w.avgPaceSec = Math.round(w.durationSec / w.distanceKm);
+          w.avgPace = formatPace(w.avgPaceSec);
+          w.pace = w.avgPace;
+          w.avgHr = (isFinite(nextHrVal) && nextHrVal >= 40) ? Math.round(nextHrVal) : null;
+
+          RG.state.workouts.sort(function (a, b) {
+            return String(b.date || '').localeCompare(String(a.date || ''));
+          });
+          RG.save();
+          RG.emit('rg:workout-synced', { editedId: workoutId });
+          RG.closeModal();
+          RG.renderAll();
+          RG.toast('운동 기록을 수정했어요.');
+        });
+      }
     },
 
     hasHealthConsent: function () {
@@ -1762,10 +1922,12 @@
   var _splashBlobUrl = null;
 
   function stopSplashVideo() {
-    var vid = document.getElementById('rg-splash-video');
-    if (vid) {
-      try { vid.pause(); } catch (_) {}
-    }
+    ['rg-splash-video', 'rg-splash-video-bg'].forEach(function (id) {
+      var v = document.getElementById(id);
+      if (v) {
+        try { v.pause(); } catch (_) {}
+      }
+    });
     if (_splashBlobUrl) {
       try { URL.revokeObjectURL(_splashBlobUrl); } catch (_) {}
       _splashBlobUrl = null;
@@ -1803,27 +1965,33 @@
 
   function startSplashHdVideo(splash, vid) {
     if (!splash || !vid) return;
+    var bgVid = document.getElementById('rg-splash-video-bg');
+    var vids = bgVid ? [vid, bgVid] : [vid];
     splash.classList.add('has-intro-video');
-    vid.muted = true;
-    vid.playsInline = true;
-    vid.setAttribute('playsinline', '');
-    vid.setAttribute('webkit-playsinline', '');
 
-    function tryPlay() {
-      try {
-        vid.currentTime = 0;
-        var p = vid.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(function () {});
-        }
-      } catch (_) {}
+    vids.forEach(function (v) {
+      v.muted = true;
+      v.playsInline = true;
+      v.setAttribute('playsinline', '');
+      v.setAttribute('webkit-playsinline', '');
+    });
+
+    function attachAndPlay(srcUrl) {
+      vids.forEach(function (v) {
+        v.src = srcUrl;
+        v.load();
+        try {
+          v.currentTime = 0;
+          var p = v.play();
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        } catch (_) {}
+      });
     }
 
     vid.onerror = function () {
       splash.classList.remove('has-intro-video');
     };
 
-    // Android WebViewAssetLoader(206 Range 미지원) 호환을 위해 Blob URL 우선 로딩 후 직접 경로 폴백
     if (typeof fetch === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       fetch('assets/intro.mp4')
         .then(function (res) {
@@ -1836,20 +2004,14 @@
             try { URL.revokeObjectURL(_splashBlobUrl); } catch (_) {}
           }
           _splashBlobUrl = URL.createObjectURL(blob);
-          vid.src = _splashBlobUrl;
-          vid.load();
-          tryPlay();
+          attachAndPlay(_splashBlobUrl);
         })
         .catch(function () {
           if (_splashDone) return;
-          vid.src = 'assets/intro.mp4';
-          vid.load();
-          tryPlay();
+          attachAndPlay('assets/intro.mp4');
         });
     } else {
-      vid.src = 'assets/intro.mp4';
-      vid.load();
-      tryPlay();
+      attachAndPlay('assets/intro.mp4');
     }
   }
 

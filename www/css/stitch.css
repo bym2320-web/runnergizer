@@ -1165,3 +1165,218 @@ html[data-theme="dark"] #app-shell #slot-sns-main .rg-sns-workout-select,
 html[data-theme="dark"] #app-shell #slot-sns-main .rg-sns-edit-field input {
   color: var(--rg-ink) !important;
 }
+
+/* ---------- 9. EDITORIAL AI BRIEFING · WORKOUT EDIT/DELETE · COMPLETED RACES ---------- */
+#app-shell #slot-coach-main .rgc-hero-manage {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rg-dark-outline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#app-shell #slot-coach-main .rgc-hero-date {
+  font-size: 12px;
+  font-weight: 600;
+  color: #9CA3AF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#app-shell #slot-coach-main .rgc-hero-manage-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+#app-shell #slot-coach-main .rgc-mini-action {
+  border: 1px solid var(--rg-dark-outline);
+  background: var(--rg-dark-3);
+  color: #E5E7EB;
+  border-radius: var(--rg-radius-xs);
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+#app-shell #slot-coach-main .rgc-mini-action.is-danger {
+  color: #FCA5A5;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+#app-shell #slot-coach-main .rgc-grade-badge {
+  background: #3A0A00 !important;
+  color: #FFDBD0 !important;
+  border-radius: var(--rg-radius-xs) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+/* Stitch Minimal Briefing Panel (No green/red/blue AI-default rainbow cards) */
+#app-shell #slot-coach-main .rgc-brief-section {
+  padding: 18px var(--rg-page-x) 20px !important;
+}
+#app-shell #slot-coach-main .rgc-brief-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 4px !important;
+  padding: 4px !important;
+  border-radius: var(--rg-radius-sm) !important;
+  background: var(--rg-bg) !important;
+  margin-bottom: 14px !important;
+}
+#app-shell #slot-coach-main .rgc-brief-tab {
+  border-radius: var(--rg-radius-xs) !important;
+  padding: 8px 6px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--rg-muted) !important;
+  background: transparent !important;
+}
+#app-shell #slot-coach-main .rgc-brief-tab.active {
+  background: var(--rg-surface) !important;
+  color: var(--rg-ink) !important;
+  font-weight: 700 !important;
+}
+html[data-theme="dark"] #app-shell #slot-coach-main .rgc-brief-tab.active {
+  background: var(--rg-surface-2) !important;
+  color: var(--rg-ink) !important;
+}
+#app-shell #slot-coach-main .rgc-brief-panel {
+  border: 1px solid var(--rg-border);
+  border-radius: var(--rg-radius-md);
+  background: var(--rg-surface-2);
+  padding: 16px;
+}
+#app-shell #slot-coach-main .rgc-brief-kind {
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: var(--rg-primary) !important;
+}
+#app-shell #slot-coach-main .rgc-brief-chip {
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  padding: 3px 8px !important;
+  border-radius: var(--rg-radius-xs) !important;
+  background: var(--rg-surface) !important;
+  border: 1px solid var(--rg-border) !important;
+  color: var(--rg-ink-2) !important;
+}
+#app-shell #slot-coach-main .rgc-brief-h {
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  margin: 4px 0 6px !important;
+  color: var(--rg-ink) !important;
+}
+#app-shell #slot-coach-main .rgc-brief-p {
+  font-size: 14px !important;
+  line-height: 1.55 !important;
+  color: var(--rg-ink-2) !important;
+}
+
+/* Shared Workout Edit/Delete Compact Buttons */
+.st-wk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.st-wk-btn {
+  border: 1px solid var(--rg-border);
+  background: var(--rg-surface);
+  color: var(--rg-ink-2);
+  border-radius: var(--rg-radius-xs);
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.st-wk-btn:hover { background: var(--rg-surface-2); }
+.st-wk-btn.is-danger {
+  color: var(--rg-red);
+  border-color: rgba(216, 61, 61, 0.28);
+}
+html[data-theme="dark"] .st-wk-btn {
+  background: var(--rg-surface-2);
+  border-color: var(--rg-border);
+  color: var(--rg-ink-2);
+}
+html[data-theme="dark"] .st-wk-btn.is-danger {
+  color: #FCA5A5;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+/* Races Mode Switch (전체 대회 / 참가한 대회) & Completed Race Cards */
+#app-shell #slot-plan-races .rgr-mode-band {
+  background: var(--rg-surface);
+  padding: 14px var(--rg-page-x);
+  border-bottom: 1px solid var(--rg-border);
+}
+#app-shell #slot-plan-races .rgr-mode-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--rg-radius-sm);
+  background: var(--rg-bg);
+}
+#app-shell #slot-plan-races .rgr-mode-btn {
+  height: 36px;
+  border: 0;
+  border-radius: var(--rg-radius-xs);
+  background: transparent;
+  color: var(--rg-ink-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#app-shell #slot-plan-races .rgr-mode-btn.is-active {
+  background: var(--rg-surface);
+  color: var(--rg-primary);
+  font-weight: 700;
+}
+html[data-theme="dark"] #app-shell #slot-plan-races .rgr-mode-btn.is-active {
+  background: var(--rg-surface-2);
+}
+#app-shell #slot-plan-races .rgr-comp-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--rg-border);
+  border-bottom: 1px solid var(--rg-border);
+}
+#app-shell #slot-plan-races .rgr-comp-lbl {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--rg-muted);
+  margin-bottom: 2px;
+}
+#app-shell #slot-plan-races .rgr-comp-val {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--rg-ink);
+}
+#app-shell #slot-plan-races .rgr-comp-wk-link {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--rg-radius-xs);
+  background: var(--rg-surface-2);
+  border: 1px solid var(--rg-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rg-ink-2);
+}
+#app-shell #slot-plan-races .rgr-comp-memo {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--rg-ink-2);
+}

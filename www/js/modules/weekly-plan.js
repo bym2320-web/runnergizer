@@ -175,11 +175,11 @@
 
     if (isLowSleep || isTired) {
       var reason = isLowSleep
-        ? '어제 잠이 조금 부족했네(' + sleep.toFixed(1) + '시간)'
-        : '오늘 몸이 조금 무겁네';
+        ? '수면 부족(' + sleep.toFixed(1) + '시간)'
+        : '피곤 컨디션 반영';
       return [
         '<div class="rg-wp-cond-banner tired">',
-        '  <div class="rg-wp-cond-title">😴 ' + escHtml(reason) + ' — 오늘은 원래 일정 대신 존2 25~30분 가볍게 뛰거나 푹 쉬어도 좋아!</div>',
+        '  <div class="rg-wp-cond-title">' + escHtml(reason) + ' · 오늘 거리를 70%로 줄여 존2 회복 조깅을 권장해요.</div>',
         metaLine,
         '</div>'
       ].join('');
@@ -187,7 +187,7 @@
     if (mood === 'good') {
       return [
         '<div class="rg-wp-cond-banner good">',
-        '  <div class="rg-wp-cond-title">🔥 오늘 컨디션 최고! 리듬 좋으면 후반 1~2km만 살짝 경쾌하게 올려보자 🐷</div>',
+        '  <div class="rg-wp-cond-title">컨디션 최상 · 후반 1~2km만 페이스를 살짝 올려보세요.</div>',
         metaLine,
         '</div>'
       ].join('');
@@ -195,7 +195,7 @@
     if (mood === 'normal' || metaParts.length) {
       return [
         '<div class="rg-wp-cond-banner normal">',
-        '  <div class="rg-wp-cond-title">😐 오늘 컨디션 보통 — 예정 페이스대로 편안하게 리듬만 챙겨보자!</div>',
+        '  <div class="rg-wp-cond-title">컨디션 보통 · 예정된 페이스대로 편안하게 달려보세요.</div>',
         metaLine,
         '</div>'
       ].join('');
@@ -2212,7 +2212,7 @@
                 ? '<div class="rg-wp-cal-splits-list">' +
                     w.splits.map(function (sp, spIdx) {
                       var spPace = sp.pace || formatPace(sp.paceSec || 0).replace('/km', '');
-                      var spHr = Number(sp.hr || 0) > 0 ? ('❤' + Math.round(sp.hr)) : '-';
+                      var spHr = Number(sp.hr || 0) > 0 ? (Math.round(sp.hr) + 'bpm') : '-';
                       var spEle = Number(sp.eleDiff || 0);
                       var spEleTxt = spEle !== 0 ? ((spEle > 0 ? '+' : '') + spEle + 'm') : '-';
                       return '<div class="rg-wp-cal-split-row rg-wp-num"><b>' + (sp.km || (spIdx + 1)) + 'km</b><span>' + escHtml(spPace) + '/km</span><span>' + escHtml(spHr) + '</span><span style="text-align:right;color:var(--rg-muted,#6B7280);">' + escHtml(spEleTxt) + '</span></div>';
@@ -2237,6 +2237,7 @@
             '  <div class="rg-wp-cal-metrics">' + metricBoxes + '</div>',
             extraHtml,
             splitsHtml,
+            w.id ? ('  <div class="st-wk-actions"><button type="button" class="st-wk-btn" data-wp-action="edit-workout" data-workout-id="' + escHtml(w.id) + '">수정</button><button type="button" class="st-wk-btn is-danger" data-wp-action="delete-workout" data-workout-id="' + escHtml(w.id) + '">삭제</button></div>') : '',
             '</div>'
           ].join(''));
         });
@@ -2244,7 +2245,7 @@
         blocks.push([
           '<div class="rg-wp-cal-wcard">',
           '  <div class="rg-wp-cal-wtop">',
-          '    <div><div class="rg-wp-cal-wtitle">✓ ' + escHtml(selSaved.title || '훈련 완료') + '</div><div class="rg-wp-cal-wsub">수동 완료 체크 기록</div></div>',
+          '    <div><div class="rg-wp-cal-wtitle">' + escHtml(selSaved.title || '훈련 완료') + '</div><div class="rg-wp-cal-wsub">수동 완료 체크 기록</div></div>',
           '    <div class="rg-wp-cal-wdist rg-wp-num">' + Number(selSaved.km || 0).toFixed(1) + ' km</div>',
           '  </div>',
           '</div>'
@@ -2254,7 +2255,7 @@
           '<div class="rg-wp-cal-wcard">',
           '  <div class="rg-wp-cal-wtop">',
           '    <div>',
-          '      <div class="rg-wp-cal-wtitle">' + (selPlan.type === 'rest' ? '🛌 휴식일' : ('예정 · ' + escHtml(selPlan.title))) + '</div>',
+          '      <div class="rg-wp-cal-wtitle">' + (selPlan.type === 'rest' ? '휴식일' : ('예정 · ' + escHtml(selPlan.title))) + '</div>',
           '      <div class="rg-wp-cal-wsub rg-wp-num">' + (selPlan.distanceKm > 0 ? (escHtml(selPlan.paceText) + ' · ' + escHtml(selPlan.hrZone) + ' (' + escHtml(selPlan.hrRange) + ')') : '회복 휴무 · 스트레칭 & 수분 보충') + '</div>',
           '    </div>',
           selPlan.distanceKm > 0 ? ('    <div class="rg-wp-cal-wdist rg-wp-num">' + escHtml(formatKm(selPlan.distanceKm)) + '</div>') : '',
@@ -2262,7 +2263,7 @@
           '</div>'
         ].join(''));
       } else if (sel !== goal.date) {
-        blocks.push('<div class="rg-wp-cal-empty">이날 동기화된 운동 기록이 없어요. 휴식일이거나 아직 워치 기록이 연동되지 않았습니다.</div>');
+        blocks.push('<div class="rg-wp-cal-empty">이날 기록이 없어요.</div>');
       }
 
       var headerBadge = (selSync && selSync.km > 0)
@@ -2272,7 +2273,7 @@
       detailHtml = [
         '<div class="rg-wp-cal-detail">',
         '  <div class="rg-wp-cal-detail-head">',
-        '    <div class="rg-wp-cal-detail-date rg-wp-num"><span>📅 ' + escHtml(selDateTitle) + '</span>' + headerBadge + '</div>',
+        '    <div class="rg-wp-cal-detail-date rg-wp-num"><span>' + escHtml(selDateTitle) + '</span>' + headerBadge + '</div>',
         '    <button type="button" class="rg-wp-link-btn" data-wp-action="clear-cal-date">닫기</button>',
         '  </div>',
         blocks.join(''),
@@ -2670,15 +2671,15 @@
                   '      <div class="rg-wp-ctrl-top">',
                   '        <span style="font-size:12.5px;font-weight:800;">하루 훈련 방식</span>',
                   '        <div class="rg-wp-freq-group">',
-                  '          <button type="button" class="rg-wp-freq-btn ' + (plan.trainingMode !== 'double' ? 'active' : '') + '" data-wp-action="set-mode" data-mode="single">🏃 1일 1회</button>',
-                  '          <button type="button" class="rg-wp-freq-btn ' + (plan.trainingMode === 'double' ? 'active' : '') + '" data-wp-action="set-mode" data-mode="double">☀️/🌙 오전·오후 2부</button>',
-                  '        </div>',
-                  '      </div>'
-                ].join('')
+                  '          <button type="button" class="rg-wp-freq-btn ' + (plan.trainingMode !== 'double' ? 'active' : '') + '" data-wp-action="set-mode" data-mode="single">1일 1회</button>',
+                  '          <button type="button" class="rg-wp-freq-btn ' + (plan.trainingMode === 'double' ? 'active' : '') + '" data-wp-action="set-mode" data-mode="double">오전·오후 2부</button>',
+                '        </div>',
+                '      </div>'
+              ].join('')
               : '',
-            '      <button type="button" class="rg-wp-ai-btn" data-wp-action="ai-generate">' + (focus === 'everyday' ? '🌿 이번 주 즐런 루틴 새로 짜기' : '🐷 꿀런 맞춤 주간 플랜 생성') + '</button>',
+            '      <button type="button" class="rg-wp-ai-btn" data-wp-action="ai-generate">' + (focus === 'everyday' ? '이번 주 즐런 루틴 새로 짜기' : '맞춤 주간 플랜 생성') + '</button>',
             '      <button type="button" class="rg-wp-zones-toggle" data-wp-action="toggle-zones">',
-            '        <span>🎯 내 목표 페이스 · 나이별 심박존(Z1~Z5) 보기</span>',
+            '        <span>목표 페이스 · 심박존(Z1~Z5) 보기</span>',
             '        <span>' + (uiState.showZonesPanel ? '▴' : '▾') + '</span>',
             '      </button>',
             zonesPanelHtml,
@@ -2771,6 +2772,18 @@
 
         case 'ai-generate':
           autoGeneratePlan();
+          break;
+
+        case 'edit-workout':
+          if (window.RG && typeof window.RG.openWorkoutEditModal === 'function') {
+            window.RG.openWorkoutEditModal(target.getAttribute('data-workout-id'));
+          }
+          break;
+
+        case 'delete-workout':
+          if (window.RG && typeof window.RG.deleteWorkout === 'function') {
+            window.RG.deleteWorkout(target.getAttribute('data-workout-id'));
+          }
           break;
 
         case 'toggle-controls':

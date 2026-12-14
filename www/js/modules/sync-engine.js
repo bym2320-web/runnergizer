@@ -526,6 +526,9 @@
 
     rawList.forEach((raw) => {
       const workout = normalizeWorkout(raw);
+      if (typeof RG.isWorkoutDeleted === 'function' && RG.isWorkoutDeleted(workout)) {
+        return;
+      }
       const idx = RG.state.workouts.findIndex((w) => w.id === workout.id);
       if (idx === -1) {
         const matchIdx = findMatchingWorkoutForGpx(RG.state.workouts, workout);
@@ -2352,38 +2355,40 @@
           ` : ''}
         </div>
 
-        <!-- 접이식: 불러온 내 러닝 기록 (기본 접힘) -->
+        <!-- 접이식: 불러온 내 러닝 기록 -->
         <div class="rg-card">
           <div class="rgsync-collapse-head" data-rgsync-action="toggle-workouts-drawer">
             <div>
-              <h3 class="rg-section-title" style="font-size:14.5px;">동기화된 내 러닝 기록</h3>
-              <p class="rg-section-sub">불러온 기록은 주간 플랜 · AI 코치 · SNS 릴스에 바로 반영돼요</p>
+              <h3 class="rg-section-title" style="font-size:14.5px;">내 러닝 기록 관리</h3>
+              <p class="rg-section-sub">잘못 기록된 운동을 수정하거나 삭제할 수 있어요</p>
             </div>
-            <span class="rg-badge">${workouts.length}건 · ${workoutsDrawerOpen ? '접기 ▲' : '열기 ▼'}</span>
+            <span class="rg-badge">${workouts.length}건 · ${workoutsDrawerOpen ? '접기' : '열기'}</span>
           </div>
           ${workoutsDrawerOpen ? `
             <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
-              ${workouts.slice(0, 12).map((w) => `
+              ${workouts.slice(0, 30).map((w) => `
                 <div class="rgsync-recent-item">
                   <div class="rgsync-recent-left">
                     <div class="rgsync-recent-title">${escapeHtml(w.customLabel || w.title || '러닝 기록')}</div>
                     <div class="rgsync-recent-meta">
                       ${escapeHtml(w.date || '')}${w.startTime ? ' ' + escapeHtml(w.startTime) : ''} · ${escapeHtml(w.sourceName || w.source || '동기화')}
-                      ${w.gpsTrack && w.gpsTrack.length >= 2 ? ` · 📍GPS ${w.gpsTrack.length}pt` : ''}
+                      ${w.gpsTrack && w.gpsTrack.length >= 2 ? ` · GPS ${w.gpsTrack.length}pt` : ''}
                     </div>
-                    ${w.routeNeedsConsent && w.hcSessionId && native ? `
-                      <button type="button" class="rgsync-route-btn" data-rgsync-route-id="${escapeHtml(w.hcSessionId)}">
-                        📍 GPS 경로 가져오기 (1회 동의)
-                      </button>
-                    ` : ''}
+                    <div class="st-wk-actions">
+                      <button type="button" class="st-wk-btn" data-rgsync-edit-w="${escapeHtml(w.id)}">수정</button>
+                      <button type="button" class="st-wk-btn is-danger" data-rgsync-del-w="${escapeHtml(w.id)}">삭제</button>
+                      ${w.routeNeedsConsent && w.hcSessionId && native ? `
+                        <button type="button" class="st-wk-btn" data-rgsync-route-id="${escapeHtml(w.hcSessionId)}">GPS 경로</button>
+                      ` : ''}
+                    </div>
                   </div>
                   <div>
                     <div class="rgsync-recent-dist">${Number(w.distance || w.distanceKm || 0).toFixed(2)} km</div>
-                    <div class="rgsync-recent-pace">${escapeHtml(w.avgPace || w.pace || formatPace(w.avgPaceSec))}/km${w.avgHr ? ` · ❤${w.avgHr}` : ''}</div>
+                    <div class="rgsync-recent-pace">${escapeHtml(w.avgPace || w.pace || formatPace(w.avgPaceSec))}/km${w.avgHr ? ` · ${w.avgHr}bpm` : ''}</div>
                   </div>
                 </div>
-              `).join('') || `<p class="rg-section-sub" style="text-align:center;padding:14px 0;">아직 불러온 러닝 기록이 없어요.<br>위에서 사용 중인 헬스 앱을 연결해 첫 기록을 가져와 보세요!</p>`}
-              ${workouts.length > 12 ? `<p class="rg-section-sub" style="text-align:center;margin-top:4px;">최근 12건 표시 중 · 전체 기록은 플랜 캘린더와 SNS 스튜디오에서 확인할 수 있어요</p>` : ''}
+              `).join('') || `<p class="rg-section-sub" style="text-align:center;padding:14px 0;">아직 불러온 러닝 기록이 없어요.</p>`}
+              ${workouts.length > 30 ? `<p class="rg-section-sub" style="text-align:center;margin-top:4px;">최근 30건 표시 중</p>` : ''}
             </div>
           ` : ''}
         </div>
@@ -2392,20 +2397,20 @@
         <div class="rg-card">
           <div class="rgsync-collapse-head" data-rgsync-action="toggle-advanced-drawer">
             <div>
-              <h3 class="rg-section-title" style="font-size:14.5px;">⚙️ 데이터 백업 · 앱 업데이트</h3>
-              <p class="rg-section-sub">기록 JSON 백업/복원 및 버전 관리 (v${escapeHtml((otaStatus && otaStatus.appliedVersionName) || '2.2.0')})</p>
+              <h3 class="rg-section-title" style="font-size:14.5px;">데이터 백업 · 앱 업데이트</h3>
+              <p class="rg-section-sub">JSON 백업/복원 및 버전 관리 (v${escapeHtml((otaStatus && otaStatus.appliedVersionName) || '2.2.0')})</p>
             </div>
-            <span class="rg-badge">${advancedDrawerOpen ? '접기 ▲' : '열기 ▼'}</span>
+            <span class="rg-badge">${advancedDrawerOpen ? '접기' : '열기'}</span>
           </div>
 
           ${advancedDrawerOpen ? `
             <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px;">
               <div class="rgsync-btn-pair">
                 <button type="button" class="rg-btn rg-btn-primary rg-btn-sm" data-rgsync-action="export-backup" style="height:40px;">
-                  💾 백업 저장
+                  백업 저장
                 </button>
                 <button type="button" class="rg-btn rg-btn-secondary rg-btn-sm" data-rgsync-action="import-backup" style="height:40px;">
-                  📥 백업 복원
+                  백업 복원
                 </button>
               </div>
               <input type="file" id="rgsync-backup-file-input" accept=".json,application/json" style="display:none" />
@@ -2413,17 +2418,17 @@
               ${native ? `
                 <div class="rgsync-btn-pair">
                   <button type="button" class="rg-btn rg-btn-secondary rg-btn-sm" data-rgsync-action="check-ota-now" style="height:38px;">
-                    🔄 업데이트 확인
+                    업데이트 확인
                   </button>
                   <button type="button" class="rg-btn rg-btn-ghost rg-btn-sm" data-rgsync-action="rollback-ota" style="height:38px;">
-                    ↩️ 기본 버전 복구
+                    기본 버전 복구
                   </button>
                 </div>
                 ${otaStatus && otaStatus.lastResult ? `<p class="rg-section-sub">${escapeHtml(otaStatus.lastResult)}</p>` : ''}
                 <div>
                   <div class="rgsync-collapse-head" data-rgsync-action="toggle-ota-drawer">
-                    <span style="font-size:11.5px;font-weight:700;color:var(--rg-muted);">고급: 업데이트 주소 변경</span>
-                    <span style="font-size:11px;font-weight:700;color:var(--rg-orange);">${otaDrawerOpen ? '접기 ▲' : '열기 ▼'}</span>
+                    <span style="font-size:11.5px;font-weight:700;color:var(--rg-muted);">업데이트 주소 설정</span>
+                    <span style="font-size:11px;font-weight:700;color:var(--rg-primary);">${otaDrawerOpen ? '접기' : '열기'}</span>
                   </div>
                   ${otaDrawerOpen ? `
                     <div class="rgsync-row-gap" style="margin-top:6px;">
@@ -2439,8 +2444,8 @@
 
         <!-- 개인정보처리방침 · 건강 데이터 안내 푸터 -->
         <div style="text-align:center;padding:4px 0 8px;">
-          <button type="button" data-rgsync-action="open-privacy" style="background:none;border:0;color:var(--rg-muted,#6B7280);font-size:12px;font-weight:700;text-decoration:underline;cursor:pointer;">
-            🛡️ 개인정보처리방침 · 건강 데이터 동의 안내
+          <button type="button" data-rgsync-action="open-privacy" style="background:none;border:0;color:var(--rg-muted,#6B7280);font-size:12px;font-weight:600;text-decoration:underline;cursor:pointer;">
+            개인정보처리방침 · 건강 데이터 안내
           </button>
         </div>
       </div>
@@ -2489,6 +2494,26 @@
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         requestExerciseRoute(btn.getAttribute('data-rgsync-route-id'));
+      });
+    });
+
+    root.querySelectorAll('[data-rgsync-edit-w]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const RG = getRG();
+        if (RG && typeof RG.openWorkoutEditModal === 'function') {
+          RG.openWorkoutEditModal(btn.getAttribute('data-rgsync-edit-w'));
+        }
+      });
+    });
+
+    root.querySelectorAll('[data-rgsync-del-w]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const RG = getRG();
+        if (RG && typeof RG.deleteWorkout === 'function') {
+          RG.deleteWorkout(btn.getAttribute('data-rgsync-del-w'));
+        }
       });
     });
 

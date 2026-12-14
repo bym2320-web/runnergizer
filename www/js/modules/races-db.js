@@ -68,6 +68,7 @@
      2. 내부 상태 (필터, 동기화 메타, 커스텀 대회)
      ========================================================================== */
   const ui = {
+    viewMode: 'upcoming', // 'upcoming' | 'completed'
     month: 0, // 0 = 전체, 1..12 = 해당 월
     region: '전체',
     distance: '전체',
@@ -473,33 +474,165 @@
     });
   }
 
+  function findWorkoutForRaceDate(dateStr) {
+    if (!dateStr || !window.RG || !window.RG.state || !Array.isArray(window.RG.state.workouts)) return null;
+    const target = parseDateLocal(dateStr);
+    if (!target) return null;
+    let best = null;
+    let bestDiff = 99;
+    window.RG.state.workouts.forEach(function (w) {
+      if (!w || !w.date) return;
+      const wd = parseDateLocal(String(w.date).slice(0, 10));
+      if (!wd) return;
+      const diff = Math.abs(Math.round((wd.getTime() - target.getTime()) / 86400000));
+      if (diff <= 1) {
+        const wKm = Number(w.distanceKm || w.distance || 0);
+        if (!best || diff < bestDiff || (diff === bestDiff && wKm > Number(best.distanceKm || best.distance || 0))) {
+          best = w;
+          bestDiff = diff;
+        }
+      }
+    });
+    return best;
+  }
+
+  function formatRacePaceFromFinish(finishTime, distKm) {
+    if (!finishTime || !distKm || distKm <= 0) return '';
+    const parts = String(finishTime).trim().split(':').map(function (n) { return parseInt(n, 10); });
+    if (parts.some(isNaN)) return '';
+    let sec = 0;
+    if (parts.length === 3) sec = parts[0] * 3600 + parts[1] * 60 + parts[2];
+    else if (parts.length === 2) sec = parts[0] * 60 + parts[1];
+    if (sec <= 0) return '';
+    const pSec = Math.round(sec / distKm);
+    return Math.floor(pSec / 60) + ':' + String(pSec % 60).padStart(2, '0') + '/km';
+  }
+
+  function openCompletedRaceModal(seed) {
+    if (!window.RG || typeof window.RG.openModal !== 'function') return;
+    const existing = seed && seed.id
+      ? getCompletedRaces().find(function (x) { return x && (x.id === seed.id || (x.date === seed.date && x.name === seed.name)); })
+      : null;
+    const item = existing || seed || {};
+    const matchedWk = item.date ? findWorkoutForRaceDate(item.date) : null;
+    const defaultDist = item.distance || (item.distances && item.distances.includes('하프') ? '하프' : (item.distances && item.distances[0]) || '10K');
+    const defaultFinish = item.finishTime || (matchedWk && matchedWk.durationSec && window.RG.fmt ? window.RG.fmt.duration(matchedWk.durationSec) : '');
+    const defaultDate = item.date || new Date().toISOString().slice(0, 10);
+
+    const html = `
+      <div class="rg-modal-close-row">
+        <div>
+          <h3 class="rg-modal-title">${existing ? '참가 대회 기록 수정' : '참가한 대회 기록 남기기'}</h3>
+          <div style="font-size:12px;color:var(--rg-muted);margin-top:2px;">대회 정보와 완주 기록을 저장해 언제든 다시 볼 수 있어요</div>
+        </div>
+        <button type="button" class="rg-modal-x" id="rgr-comp-close" aria-label="닫기">✕</button>
+      </div>
+      <form id="rgr-comp-form" class="rg-form-grid" style="margin-top:12px;">
+        <div class="rg-field full">
+          <label for="rgr-comp-name">대회명</label>
+          <input id="rgr-comp-name" class="rg-input" type="text" value="${escapeHtml(item.name || '')}" placeholder="예: 2026 서울마라톤" required />
+        </div>
+        <div class="rg-field">
+          <label for="rgr-comp-date">대회 날짜</label>
+          <input id="rgr-comp-date" class="rg-input" type="date" value="${escapeHtml(defaultDate)}" required />
+        </div>
+        <div class="rg-field">
+          <label for="rgr-comp-dist">참가 종목</label>
+          <select id="rgr-comp-dist" class="rg-input">
+            ${['5K', '10K', '하프', '풀', '트레일'].map(function (d) {
+              return `<option value="${d}" ${defaultDist === d ? 'selected' : ''}>${d}</option>`;
+            }).join('')}
+          </select>
+        </div>
+        <div class="rg-field">
+          <label for="rgr-comp-time">완주 기록 (예: 1:48:20 또는 49:30)</label>
+          <input id="rgr-comp-time" class="rg-input" type="text" value="${escapeHtml(defaultFinish)}" placeholder="0:52:10" />
+        </div>
+        <div class="rg-field">
+          <label for="rgr-comp-venue">장소 (선택)</label>
+          <input id="rgr-comp-venue" class="rg-input" type="text" value="${escapeHtml(item.venue || item.region || '')}" placeholder="여의도 / 광화문" />
+        </div>
+        <div class="rg-field full">
+          <label for="rgr-comp-memo">한줄 메모 (선택)</label>
+          <input id="rgr-comp-memo" class="rg-input" type="text" value="${escapeHtml(item.memo || '')}" placeholder="예: 후반 페이스 유지 성공, 개인 최고 기록" />
+        </div>
+        <div class="rg-field full" style="display:flex;gap:8px;margin-top:6px;">
+          ${existing ? '<button type="button" id="rgr-comp-del" class="rg-btn rg-btn-ghost" style="color:var(--rg-red);">삭제</button>' : ''}
+          <button type="submit" class="rg-btn rg-btn-primary" style="flex:1;">기록 저장</button>
+        </div>
+      </form>
+    `;
+
+    window.RG.openModal(html);
+
+    const closeBtn = document.getElementById('rgr-comp-close');
+    if (closeBtn) closeBtn.addEventListener('click', function () { window.RG.closeModal(); });
+
+    const delBtn = document.getElementById('rgr-comp-del');
+    if (delBtn && existing) {
+      delBtn.addEventListener('click', function () {
+        deleteCompletedRace(existing.id);
+        window.RG.closeModal();
+      });
+    }
+
+    const form = document.getElementById('rgr-comp-form');
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const name = (document.getElementById('rgr-comp-name').value || '').trim();
+        const date = (document.getElementById('rgr-comp-date').value || '').trim();
+        const dist = document.getElementById('rgr-comp-dist').value || '10K';
+        const finishTime = (document.getElementById('rgr-comp-time').value || '').trim();
+        const venue = (document.getElementById('rgr-comp-venue').value || '').trim();
+        const memo = (document.getElementById('rgr-comp-memo').value || '').trim();
+        if (!name || !date) return;
+
+        const list = getCompletedRaces();
+        const id = (existing && existing.id) || (item.id) || ('comp-' + Date.now());
+        const distKm = DISTANCE_KM[dist] || 10;
+        const entry = {
+          id: id,
+          name: name,
+          date: date,
+          distance: dist,
+          distanceKm: distKm,
+          finishTime: finishTime,
+          pace: formatRacePaceFromFinish(finishTime, distKm),
+          venue: venue,
+          memo: memo
+        };
+
+        const idx = list.findIndex(function (x) { return x && x.id === id; });
+        if (idx >= 0) list[idx] = entry;
+        else list.unshift(entry);
+
+        list.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+        if (typeof window.RG.save === 'function') window.RG.save();
+        window.dispatchEvent(new CustomEvent('rg:goal-changed', { detail: { completedRaces: list } }));
+        window.RG.closeModal();
+        ui.viewMode = 'completed';
+        render();
+        notify('참가 대회 기록을 저장했어요.');
+      });
+    }
+  }
+
+  function deleteCompletedRace(id) {
+    const list = getCompletedRaces();
+    const idx = list.findIndex(function (x) { return x && x.id === id; });
+    if (idx === -1) return;
+    if (!window.confirm('이 참가 대회 기록을 삭제할까요?')) return;
+    list.splice(idx, 1);
+    if (typeof window.RG.save === 'function') window.RG.save();
+    window.dispatchEvent(new CustomEvent('rg:goal-changed', { detail: { completedRaces: list } }));
+    render();
+    notify('참가 대회 기록을 삭제했어요.');
+  }
+
   function toggleCompletedRace(race) {
     if (!race || !window.RG || !window.RG.state) return;
-    const list = getCompletedRaces();
-    const idx = list.findIndex(function (x) {
-      return x && (x.id === race.id || (x.date === race.date && x.name === race.name));
-    });
-    if (idx >= 0) {
-      list.splice(idx, 1);
-      if (typeof window.RG.save === 'function') window.RG.save();
-      window.dispatchEvent(new CustomEvent('rg:goal-changed', { detail: { completedRaces: list } }));
-      notify(`완주 등록 해제: ${race.name}`);
-    } else {
-      const topDist = race.distances && race.distances.includes('풀')
-        ? '풀'
-        : (race.distances && race.distances.includes('하프') ? '하프' : ((race.distances && race.distances[0]) || '10K'));
-      list.unshift({
-        id: race.id,
-        name: race.name,
-        date: race.date,
-        distance: topDist,
-        distanceKm: DISTANCE_KM[topDist] || 10
-      });
-      if (typeof window.RG.save === 'function') window.RG.save();
-      window.dispatchEvent(new CustomEvent('rg:goal-changed', { detail: { completedRaces: list } }));
-      notify(`🏅 [${race.name}] 완주 등록 완료! 주간 플랜에 대회 후 회복기가 자동 반영돼요`);
-    }
-    render();
+    openCompletedRaceModal(race);
   }
 
   function isRacePrimaryGoal(race) {
@@ -1777,13 +1910,13 @@
         <section class="rgr-hero">
           <div class="rgr-hero-top">
             <div>
-              <div class="rgr-hero-eyebrow">🐷 KKULRUN MY RACE</div>
-              <div class="rgr-dday-big">D-??</div>
+              <div class="rgr-hero-eyebrow">MY RACE GOAL</div>
+              <div class="rgr-dday-big">목표 미설정</div>
             </div>
             <img class="rgr-hero-mascot" src="${escapeHtml(mascotUrl)}" alt="꿀런 대회 캐릭터" />
           </div>
-          <h3 class="rgr-hero-name">아직 목표 대회가 없어요</h3>
-          <div class="rgr-hero-meta">인기 10K·하프 대회에서 가볍게 첫 목표를 골라볼까요?</div>
+          <h3 class="rgr-hero-name">목표 대회를 선택해 보세요</h3>
+          <div class="rgr-hero-meta">아래 대회 목록에서 다음 목표를 지정하면 D-Day와 훈련 플랜이 연동됩니다.</div>
         </section>
       `;
     }
@@ -1795,7 +1928,7 @@
       <section class="rgr-hero">
         <div class="rgr-hero-top">
           <div>
-            <div class="rgr-hero-eyebrow">🎯 나의 1차 목표 대회</div>
+            <div class="rgr-hero-eyebrow">나의 1차 목표 대회</div>
             <div class="rgr-dday-big">${escapeHtml(ddayText)}</div>
           </div>
           <img class="rgr-hero-mascot" src="${escapeHtml(mascotUrl)}" alt="대회 달력 마스코트" />
@@ -1803,8 +1936,8 @@
 
         <h3 class="rgr-hero-name">${escapeHtml(goal.name)}</h3>
         <div class="rgr-hero-meta">
-          <span>📅 ${escapeHtml(formatDatePretty(goal.date))}</span>
-          ${goal.venue ? `<span>📍 ${escapeHtml(goal.venue)}</span>` : ''}
+          <span>${escapeHtml(formatDatePretty(goal.date))}</span>
+          ${goal.venue ? `<span>· ${escapeHtml(goal.venue)}</span>` : ''}
         </div>
 
         <div class="rgr-hero-metrics">
@@ -1823,8 +1956,8 @@
         </div>
 
         <div class="rgr-hero-actions">
-          <button type="button" class="rgr-hero-btn primary" id="rgr-edit-goal-btn">✏️ 종목·목표시간 수정</button>
-          <button type="button" class="rgr-hero-btn ghost" id="rgr-go-plan-btn">🐷 주간 플랜 보기</button>
+          <button type="button" class="rgr-hero-btn primary" id="rgr-edit-goal-btn">종목·목표시간 수정</button>
+          <button type="button" class="rgr-hero-btn ghost" id="rgr-go-plan-btn">주간 플랜 보기</button>
         </div>
       </section>
     `;
@@ -1858,8 +1991,8 @@
         <article class="rgr-card ${isGoal ? 'is-goal' : ''}" data-race-id="${escapeHtml(race.id)}">
           <div class="rgr-card-head">
             <div class="rgr-badges">
-              ${race.isMajor ? '<span class="rgr-tag major">⭐ MAJOR</span>' : ''}
-              ${race.isCustom ? '<span class="rgr-tag custom">✨ MY</span>' : '<span class="rgr-tag" style="background:rgba(16,185,129,0.12);color:#059669;">✓ 공식확인</span>'}
+              ${race.isMajor ? '<span class="rgr-tag major">MAJOR</span>' : ''}
+              ${race.isCustom ? '<span class="rgr-tag custom">MY</span>' : '<span class="rgr-tag" style="background:var(--rg-green-soft);color:var(--rg-green);">공식확인</span>'}
               <span class="rgr-tag ${statusCls}">${escapeHtml(race.status)}</span>
               <span class="rgr-tag region">${escapeHtml(race.region)}</span>
             </div>
@@ -1868,18 +2001,17 @@
 
           <h4 class="rgr-card-name">${escapeHtml(race.name)}</h4>
           <div class="rgr-card-sub">
-            <span>📅 ${escapeHtml(formatDatePretty(race.date))}</span>
-            <span>📍 ${escapeHtml(race.venue || race.region)}</span>
-            ${race.organizer ? `<span>🏛️ ${escapeHtml(race.organizer)}</span>` : ''}
+            <span>${escapeHtml(formatDatePretty(race.date))}</span>
+            <span>· ${escapeHtml(race.venue || race.region)}</span>
           </div>
 
           ${regBadge ? `
             <div class="rgr-reg-row">
-              <span class="rgr-reg-badge ${regBadge.cls}">${escapeHtml(regBadge.text)}</span>
+              <span class="rgr-reg-badge ${regBadge.cls}">${escapeHtml(regBadge.text.replace(/^[^\s가-힣A-Za-z0-9]+\s*/, ''))}</span>
             </div>
           ` : (race.regPeriod ? `
             <div class="rgr-reg-row">
-              <span class="rgr-reg-badge reg-upcoming">🎟️ 접수: ${escapeHtml(race.regPeriod)}</span>
+              <span class="rgr-reg-badge reg-upcoming">접수: ${escapeHtml(race.regPeriod)}</span>
             </div>
           ` : '')}
 
@@ -1891,20 +2023,20 @@
           </div>
 
           <div class="rgr-card-foot">
-            ${isPast && diff >= -30 ? `
-              <button type="button" class="rgr-goal-btn ${isCompletedRace(race) ? 'is-active' : ''}" data-action="toggle-completed-race" data-id="${escapeHtml(race.id)}" style="${isCompletedRace(race) ? 'background:#059669;border-color:#059669;color:#fff;' : ''}">
-                ${isCompletedRace(race) ? '🏅 완주 등록됨 (회복기 적용)' : '🏅 완주 대회 등록 (회복기 반영)'}
+            ${isPast ? `
+              <button type="button" class="rgr-goal-btn ${isCompletedRace(race) ? 'is-active' : ''}" data-action="toggle-completed-race" data-id="${escapeHtml(race.id)}">
+                ${isCompletedRace(race) ? '참가 기록 수정' : '참가 기록 등록'}
               </button>
             ` : `
               <button type="button" class="rgr-goal-btn ${isGoal ? 'is-active' : ''}" data-action="set-goal" data-id="${escapeHtml(race.id)}">
-                ${isGoal ? '✅ 현재 목표 · 수정' : '🎯 목표로 설정'}
+                ${isGoal ? '현재 목표 · 수정' : '목표로 설정'}
               </button>
               <button type="button" class="rgr-alert-btn ${isAlertOn ? 'is-on' : ''}" data-action="toggle-alert" data-id="${escapeHtml(race.id)}" aria-pressed="${isAlertOn ? 'true' : 'false'}">
-                ${isAlertOn ? '🔔 알림 ON' : '⭐ 접수 알림'}
+                ${isAlertOn ? '알림 ON' : '접수 알림'}
               </button>
             `}
             ${link ? `<a class="rgr-link-btn" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">공식 ↗</a>` : ''}
-            ${race.isCustom ? `<button type="button" class="rgr-del-btn" data-action="delete-custom" data-id="${escapeHtml(race.id)}" title="삭제" aria-label="삭제">🗑️</button>` : ''}
+            ${race.isCustom ? `<button type="button" class="rgr-del-btn" data-action="delete-custom" data-id="${escapeHtml(race.id)}" title="삭제" aria-label="삭제">삭제</button>` : ''}
           </div>
         </article>
       `;
@@ -1990,6 +2122,81 @@
     }
   }
 
+  function renderCompletedRacesSection() {
+    const completed = getCompletedRaces().slice().sort(function (a, b) {
+      return String(b.date || '').localeCompare(String(a.date || ''));
+    });
+
+    const itemsHtml = completed.length
+      ? completed.map(function (r) {
+          const wk = findWorkoutForRaceDate(r.date);
+          const paceStr = r.pace || formatRacePaceFromFinish(r.finishTime, r.distanceKm || DISTANCE_KM[r.distance] || 10);
+          const wkDist = wk ? Number(wk.distanceKm || wk.distance || 0).toFixed(2) : '';
+          const wkDur = wk && window.RG && window.RG.fmt ? window.RG.fmt.duration(Number(wk.durationSec || wk.duration || 0)) : '';
+          const wkPace = wk ? (wk.avgPace || (window.RG && window.RG.fmt ? window.RG.fmt.pace(wk.avgPaceSec) : '')) : '';
+          return `
+            <article class="rgr-card rgr-comp-card">
+              <div class="rgr-card-head">
+                <div class="rgr-badges">
+                  <span class="rgr-tag" style="background:var(--rg-primary-container);color:var(--rg-on-primary-container);">${escapeHtml(r.distance || '대회')}</span>
+                  <span class="rgr-tag region">완주 기록</span>
+                </div>
+                <span class="rgr-dday-pill past">${escapeHtml(formatDatePretty(r.date))}</span>
+              </div>
+              <h4 class="rgr-card-name">${escapeHtml(r.name)}</h4>
+              ${r.venue ? `<div class="rgr-card-sub"><span>${escapeHtml(r.venue)}</span></div>` : ''}
+              <div class="rgr-comp-metrics">
+                <div>
+                  <span class="rgr-comp-lbl">공식 완주 기록</span>
+                  <strong class="rgr-comp-val st-num">${escapeHtml(r.finishTime || (wkDur || '기록 미입력'))}</strong>
+                </div>
+                <div>
+                  <span class="rgr-comp-lbl">평균 페이스</span>
+                  <strong class="rgr-comp-val st-num">${escapeHtml(paceStr || (wkPace ? wkPace + '/km' : '-'))}</strong>
+                </div>
+                <div>
+                  <span class="rgr-comp-lbl">연동 거리</span>
+                  <strong class="rgr-comp-val st-num">${wkDist ? (wkDist + ' km') : ((r.distanceKm || '-') + ' km')}</strong>
+                </div>
+              </div>
+              ${wk ? `
+                <div class="rgr-comp-wk-link">
+                  <span>워치 기록 연동됨 · ${wkDist}km · ${wkDur}${wk.avgHr ? ' · ' + Math.round(wk.avgHr) + 'bpm' : ''}</span>
+                  <button type="button" class="st-wk-btn" data-comp-open-coach="${escapeHtml(wk.id)}">AI 분석</button>
+                </div>
+              ` : ''}
+              ${r.memo ? `<p class="rgr-comp-memo">${escapeHtml(r.memo)}</p>` : ''}
+              <div class="st-wk-actions" style="margin-top:10px;">
+                <button type="button" class="st-wk-btn" data-comp-edit="${escapeHtml(r.id)}">기록 수정</button>
+                <button type="button" class="st-wk-btn is-danger" data-comp-del="${escapeHtml(r.id)}">삭제</button>
+              </div>
+            </article>
+          `;
+        }).join('')
+      : `
+        <div class="rgr-empty" style="padding:36px 20px;">
+          <div class="rgr-empty-title">아직 등록된 참가 대회가 없어요</div>
+          <div class="rgr-empty-sub">나갔던 마라톤 대회와 완주 기록을 등록하면 워치 기록과 함께 모아볼 수 있어요.</div>
+          <button type="button" class="rg-btn rg-btn-primary rg-btn-sm" id="rgr-add-comp-empty">참가 대회 기록 추가</button>
+        </div>
+      `;
+
+    return `
+      <section class="rgr-sync-bar">
+        <div class="rgr-sync-row">
+          <div class="rgr-sync-info">
+            <span class="rgr-sync-title">내가 참가한 대회 · ${completed.length}건</span>
+            <span class="rgr-sync-time">대회 날짜의 워치 러닝 기록이 자동으로 함께 표시됩니다</span>
+          </div>
+          <button type="button" class="rgr-pill-btn solid" id="rgr-add-comp-btn">+ 기록 추가</button>
+        </div>
+      </section>
+      <div class="rgr-list" id="rgr-comp-list-wrap">
+        ${itemsHtml}
+      </div>
+    `;
+  }
+
   function render() {
     const slot = document.getElementById(SLOT_ID);
     if (!slot) return;
@@ -1998,24 +2205,37 @@
     const counts = getMonthCounts();
     const filtered = getFilteredRaces();
     const totalCount = getAllRaces().length;
+    const compCount = getCompletedRaces().length;
 
     slot.innerHTML = `
       <div class="rgr-wrap">
         ${renderHeroHtml()}
 
+        <!-- 다가오는 대회 / 참가한 대회 전환 탭 -->
+        <section class="rgr-mode-band">
+          <div class="rgr-mode-seg" role="tablist" aria-label="대회 보기 전환">
+            <button type="button" class="rgr-mode-btn ${ui.viewMode === 'upcoming' ? 'is-active' : ''}" data-race-mode="upcoming" role="tab">
+              전체 대회 (${totalCount})
+            </button>
+            <button type="button" class="rgr-mode-btn ${ui.viewMode === 'completed' ? 'is-active' : ''}" data-race-mode="completed" role="tab">
+              참가한 대회 (${compCount})
+            </button>
+          </div>
+        </section>
+
+        ${ui.viewMode === 'completed' ? renderCompletedRacesSection() : `
         <!-- 실시간 공식 확정 대회 동기화 바 -->
         <section class="rgr-sync-bar">
           <div class="rgr-sync-row">
             <div class="rgr-sync-info">
-              <span class="rgr-sync-title">✅ 공식 공지 확인 대회 · ${totalCount}개 수록</span>
-              <span class="rgr-sync-time">매일 오전 8시 자동 모니터링 · 확인: ${escapeHtml(formatSyncTime(store.feedUpdatedAt || store.lastSyncedAt))} · 출처: 마라톤온라인 공식 등록</span>
+              <span class="rgr-sync-title">공식 공지 확인 대회 · ${totalCount}개</span>
+              <span class="rgr-sync-time">매일 오전 8시 자동 업데이트 · 확인: ${escapeHtml(formatSyncTime(store.feedUpdatedAt || store.lastSyncedAt))}</span>
             </div>
             <div class="rgr-sync-actions">
               <button type="button" class="rgr-pill-btn orange ${ui.syncing ? 'is-spin' : ''}" id="rgr-sync-btn" ${ui.syncing ? 'disabled' : ''}>
-                <span class="rgr-spin-ico">🔄</span> ${ui.syncing ? '확인 중...' : '최신 확인'}
+                ${ui.syncing ? '확인 중...' : '최신 확인'}
               </button>
-              <button type="button" class="rgr-pill-btn" id="rgr-feed-toggle-btn" title="원격 JSON 피드 URL 설정">⚙️</button>
-              <button type="button" class="rgr-pill-btn solid" id="rgr-add-custom-btn">➕ 직접 추가</button>
+              <button type="button" class="rgr-pill-btn solid" id="rgr-add-custom-btn">+ 직접 추가</button>
             </div>
           </div>
           ${ui.showFeedSettings ? `
@@ -2045,8 +2265,7 @@
         <!-- 검색창 + 지역/종목 필터 -->
         <section class="rgr-filter-card">
           <div class="rgr-search-wrap">
-            <span class="rgr-search-ico">🔍</span>
-            <input type="search" id="rgr-search-input" class="rgr-search-input" value="${escapeHtml(ui.query)}" placeholder="대회명·지역·장소 검색 (예: 대구, 벚꽃, 서울, 나이트)" autocomplete="off" />
+            <input type="search" id="rgr-search-input" class="rgr-search-input" style="padding-left:14px;" value="${escapeHtml(ui.query)}" placeholder="대회명·지역·장소 검색 (예: 서울, 대구, 벚꽃)" autocomplete="off" />
             ${ui.query ? '<button type="button" class="rgr-search-clear" id="rgr-search-clear" aria-label="검색어 지우기">✕</button>' : ''}
           </div>
 
@@ -2058,20 +2277,20 @@
 
           <div class="rgr-chip-row" aria-label="종목 및 상태 필터">
             ${DISTANCES.map(function (dist) {
-              return `<button type="button" class="rgr-mini-chip orange ${ui.distance === dist ? 'is-active' : ''}" data-distance="${dist}">${dist === '전체' ? '전종목' : (dist === '10K' ? '🔥 10K' : dist)}</button>`;
+              return `<button type="button" class="rgr-mini-chip orange ${ui.distance === dist ? 'is-active' : ''}" data-distance="${dist}">${dist === '전체' ? '전종목' : dist}</button>`;
             }).join('')}
-            <button type="button" class="rgr-mini-chip orange ${ui.onlyRegSoon ? 'is-active' : ''}" id="rgr-toggle-regsoon">🎟️ 접수 임박</button>
-            <button type="button" class="rgr-mini-chip orange ${ui.onlySaved ? 'is-active' : ''}" id="rgr-toggle-saved">🔔 알림 찜${getSavedRaces().length ? ` (${getSavedRaces().length})` : ''}</button>
-            <button type="button" class="rgr-mini-chip orange ${ui.onlyMajor ? 'is-active' : ''}" id="rgr-toggle-major">⭐ 메이저만</button>
-            <button type="button" class="rgr-mini-chip orange ${ui.onlyOpen ? 'is-active' : ''}" id="rgr-toggle-open">🟢 접수중만</button>
+            <button type="button" class="rgr-mini-chip orange ${ui.onlyRegSoon ? 'is-active' : ''}" id="rgr-toggle-regsoon">접수 임박</button>
+            <button type="button" class="rgr-mini-chip orange ${ui.onlySaved ? 'is-active' : ''}" id="rgr-toggle-saved">알림 찜${getSavedRaces().length ? ` (${getSavedRaces().length})` : ''}</button>
+            <button type="button" class="rgr-mini-chip orange ${ui.onlyMajor ? 'is-active' : ''}" id="rgr-toggle-major">메이저만</button>
+            <button type="button" class="rgr-mini-chip orange ${ui.onlyOpen ? 'is-active' : ''}" id="rgr-toggle-open">접수중만</button>
           </div>
         </section>
 
         <!-- 결과 개수 & 정렬 -->
-        <div class="rgr-result-bar">
-          <span id="rgr-result-count">총 <strong>${filtered.length}</strong>개 대회 <span style="font-weight:600;opacity:0.75;">(전체 ${totalCount}개)</span></span>
+        <div class="rgr-result-bar" style="padding:0 20px;">
+          <span id="rgr-result-count">총 <strong>${filtered.length}</strong>개 대회</span>
           <button type="button" class="rgr-sort-toggle" id="rgr-sort-btn">
-            ${ui.sortBy === 'dday' ? '↕️ 다가오는 D-Day 순' : '↕️ 1~12월 월별 순'}
+            ${ui.sortBy === 'dday' ? '다가오는 D-Day 순' : '1~12월 월별 순'}
           </button>
         </div>
 
@@ -2079,6 +2298,7 @@
         <div class="rgr-list" id="rgr-list-wrap">
           ${renderRaceCardsHtml(filtered)}
         </div>
+        `}
       </div>
     `;
 
@@ -2086,6 +2306,45 @@
   }
 
   function bindEvents(slot) {
+    // 0) 전체 대회 / 참가한 대회 보기 전환 & 참가 기록 관리
+    slot.querySelectorAll('[data-race-mode]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        ui.viewMode = btn.getAttribute('data-race-mode') || 'upcoming';
+        render();
+      });
+    });
+
+    const addCompBtn = document.getElementById('rgr-add-comp-btn') || document.getElementById('rgr-add-comp-empty');
+    if (addCompBtn) {
+      addCompBtn.addEventListener('click', function () { openCompletedRaceModal({}); });
+    }
+    const addCompEmpty = document.getElementById('rgr-add-comp-empty');
+    if (addCompEmpty && addCompEmpty !== addCompBtn) {
+      addCompEmpty.addEventListener('click', function () { openCompletedRaceModal({}); });
+    }
+
+    slot.querySelectorAll('[data-comp-edit]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const id = btn.getAttribute('data-comp-edit');
+        const found = getCompletedRaces().find(function (x) { return x && x.id === id; });
+        if (found) openCompletedRaceModal(found);
+      });
+    });
+
+    slot.querySelectorAll('[data-comp-del]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        deleteCompletedRace(btn.getAttribute('data-comp-del'));
+      });
+    });
+
+    slot.querySelectorAll('[data-comp-open-coach]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (window.RG && typeof window.RG.navigate === 'function') {
+          window.RG.navigate('coach');
+        }
+      });
+    });
+
     // 1) 히어로 카드 버튼
     const editGoalBtn = document.getElementById('rgr-edit-goal-btn');
     if (editGoalBtn) {
