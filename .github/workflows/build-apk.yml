@@ -44,9 +44,19 @@ jobs:
             if ! command -v ffmpeg >/dev/null 2>&1; then
               sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
             fi
+            read -r IW IH <<< "$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=' ' "$RAW_MP4")"
+            echo "Source dimensions: ${IW}x${IH}"
+            if [ "${IW:-0}" -gt "${IH:-0}" ]; then
+              CW=$(( (IH * 78 / 100) / 2 * 2 ))
+              CX=$(( (IW - CW) / 2 ))
+              VF="crop=${CW}:${IH}:${CX}:0,scale=480:-2:flags=lanczos,fps=16"
+            else
+              VF="scale=480:-2:flags=lanczos,fps=16"
+            fi
+            echo "Applying filter: $VF"
             ffmpeg -y -i "$RAW_MP4" -t 4.45 \
-              -vf "crop='if(gt(iw,ih),trunc(ih*0.78/2)*2,iw)':'ih':'if(gt(iw,ih),trunc((iw-ih*0.78)/2),0)':0,scale=560:-2:flags=lanczos,fps=18" \
-              -c:v libwebp_anim -lossless 0 -compression_level 5 -q:v 74 -loop 1 -an \
+              -vf "$VF" \
+              -c:v libwebp_anim -lossless 0 -compression_level 5 -q:v 72 -loop 1 -an \
               /tmp/intro.webp
             ls -lh /tmp/intro.webp
             B64=$(base64 -w 0 /tmp/intro.webp)
