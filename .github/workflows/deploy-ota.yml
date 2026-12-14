@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: "pages-ota"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build_and_deploy_ota:
