@@ -2260,29 +2260,34 @@
             </button>
 
             ${native ? `
-              <div class="rgsync-samsung-sub-row">
-                <button type="button" class="rgsync-samsung-sec" data-rgsync-action="open-hc-settings">
-                  ${os === 'ios' ? 'Apple 건강 설정' : '헬스 커넥트 설정'}
-                </button>
-                <button type="button" class="rgsync-samsung-sec" data-rgsync-action="request-perms">
-                  권한 다시 확인
-                </button>
-              </div>
-              ${os === 'android' ? `
-                <div class="rgsync-samsung-sub-row" style="grid-template-columns:${gpxFolderLinked ? '1.35fr 0.65fr' : '1fr'};">
-                  <button type="button" class="rgsync-samsung-sec" data-rgsync-action="${gpxFolderLinked ? 'scan-gpx-folder' : 'pick-gpx-folder'}">
-                    ${gpxFolderLinked ? 'GPX 폴더 연결됨 · 스캔' : '삼성헬스 GPX 폴더 연결'}
-                  </button>
-                  ${gpxFolderLinked ? `
-                    <button type="button" class="rgsync-samsung-sec" data-rgsync-action="pick-gpx-folder">
-                      폴더 변경
+              <details class="st-accordion" style="margin-top:8px;border-top-color:var(--rg-dark-outline);">
+                <summary class="st-accordion-summary" style="color:#CBD5E1;font-size:13px;">
+                  <span>권한 · GPX 폴더 설정</span>
+                  <svg class="st-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <div class="st-accordion-body">
+                  <div class="rgsync-samsung-sub-row">
+                    <button type="button" class="rgsync-samsung-sec" data-rgsync-action="open-hc-settings">
+                      ${os === 'ios' ? 'Apple 건강 설정' : '헬스 커넥트 설정'}
                     </button>
+                    <button type="button" class="rgsync-samsung-sec" data-rgsync-action="request-perms">
+                      권한 다시 확인
+                    </button>
+                  </div>
+                  ${os === 'android' ? `
+                    <div class="rgsync-samsung-sub-row" style="grid-template-columns:${gpxFolderLinked ? '1.35fr 0.65fr' : '1fr'};">
+                      <button type="button" class="rgsync-samsung-sec" data-rgsync-action="${gpxFolderLinked ? 'scan-gpx-folder' : 'pick-gpx-folder'}">
+                        ${gpxFolderLinked ? 'GPX 폴더 연결됨 · 스캔' : '삼성헬스 GPX 폴더 연결'}
+                      </button>
+                      ${gpxFolderLinked ? `
+                        <button type="button" class="rgsync-samsung-sec" data-rgsync-action="pick-gpx-folder">
+                          폴더 변경
+                        </button>
+                      ` : ''}
+                    </div>
                   ` : ''}
                 </div>
-                <div class="rgsync-steps-strip" style="margin-top:2px;font-size:11.5px;color:#9CA3AF;">
-                  Download &gt; 삼성 헬스 &gt; GPX 폴더를 연결하면 GPS·고도가 자동 병합됩니다.
-                </div>
-              ` : ''}
+              </details>
             ` : ''}
           </div>
         </div>
@@ -2297,7 +2302,7 @@
             <span class="rg-badge">5개 앱 지원</span>
           </div>
 
-          <div class="rgsync-grid">
+          <div class="rgsync-list-clean">
             ${orderedPlatforms.map((p) => {
               const isConnected = Boolean(syncState && syncState.connected && syncState.connected[p.id]);
               const isInstalled = Boolean(installedMap[p.id]);
@@ -2305,26 +2310,21 @@
               const showGuide = openGuideId === p.id;
               const tagLabel = isConnected ? '연동됨' : (isInstalled ? '설치됨' : '미연동');
               return `
-                <div class="rgsync-plat-card ${isSelected ? 'is-selected' : ''}" data-rgsync-card="${p.id}">
-                  <div class="rgsync-plat-head">
-                    <div class="rgsync-plat-icon" style="background:${p.color}15;color:${p.color};">${p.icon}</div>
-                    <span class="rgsync-status-tag ${isConnected ? 'is-on' : ''}">
-                      ${tagLabel}
-                    </span>
-                  </div>
-                  <div>
-                    <p class="rgsync-plat-name">${escapeHtml(p.name)}</p>
-                    <p class="rgsync-plat-sub">${escapeHtml(p.sub)}</p>
-                  </div>
-                  ${showGuide ? `<div class="rgsync-guide-box">${escapeHtml(p.guide)}</div>` : ''}
-                  <div class="rgsync-plat-btn-row">
-                    <button type="button" class="rgsync-plat-btn" data-rgsync-sync-plat="${p.id}" ${isSyncing ? 'disabled' : ''}>
-                      ${isSyncing && isSelected ? '불러오는 중...' : (isConnected ? '동기화' : '연결하기')}
-                    </button>
-                    <button type="button" class="rgsync-guide-toggle" data-rgsync-guide="${p.id}" title="연결 방법">
-                      ${showGuide ? '닫기' : '방법'}
+                <div class="rgsync-plat-row ${isSelected ? 'is-selected' : ''}" data-rgsync-card="${p.id}">
+                  <div class="rgsync-plat-row-main">
+                    <div class="rgsync-plat-icon" style="background:${p.color}14;color:${p.color};">${p.icon}</div>
+                    <div style="min-width:0;flex:1;">
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <p class="rgsync-plat-name" style="margin:0;">${escapeHtml(p.name)}</p>
+                        ${isConnected ? '<span class="rgsync-status-tag is-on">연동됨</span>' : ''}
+                      </div>
+                      <p class="rgsync-plat-sub" style="margin:2px 0 0;">${escapeHtml(p.sub)}${!isConnected ? ' · ' + tagLabel : ''}</p>
+                    </div>
+                    <button type="button" class="rgsync-plat-btn" style="flex:none;padding:7px 12px;" data-rgsync-sync-plat="${p.id}" ${isSyncing ? 'disabled' : ''}>
+                      ${isSyncing && isSelected ? '연동 중' : (isConnected ? '동기화' : '연결하기')}
                     </button>
                   </div>
+                  ${showGuide ? `<div class="rgsync-guide-box" style="margin-top:8px;">${escapeHtml(p.guide)}</div>` : ''}
                 </div>
               `;
             }).join('')}

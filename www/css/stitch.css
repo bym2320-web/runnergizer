@@ -1503,3 +1503,42 @@ html[data-theme="dark"] #app-shell #slot-plan-races .rgr-mode-btn.is-active {
   border-color: var(--rg-orange-border) !important;
   background: var(--rg-primary-container) !important;
 }
+
+/* ---------- 11. 1-COLUMN CLEAN SYNC LIST & COMPACT SNS STUDIO ---------- */
+#app-shell #slot-gear-sync .rgsync-list-clean {
+  display: flex;
+  flex-direction: column;
+}
+#app-shell #slot-gear-sync .rgsync-plat-row {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rg-border);
+  cursor: pointer;
+}
+#app-shell #slot-gear-sync .rgsync-plat-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+#app-shell #slot-gear-sync .rgsync-plat-row-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#app-shell #slot-sns-main .rg-sns-btn-outline {
+  background: var(--rg-surface) !important;
+  border: 1px solid var(--rg-outline-strong) !important;
+  color: var(--rg-ink) !important;
+  border-radius: var(--rg-radius-sm) !important;
+}
+#app-shell #slot-sns-main .rg-sns-tpl-btn {
+  border-radius: var(--rg-radius-xs) !important;
+  border: 1px solid var(--rg-border) !important;
+  background: var(--rg-surface-2) !important;
+  color: var(--rg-ink-2) !important;
+  padding: 9px 4px !important;
+  font-size: 12.5px !important;
+}
+#app-shell #slot-sns-main .rg-sns-tpl-btn.active {
+  background: var(--rg-primary-container) !important;
+  border-color: var(--rg-orange-border) !important;
+  color: var(--rg-on-primary-container) !important;
+}

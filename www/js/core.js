@@ -1979,11 +1979,22 @@
     function attachAndPlay(srcUrl) {
       vids.forEach(function (v) {
         v.src = srcUrl;
+        v.defaultPlaybackRate = 2.0;
+        v.playbackRate = 2.0;
+        v.onloadedmetadata = function () {
+          try {
+            v.playbackRate = 2.0;
+            if (v.duration && v.duration > 6) v.currentTime = 0.8;
+          } catch (_) {}
+        };
         v.load();
         try {
-          v.currentTime = 0;
           var p = v.play();
-          if (p && typeof p.catch === 'function') p.catch(function () {});
+          if (p && typeof p.then === 'function') {
+            p.then(function () {
+              try { v.playbackRate = 2.0; } catch (_) {}
+            }).catch(function () {});
+          }
         } catch (_) {}
       });
     }
@@ -2031,7 +2042,7 @@
     }
 
     var isReturning = !forceWelcome && Boolean(RG.state.onboardingDone || RG.state.hasEnteredApp);
-    var duration = hasVideoEl ? (isReturning ? 4600 : 5200) : (isReturning ? 1220 : 1380);
+    var duration = hasVideoEl ? (isReturning ? 4200 : 4500) : (isReturning ? 1220 : 1380);
     var startTs = null;
 
     function tick(ts) {

@@ -19,11 +19,13 @@
   var uiState = {
     selectedWorkoutId: null,
     selectedSplitIdx: null,
+    pickerOpen: false,
     activeBriefTab: 'good', // 'good' | 'warn' | 'plan'
     openSections: {
       scoring: false,
       splits: false,
-      goal: false
+      goal: false,
+      qa: false
     },
     chatHistory: [],
     chatWorkoutKey: null,
@@ -1543,21 +1545,26 @@
     var br = an.briefing;
     ensureInitialChat(an);
 
-    // 1. Workout selector strip
-    var pickerHtml = '' +
-      '<div class="rgc-picker" role="tablist" aria-label="분석할 기록 선택">' +
-        list.slice(0, 8).map(function (item) {
-          var isActive = item.id === w.id;
-          return '<button type="button" class="rgc-pick-btn' + (isActive ? ' active' : '') + '" data-pick-id="' + escapeHtml(item.id) + '">' +
-            '<strong>' + item.distanceKm + 'km · ' + formatPace(item.avgPaceSec) + '</strong>' +
-            '<span>' + escapeHtml(item.date) + ' · ' + escapeHtml(item.title) + '</span>' +
-          '</button>';
-        }).join('') +
-      '</div>';
+    // 1. Workout selector strip (collapsible via '기록 변경')
+    var pickerHtml = uiState.pickerOpen
+      ? '<div class="rgc-picker" role="tablist" aria-label="분석할 기록 선택">' +
+          list.slice(0, 12).map(function (item) {
+            var isActive = item.id === w.id;
+            return '<button type="button" class="rgc-pick-btn' + (isActive ? ' active' : '') + '" data-pick-id="' + escapeHtml(item.id) + '">' +
+              '<strong>' + item.distanceKm + 'km · ' + formatPace(item.avgPaceSec) + '</strong>' +
+              '<span>' + escapeHtml(item.date) + ' · ' + escapeHtml(item.title) + '</span>' +
+            '</button>';
+          }).join('') +
+        '</div>'
+      : '';
 
-    // 2. Hero Coach Verdict + Score Donut + Edit/Delete Actions
+    // 2. Hero Coach Verdict + Score Donut + Manage Actions
     var heroHtml = '' +
       '<div class="rgc-card">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">' +
+          '<span class="rgc-hero-date">' + escapeHtml(w.date) + ' · ' + escapeHtml(w.title) + '</span>' +
+          (list.length > 1 ? '<button type="button" class="rgc-mini-action" id="rgc-toggle-picker">' + (uiState.pickerOpen ? '닫기' : '기록 변경') + '</button>' : '') +
+        '</div>' +
         '<div class="rgc-hero">' +
           '<img class="rgc-mascot-md" src="' + escapeHtml(mascot) + '" alt="코치 마스코트" onerror="this.style.display=\'none\'"/>' +
           '<div class="rgc-hero-copy">' +
@@ -1575,7 +1582,7 @@
           '<div style="flex-shrink:0;">' + renderScoreDonutSvg(an.totalScore, an.grade, 96) + '</div>' +
         '</div>' +
         '<div class="rgc-hero-manage">' +
-          '<span class="rgc-hero-date">' + escapeHtml(w.date) + ' · ' + escapeHtml(w.title) + '</span>' +
+          '<span class="rgc-hero-date">기록 관리</span>' +
           '<div class="rgc-hero-manage-btns">' +
             '<button type="button" class="rgc-mini-action" data-rgc-edit="' + escapeHtml(w.id) + '">수정</button>' +
             '<button type="button" class="rgc-mini-action is-danger" data-rgc-del="' + escapeHtml(w.id) + '">삭제</button>' +
@@ -1786,20 +1793,27 @@
 
     var qaCardHtml = '' +
       '<div class="rgc-card">' +
-        '<div class="rgc-sec-head">' +
-          '<h3 class="rgc-sec-title">코치에게 바로 물어보기</h3>' +
-          '<span class="rgc-sec-sub">내 기록·신체·목표 기반 즉답</span>' +
-        '</div>' +
-        '<div class="rgc-qa-chips">' +
-          QUICK_CHIPS.map(function (qText) {
-            return '<button type="button" class="rgc-qa-chip" data-qa-chip="' + escapeHtml(qText) + '">' + escapeHtml(qText) + '</button>';
-          }).join('') +
-        '</div>' +
-        '<div class="rgc-chat-log" id="rgc-chat-log">' + chatMessagesHtml + '</div>' +
-        '<form class="rgc-qa-form" id="rgc-qa-form">' +
-          '<input type="text" class="rgc-qa-input" id="rgc-qa-input" placeholder="예: 30km 벽 어떻게 넘어? / 다음 주 볼륨 얼마가 좋아?" autocomplete="off"/>' +
-          '<button type="submit" class="rgc-btn rgc-btn-primary">질문</button>' +
-        '</form>' +
+        '<button type="button" class="rgc-acc-head" data-acc-toggle="qa">' +
+          '<div style="min-width:0;flex:1;">' +
+            '<h3 class="rgc-sec-title">코치에게 바로 질문하기</h3>' +
+            '<div class="rgc-acc-preview">기록·목표 기반 1:1 답변</div>' +
+          '</div>' +
+          '<span class="rgc-acc-pill">' + (uiState.openSections.qa ? '접기' : '열기') + '</span>' +
+        '</button>' +
+        (uiState.openSections.qa
+          ? '<div class="rgc-acc-body">' +
+              '<div class="rgc-qa-chips">' +
+                QUICK_CHIPS.map(function (qText) {
+                  return '<button type="button" class="rgc-qa-chip" data-qa-chip="' + escapeHtml(qText) + '">' + escapeHtml(qText) + '</button>';
+                }).join('') +
+              '</div>' +
+              '<div class="rgc-chat-log" id="rgc-chat-log">' + chatMessagesHtml + '</div>' +
+              '<form class="rgc-qa-form" id="rgc-qa-form">' +
+                '<input type="text" class="rgc-qa-input" id="rgc-qa-input" placeholder="궁금한 점을 입력하세요" autocomplete="off"/>' +
+                '<button type="submit" class="rgc-btn rgc-btn-primary">질문</button>' +
+              '</form>' +
+            '</div>'
+          : '') +
       '</div>';
 
     var disclaimerHtml = '<div class="rgc-disclaimer">꿀런의 분석은 러닝 참고용이며 의료 진단이 아닙니다.</div>';
@@ -1819,11 +1833,21 @@
   }
 
   function bindMainEvents(el, an) {
+    // Toggle workout picker
+    var togglePickBtn = el.querySelector('#rgc-toggle-picker');
+    if (togglePickBtn) {
+      togglePickBtn.addEventListener('click', function () {
+        uiState.pickerOpen = !uiState.pickerOpen;
+        renderMainCoachTab();
+      });
+    }
+
     // Workout picker
     el.querySelectorAll('[data-pick-id]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         uiState.selectedWorkoutId = btn.getAttribute('data-pick-id');
         uiState.selectedSplitIdx = null;
+        uiState.pickerOpen = false;
         renderMainCoachTab();
       });
     });

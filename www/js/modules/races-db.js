@@ -69,6 +69,7 @@
      ========================================================================== */
   const ui = {
     viewMode: 'upcoming', // 'upcoming' | 'completed'
+    showFilters: false,
     month: 0, // 0 = 전체, 1..12 = 해당 월
     region: '전체',
     distance: '전체',
@@ -2224,25 +2225,43 @@
         </section>
 
         ${ui.viewMode === 'completed' ? renderCompletedRacesSection() : `
-        <!-- 실시간 공식 확정 대회 동기화 바 -->
-        <section class="rgr-sync-bar">
-          <div class="rgr-sync-row">
-            <div class="rgr-sync-info">
-              <span class="rgr-sync-title">공식 공지 확인 대회 · ${totalCount}개</span>
-              <span class="rgr-sync-time">매일 오전 8시 자동 업데이트 · 확인: ${escapeHtml(formatSyncTime(store.feedUpdatedAt || store.lastSyncedAt))}</span>
+        <!-- 검색창 + 필터 토글 + 월별 칩 (초간단 1단 구성) -->
+        <section class="rgr-filter-card">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div class="rgr-search-wrap" style="flex:1;">
+              <input type="search" id="rgr-search-input" class="rgr-search-input" style="padding-left:14px;" value="${escapeHtml(ui.query)}" placeholder="대회명·지역 검색 (예: 서울, 벚꽃)" autocomplete="off" />
+              ${ui.query ? '<button type="button" class="rgr-search-clear" id="rgr-search-clear" aria-label="검색어 지우기">✕</button>' : ''}
             </div>
-            <div class="rgr-sync-actions">
-              <button type="button" class="rgr-pill-btn orange ${ui.syncing ? 'is-spin' : ''}" id="rgr-sync-btn" ${ui.syncing ? 'disabled' : ''}>
-                ${ui.syncing ? '확인 중...' : '최신 확인'}
-              </button>
-              <button type="button" class="rgr-pill-btn solid" id="rgr-add-custom-btn">+ 직접 추가</button>
-            </div>
+            <button type="button" class="rgr-pill-btn ${(ui.region !== '전체' || ui.distance !== '전체' || ui.onlyMajor || ui.onlyOpen || ui.onlyRegSoon || ui.onlySaved) ? 'orange' : ''}" id="rgr-toggle-filters">
+              필터 ${ui.showFilters ? '접기' : ''}
+            </button>
+            <button type="button" class="rgr-pill-btn solid" id="rgr-add-custom-btn">+ 추가</button>
           </div>
-          ${ui.showFeedSettings ? `
-            <div class="rgr-feed-box">
-              <input type="text" id="rgr-feed-url-input" class="rgr-feed-input" value="${escapeHtml(store.feedUrl)}" placeholder="${LIVE_FEED_URL}" />
-              <button type="button" class="rgr-pill-btn solid" id="rgr-feed-apply-btn">적용·갱신</button>
-              <button type="button" class="rgr-pill-btn" id="rgr-feed-reset-btn">기본</button>
+
+          ${ui.showFilters ? `
+            <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--rg-border);">
+              <div class="rgr-chip-row" aria-label="지역 필터">
+                ${REGIONS.map(function (reg) {
+                  return `<button type="button" class="rgr-mini-chip ${ui.region === reg ? 'is-active' : ''}" data-region="${reg}">${reg}</button>`;
+                }).join('')}
+              </div>
+              <div class="rgr-chip-row" aria-label="종목 및 상태 필터">
+                ${DISTANCES.map(function (dist) {
+                  return `<button type="button" class="rgr-mini-chip orange ${ui.distance === dist ? 'is-active' : ''}" data-distance="${dist}">${dist === '전체' ? '전종목' : dist}</button>`;
+                }).join('')}
+                <button type="button" class="rgr-mini-chip orange ${ui.onlyRegSoon ? 'is-active' : ''}" id="rgr-toggle-regsoon">접수 임박</button>
+                <button type="button" class="rgr-mini-chip orange ${ui.onlySaved ? 'is-active' : ''}" id="rgr-toggle-saved">알림 찜${getSavedRaces().length ? ` (${getSavedRaces().length})` : ''}</button>
+                <button type="button" class="rgr-mini-chip orange ${ui.onlyMajor ? 'is-active' : ''}" id="rgr-toggle-major">메이저만</button>
+                <button type="button" class="rgr-mini-chip orange ${ui.onlyOpen ? 'is-active' : ''}" id="rgr-toggle-open">접수중만</button>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;">
+                <button type="button" class="rgr-pill-btn ${ui.syncing ? 'is-spin' : ''}" id="rgr-sync-btn" ${ui.syncing ? 'disabled' : ''}>
+                  ${ui.syncing ? '확인 중...' : '최신 일정 확인'}
+                </button>
+                <button type="button" class="rgr-sort-toggle" id="rgr-sort-btn">
+                  ${ui.sortBy === 'dday' ? 'D-Day 순' : '월별 순'}
+                </button>
+              </div>
             </div>
           ` : ''}
         </section>
@@ -2261,38 +2280,6 @@
             `;
           }).join('')}
         </nav>
-
-        <!-- 검색창 + 지역/종목 필터 -->
-        <section class="rgr-filter-card">
-          <div class="rgr-search-wrap">
-            <input type="search" id="rgr-search-input" class="rgr-search-input" style="padding-left:14px;" value="${escapeHtml(ui.query)}" placeholder="대회명·지역·장소 검색 (예: 서울, 대구, 벚꽃)" autocomplete="off" />
-            ${ui.query ? '<button type="button" class="rgr-search-clear" id="rgr-search-clear" aria-label="검색어 지우기">✕</button>' : ''}
-          </div>
-
-          <div class="rgr-chip-row" aria-label="지역 필터">
-            ${REGIONS.map(function (reg) {
-              return `<button type="button" class="rgr-mini-chip ${ui.region === reg ? 'is-active' : ''}" data-region="${reg}">${reg}</button>`;
-            }).join('')}
-          </div>
-
-          <div class="rgr-chip-row" aria-label="종목 및 상태 필터">
-            ${DISTANCES.map(function (dist) {
-              return `<button type="button" class="rgr-mini-chip orange ${ui.distance === dist ? 'is-active' : ''}" data-distance="${dist}">${dist === '전체' ? '전종목' : dist}</button>`;
-            }).join('')}
-            <button type="button" class="rgr-mini-chip orange ${ui.onlyRegSoon ? 'is-active' : ''}" id="rgr-toggle-regsoon">접수 임박</button>
-            <button type="button" class="rgr-mini-chip orange ${ui.onlySaved ? 'is-active' : ''}" id="rgr-toggle-saved">알림 찜${getSavedRaces().length ? ` (${getSavedRaces().length})` : ''}</button>
-            <button type="button" class="rgr-mini-chip orange ${ui.onlyMajor ? 'is-active' : ''}" id="rgr-toggle-major">메이저만</button>
-            <button type="button" class="rgr-mini-chip orange ${ui.onlyOpen ? 'is-active' : ''}" id="rgr-toggle-open">접수중만</button>
-          </div>
-        </section>
-
-        <!-- 결과 개수 & 정렬 -->
-        <div class="rgr-result-bar" style="padding:0 20px;">
-          <span id="rgr-result-count">총 <strong>${filtered.length}</strong>개 대회</span>
-          <button type="button" class="rgr-sort-toggle" id="rgr-sort-btn">
-            ${ui.sortBy === 'dday' ? '다가오는 D-Day 순' : '1~12월 월별 순'}
-          </button>
-        </div>
 
         <!-- 대회 카드 리스트 -->
         <div class="rgr-list" id="rgr-list-wrap">
@@ -2374,6 +2361,14 @@
         if (window.RG && typeof window.RG.navigate === 'function') {
           window.RG.navigate('plan', 'weekly');
         }
+      });
+    }
+
+    const toggleFiltersBtn = document.getElementById('rgr-toggle-filters');
+    if (toggleFiltersBtn) {
+      toggleFiltersBtn.addEventListener('click', function () {
+        ui.showFilters = !ui.showFilters;
+        render();
       });
     }
 

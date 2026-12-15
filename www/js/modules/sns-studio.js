@@ -3850,27 +3850,30 @@
   // ---------------------------------------------------------------------------
   function buildCardModeHtml() {
     const tpls = [
-      { id: 'mascot', icon: '', label: '찰칵 캐릭터' },
-      { id: 'photo', icon: '📷', label: '내 사진 합성' },
-      { id: 'poster', icon: '', label: '오렌지 포스터' },
-      { id: 'minimal', icon: '', label: '미니멀 클린' }
+      { id: 'mascot', label: '캐릭터' },
+      { id: 'photo', label: '내 사진' },
+      { id: 'poster', label: '포스터' },
+      { id: 'minimal', label: '미니멀' }
     ];
     const toggleList = [
       { key: 'hr', label: '심박' },
       { key: 'cadence', label: '케이던스' },
       { key: 'shoe', label: '신발' },
       { key: 'ai', label: 'AI 점수' },
-      { key: 'mascot', label: '찰칵 캐릭터' }
+      { key: 'mascot', label: '캐릭터' }
     ];
 
     return `
       <div class="rg-sns-panel">
+        <div class="rg-sns-stage card-ratio">
+          <canvas id="rg-sns-card-canvas" width="${CARD_W}" height="${CARD_H}" style="cursor:${ui.toggles.mascot ? 'grab' : 'default'};touch-action:${ui.toggles.mascot ? 'none' : 'auto'};user-select:none;-webkit-user-select:none;"></canvas>
+        </div>
+
         <div class="rg-sns-tpl-grid">
           ${tpls
             .map(
               (t) => `
             <button type="button" class="rg-sns-tpl-btn ${ui.template === t.id ? 'active' : ''}" data-tpl="${t.id}">
-              <span>${t.icon}</span>
               <span>${t.label}</span>
             </button>`
             )
@@ -3882,7 +3885,7 @@
             ? `
           <div class="rg-sns-photo-bar">
             <label class="rg-sns-upload-label">
-              📷 갤러리 사진 선택
+              갤러리 사진 선택
               <input id="rg-sns-photo-input" type="file" accept="image/*" style="display:none;" />
             </label>
             <div class="rg-sns-scrim-group">
@@ -3901,49 +3904,49 @@
             : ''
         }
 
-        <div class="rg-sns-stage card-ratio">
-          <canvas id="rg-sns-card-canvas" width="${CARD_W}" height="${CARD_H}" style="cursor:${ui.toggles.mascot ? 'grab' : 'default'};touch-action:${ui.toggles.mascot ? 'none' : 'auto'};user-select:none;-webkit-user-select:none;"></canvas>
-        </div>
-
-        ${
-          ui.toggles.mascot
-            ? `
-          <div id="rg-sns-mascot-ctrl" style="display:flex;align-items:center;gap:8px;padding:8px 12px;margin:8px 0 6px;border-radius:12px;background:rgba(252,76,2,0.06);border:1px solid rgba(252,76,2,0.18);">
-            <span style="font-size:12px;font-weight:700;color:#111827;white-space:nowrap;">크기</span>
-            <input id="rg-sns-mascot-scale" type="range" min="45" max="170" step="5" value="${Math.round((ui.cardMascot.scale || 1) * 100)}"
-              style="flex:1;accent-color:#FC4C02;min-width:80px;" />
-            <span id="rg-sns-mascot-scale-val" style="font-size:11.5px;font-weight:700;color:#FC4C02;min-width:36px;text-align:right;">${Math.round((ui.cardMascot.scale || 1) * 100)}%</span>
-            <button type="button" id="rg-sns-mascot-reset" class="rg-sns-mini-btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">↺ 초기화</button>
-          </div>
-          <div style="font-size:11px;color:#64748B;text-align:center;margin-bottom:6px;">카드 위를 손가락으로 끌면 캐릭터가 상하좌우 자유롭게 이동해요</div>`
-            : ''
-        }
-
-        <div class="rg-sns-toggles">
-          ${toggleList
-            .map(
-              (tg) => `
-            <button type="button" class="rg-sns-toggle-chip ${ui.toggles[tg.key] ? 'on' : ''}" data-toggle="${tg.key}">
-              ${ui.toggles[tg.key] ? '✓ ' : ''}${tg.label}
-            </button>`
-            )
-            .join('')}
-        </div>
-
-        <div class="rg-sns-input-row">
-          <input id="rg-sns-comment-input" class="rg-sns-input" type="text" maxlength="44"
-            placeholder="한 줄 러닝 코멘트 입력" value="${escapeHtml(ui.comment)}" />
-          <div class="rg-sns-presets">
-            ${COMMENT_PRESETS.map(
-              (p) => `<button type="button" class="rg-sns-preset-chip" data-preset="${escapeHtml(p)}">${escapeHtml(p)}</button>`
-            ).join('')}
-          </div>
-        </div>
-
         <div class="rg-sns-actions">
-          <button type="button" id="rg-sns-save-png" class="rg-sns-btn rg-sns-btn-primary">PNG 고화질 저장</button>
-          <button type="button" id="rg-sns-share-png" class="rg-sns-btn rg-sns-btn-dark">SNS 바로 공유</button>
+          <button type="button" id="rg-sns-save-png" class="rg-sns-btn rg-sns-btn-primary">이미지 저장하기</button>
+          <button type="button" id="rg-sns-share-png" class="rg-sns-btn rg-sns-btn-outline">공유하기</button>
         </div>
+
+        <details class="st-accordion">
+          <summary class="st-accordion-summary">
+            <span>카드 꾸미기 (항목 · 한줄 문구 · 캐릭터 크기)</span>
+            <svg class="st-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <div class="st-accordion-body">
+            ${
+              ui.toggles.mascot
+                ? `
+              <div id="rg-sns-mascot-ctrl" style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--rg-surface-2);border:1px solid var(--rg-border);">
+                <span style="font-size:12px;font-weight:700;color:var(--rg-ink);white-space:nowrap;">캐릭터 크기</span>
+                <input id="rg-sns-mascot-scale" type="range" min="45" max="170" step="5" value="${Math.round((ui.cardMascot.scale || 1) * 100)}" style="flex:1;accent-color:#FC4C02;min-width:80px;" />
+                <span id="rg-sns-mascot-scale-val" style="font-size:11.5px;font-weight:700;color:var(--rg-primary);min-width:36px;text-align:right;">${Math.round((ui.cardMascot.scale || 1) * 100)}%</span>
+                <button type="button" id="rg-sns-mascot-reset" class="rg-sns-mini-btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">초기화</button>
+              </div>`
+                : ''
+            }
+            <div class="rg-sns-toggles">
+              ${toggleList
+                .map(
+                  (tg) => `
+                <button type="button" class="rg-sns-toggle-chip ${ui.toggles[tg.key] ? 'on' : ''}" data-toggle="${tg.key}">
+                  ${tg.label}
+                </button>`
+                )
+                .join('')}
+            </div>
+            <div class="rg-sns-input-row">
+              <input id="rg-sns-comment-input" class="rg-sns-input" type="text" maxlength="44"
+                placeholder="한 줄 코멘트 입력" value="${escapeHtml(ui.comment)}" />
+              <div class="rg-sns-presets">
+                ${COMMENT_PRESETS.map(
+                  (p) => `<button type="button" class="rg-sns-preset-chip" data-preset="${escapeHtml(p)}">${escapeHtml(p)}</button>`
+                ).join('')}
+              </div>
+            </div>
+          </div>
+        </details>
       </div>
     `;
   }
@@ -3992,71 +3995,20 @@
     const hasTrack = Array.isArray(w.gpsTrack) && w.gpsTrack.length >= 2;
     const gpsLabel =
       w.gpsSource === 'gpx'
-        ? `GPX 경로 (${w.gpsTrack.length}pt)`
+        ? `GPX (${w.gpsTrack.length}pt)`
         : w.gpsSource === 'geo'
         ? `내 위치 (${w.gpsTrack.length}pt)`
         : w.gpsSource === 'real'
-        ? `📡 실측 GPS (${w.gpsTrack.length}pt)`
+        ? `실측 GPS (${w.gpsTrack.length}pt)`
         : `GPS 없음`;
 
     return `
       <div class="rg-sns-panel">
-        <div class="rg-sns-reel-toolbar">
-          <div class="rg-sns-pill-switch">
-            <button type="button" data-mapmode="satellite" class="${ui.mapMode === 'satellite' ? 'active' : ''}">🛰️ 위성</button>
-            <button type="button" data-mapmode="dark" class="${ui.mapMode === 'dark' ? 'active' : ''}">🗺️ 다크</button>
-          </div>
-          <div class="rg-sns-pill-switch">
-            <button type="button" data-reeltheme="pace" class="${ui.reelTheme === 'pace' ? 'active' : ''}">🌈 페이스컬러</button>
-            <button type="button" data-reeltheme="energy" class="${ui.reelTheme === 'energy' ? 'active' : ''}">꿀런 오렌지</button>
-          </div>
-          <div class="rg-sns-pill-switch">
-            ${[0.75, 1, 1.5, 2]
-              .map(
-                (sp) =>
-                  `<button type="button" data-speed="${sp}" class="${ui.speed === sp ? 'active' : ''}">${sp}x</button>`
-              )
-              .join('')}
-          </div>
-        </div>
-
-        <div class="rg-sns-reel-toolbar" style="font-size:11px;">
-          <span class="rg-sns-badge-live">${escapeHtml(gpsLabel)}</span>
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            <button type="button" id="rg-sns-reel-ele-toggle" class="rg-sns-mini-btn ${ui.showElevationGraph ? 'active' : ''}">
-              ${ui.showElevationGraph ? '✓ ' : ''}▲ 상승고도 그래프
-            </button>
-            <button type="button" id="rg-sns-reel-mascot-toggle" class="rg-sns-mini-btn ${ui.showReelMascot ? 'active' : ''}">
-              ${ui.showReelMascot ? '✓ ' : ''}찰칵 스티커
-            </button>
-            ${
-              w.routeNeedsConsent && w.hcSessionId
-                ? `<button type="button" id="rg-sns-reel-consent" class="rg-sns-mini-btn active" data-hc-id="${escapeHtml(w.hcSessionId)}">GPS 경로 가져오기</button>`
-                : ''
-            }
-            <button type="button" id="rg-sns-reel-gpx-btn" class="rg-sns-mini-btn" style="cursor:pointer;">
-              GPX 불러오기
-            </button>
-            <input id="rg-sns-reel-gpx" type="file" accept="*/*" style="display:none;" />
-            ${
-              ui.customTrack
-                ? `<button type="button" id="rg-sns-reel-clear-custom" class="rg-sns-mini-btn">↺ 원래 코스</button>`
-                : ''
-            }
-          </div>
-        </div>
-
-        <div class="rg-sns-label-box">
-          <input id="rg-sns-reel-custom-label" class="rg-sns-input" type="text" maxlength="32"
-            placeholder="NEXT 앞 문구 직접 입력 (예: 2026 안동마라톤 풀코스)"
-            value="${escapeHtml(w.customLabel || '')}" />
-        </div>
-
         <div class="rg-sns-stage reel-ratio">
           <canvas id="rg-sns-reel-canvas" width="${REEL_W}" height="${REEL_H}"></canvas>
           <div class="rg-sns-stage-overlay">
-            <span id="rg-sns-tile-badge" class="rg-sns-pill-dark">${hasTrack ? '🛰️ 지도 준비 중' : 'GPS 미포함'}</span>
-            <span id="rg-sns-rec-badge" class="rg-sns-rec-pill"><span id="rg-sns-rec-timer">● REC 00:00</span></span>
+            <span id="rg-sns-tile-badge" class="rg-sns-pill-dark">${hasTrack ? escapeHtml(gpsLabel) : 'GPS 미포함'}</span>
+            <span id="rg-sns-rec-badge" class="rg-sns-rec-pill"><span id="rg-sns-rec-timer">REC 00:00</span></span>
           </div>
         </div>
 
@@ -4067,19 +4019,67 @@
         </div>
 
         <div class="rg-sns-actions">
-          <button type="button" id="rg-sns-reel-play" class="rg-sns-btn rg-sns-btn-dark">
-            ${ui.isPlaying ? '⏸ 일시정지' : '▶ 미리보기 재생'}
+          <button type="button" id="rg-sns-reel-play" class="rg-sns-btn rg-sns-btn-outline">
+            ${ui.isPlaying ? '일시정지' : '미리보기 재생'}
           </button>
           <button type="button" id="rg-sns-reel-snap" class="rg-sns-btn rg-sns-btn-outline">
             스냅샷 저장
           </button>
-          <button type="button" id="rg-sns-reel-rec" class="rg-sns-btn rg-sns-btn-record ${ui.isRecording ? 'is-recording' : ''}">
-            ${ui.isRecording ? '⏹ 녹화 중단' : '코스 릴스 동영상 녹화 & 저장'}
+          <button type="button" id="rg-sns-reel-rec" class="rg-sns-btn rg-sns-btn-primary ${ui.isRecording ? 'is-recording' : ''}" style="grid-column:1/-1;">
+            ${ui.isRecording ? '녹화 중단' : '코스 릴스 영상 저장'}
           </button>
-          <button type="button" id="rg-sns-reel-share" class="rg-sns-btn rg-sns-btn-primary" style="grid-column:1/-1;display:${ui.lastRecordedBlob ? 'inline-flex' : 'none'};">
-            녹화한 동영상 SNS 바로 공유
+          <button type="button" id="rg-sns-reel-share" class="rg-sns-btn rg-sns-btn-outline" style="grid-column:1/-1;display:${ui.lastRecordedBlob ? 'inline-flex' : 'none'};">
+            녹화 영상 공유하기
           </button>
         </div>
+
+        <details class="st-accordion">
+          <summary class="st-accordion-summary">
+            <span>릴스 꾸미기 (지도 · 배속 · GPX · 문구)</span>
+            <svg class="st-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <div class="st-accordion-body">
+            <div class="rg-sns-reel-toolbar">
+              <div class="rg-sns-pill-switch">
+                <button type="button" data-mapmode="satellite" class="${ui.mapMode === 'satellite' ? 'active' : ''}">위성</button>
+                <button type="button" data-mapmode="dark" class="${ui.mapMode === 'dark' ? 'active' : ''}">다크</button>
+              </div>
+              <div class="rg-sns-pill-switch">
+                <button type="button" data-reeltheme="pace" class="${ui.reelTheme === 'pace' ? 'active' : ''}">페이스색</button>
+                <button type="button" data-reeltheme="energy" class="${ui.reelTheme === 'energy' ? 'active' : ''}">오렌지</button>
+              </div>
+              <div class="rg-sns-pill-switch">
+                ${[0.75, 1, 1.5, 2]
+                  .map(
+                    (sp) =>
+                      `<button type="button" data-speed="${sp}" class="${ui.speed === sp ? 'active' : ''}">${sp}x</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <button type="button" id="rg-sns-reel-ele-toggle" class="rg-sns-mini-btn ${ui.showElevationGraph ? 'active' : ''}">고도 그래프</button>
+              <button type="button" id="rg-sns-reel-mascot-toggle" class="rg-sns-mini-btn ${ui.showReelMascot ? 'active' : ''}">캐릭터 스티커</button>
+              ${
+                w.routeNeedsConsent && w.hcSessionId
+                  ? `<button type="button" id="rg-sns-reel-consent" class="rg-sns-mini-btn active" data-hc-id="${escapeHtml(w.hcSessionId)}">GPS 불러오기</button>`
+                  : ''
+              }
+              <button type="button" id="rg-sns-reel-gpx-btn" class="rg-sns-mini-btn" style="cursor:pointer;">GPX 파일</button>
+              <input id="rg-sns-reel-gpx" type="file" accept="*/*" style="display:none;" />
+              ${
+                ui.customTrack
+                  ? `<button type="button" id="rg-sns-reel-clear-custom" class="rg-sns-mini-btn">원래 코스</button>`
+                  : ''
+              }
+            </div>
+            <div class="rg-sns-label-box">
+              <input id="rg-sns-reel-custom-label" class="rg-sns-input" type="text" maxlength="32"
+                placeholder="영상 제목 문구 입력 (예: 2026 서울마라톤)"
+                value="${escapeHtml(w.customLabel || '')}" />
+            </div>
+          </div>
+        </details>
       </div>
     `;
   }
@@ -4239,90 +4239,33 @@
     }
 
     if (ui.selectedWorkoutIdx >= workouts.length) ui.selectedWorkoutIdx = 0;
+    const curW = getSelectedWorkout();
 
     slot.innerHTML = `
       <div class="rg-sns-wrap">
         <div class="rg-sns-header">
-          <div class="rg-sns-title-group">
+          <div>
             <h2 class="rg-sns-title">SNS 스튜디오</h2>
-            <span class="rg-sns-badge-live">HD · 릴스</span>
-          </div>
-          ${workouts.length > 1 ? `<span style="font-size:11.5px;font-weight:700;color:var(--rg-muted,#6B7280);">총 ${workouts.length}건</span>` : ''}
-        </div>
-
-        ${
-          workouts.length > 6
-            ? `<select id="rg-sns-workout-select" class="rg-sns-workout-select" aria-label="전체 러닝 기록 빠르게 선택">
-                ${workouts
-                  .map(
-                    (w, idx) =>
-                      `<option value="${idx}" ${idx === ui.selectedWorkoutIdx ? 'selected' : ''}>${formatDateDot(w.date)} · ${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}${w.gpsSource === 'real' ? ' · GPS' : ''}</option>`
-                  )
-                  .join('')}
-              </select>`
-            : ''
-        }
-
-        <div class="rg-sns-workout-bar" role="listbox" aria-label="공유할 러닝 기록 선택">
-          ${workouts
-            .map(
-              (w, idx) => `
-            <button type="button" class="rg-sns-w-chip ${idx === ui.selectedWorkoutIdx ? 'active' : ''}" data-widx="${idx}">
-              <span>${w.distance.toFixed(2)}km</span>
-              <span style="opacity:.78;font-weight:600;">${formatDateDot(w.date).slice(5)}</span>
-            </button>`
-            )
-            .join('')}
-        </div>
-
-        ${(() => {
-          const curW = getSelectedWorkout();
-          if (!curW) return '';
-          return `
-            <div class="rg-sns-edit-bar">
-              <button type="button" id="rg-sns-toggle-stats-edit" class="rg-sns-edit-toggle">
-                <span>기록 수치 보정</span>
-                <span style="color:var(--rg-primary);">${ui.showStatsEditor ? '접기' : '열기'}</span>
-              </button>
-              ${
-                ui.showStatsEditor
-                  ? `
-                <form id="rg-sns-stats-form" style="display:flex;flex-direction:column;gap:8px;">
-                  <div class="rg-sns-edit-grid">
-                    <div class="rg-sns-edit-field">
-                      <label for="rg-edit-dist">거리 (km)</label>
-                      <input id="rg-edit-dist" type="number" step="0.01" min="0.1" value="${curW.distance.toFixed(2)}" required />
-                    </div>
-                    <div class="rg-sns-edit-field">
-                      <label for="rg-edit-dur">운동 시간</label>
-                      <input id="rg-edit-dur" type="text" placeholder="4:03:48" value="${escapeHtml(formatDuration(curW.durationSec))}" required />
-                    </div>
-                    <div class="rg-sns-edit-field">
-                      <label for="rg-edit-hr">평균 심박 (bpm)</label>
-                      <input id="rg-edit-hr" type="number" step="1" min="0" max="230" value="${curW.avgHr || ''}" />
-                    </div>
-                    <div class="rg-sns-edit-field">
-                      <label for="rg-edit-cad">케이던스 (spm)</label>
-                      <input id="rg-edit-cad" type="number" step="1" min="0" max="240" value="${curW.cadence || ''}" />
-                    </div>
-                    <div class="rg-sns-edit-field">
-                      <label for="rg-edit-kcal">칼로리 (kcal)</label>
-                      <input id="rg-edit-kcal" type="number" step="1" min="0" value="${curW.calories || ''}" />
-                    </div>
-                    <div class="rg-sns-edit-field">
-                      <label for="rg-edit-ele">누적 상승 (m)</label>
-                      <input id="rg-edit-ele" type="number" step="1" min="0" value="${curW.elevationGain || 0}" />
-                    </div>
-                  </div>
-                  <button type="submit" class="rg-sns-btn rg-sns-btn-primary" style="padding:9px 12px;font-size:12.5px;">
-                    ✓ 카드 · 릴스 수치에 반영하기
-                  </button>
-                </form>`
-                  : ''
-              }
+            <div style="font-size:12.5px;color:var(--rg-muted);margin-top:2px;" class="st-num">
+              ${curW ? `${formatDateDot(curW.date)} · ${curW.distance.toFixed(2)} km · ${formatPace(curW.avgPaceSec)}/km` : ''}
             </div>
-          `;
-        })()}
+          </div>
+          ${workouts.length > 1 ? `<button type="button" id="rg-sns-toggle-picker" class="st-wk-btn">기록 변경 (${workouts.length})</button>` : ''}
+        </div>
+
+        ${ui.showWorkoutPicker ? `
+          <div class="rg-sns-workout-bar" role="listbox" aria-label="공유할 러닝 기록 선택">
+            ${workouts
+              .map(
+                (w, idx) => `
+              <button type="button" class="rg-sns-w-chip ${idx === ui.selectedWorkoutIdx ? 'active' : ''}" data-widx="${idx}">
+                <span>${w.distance.toFixed(2)}km</span>
+                <span style="opacity:.78;font-weight:600;">${formatDateDot(w.date).slice(5)}</span>
+              </button>`
+              )
+              .join('')}
+          </div>
+        ` : ''}
 
         <div class="rg-sns-seg" role="tablist">
           <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'card' ? 'active' : ''}" data-submode="card">기록 카드</button>
@@ -4334,6 +4277,51 @@
             ? buildReelModeHtml()
             : buildCardModeHtml()
         }
+
+        ${curW ? `
+          <div class="rg-sns-edit-bar">
+            <button type="button" id="rg-sns-toggle-stats-edit" class="rg-sns-edit-toggle">
+              <span>기록 수치 보정</span>
+              <span style="color:var(--rg-primary);">${ui.showStatsEditor ? '접기' : '열기'}</span>
+            </button>
+            ${
+              ui.showStatsEditor
+                ? `
+              <form id="rg-sns-stats-form" style="display:flex;flex-direction:column;gap:8px;">
+                <div class="rg-sns-edit-grid">
+                  <div class="rg-sns-edit-field">
+                    <label for="rg-edit-dist">거리 (km)</label>
+                    <input id="rg-edit-dist" type="number" step="0.01" min="0.1" value="${curW.distance.toFixed(2)}" required />
+                  </div>
+                  <div class="rg-sns-edit-field">
+                    <label for="rg-edit-dur">운동 시간</label>
+                    <input id="rg-edit-dur" type="text" placeholder="34:25" value="${escapeHtml(formatDuration(curW.durationSec))}" required />
+                  </div>
+                  <div class="rg-sns-edit-field">
+                    <label for="rg-edit-hr">평균 심박</label>
+                    <input id="rg-edit-hr" type="number" step="1" min="0" max="230" value="${curW.avgHr || ''}" />
+                  </div>
+                  <div class="rg-sns-edit-field">
+                    <label for="rg-edit-cad">케이던스</label>
+                    <input id="rg-edit-cad" type="number" step="1" min="0" max="240" value="${curW.cadence || ''}" />
+                  </div>
+                  <div class="rg-sns-edit-field">
+                    <label for="rg-edit-kcal">칼로리</label>
+                    <input id="rg-edit-kcal" type="number" step="1" min="0" value="${curW.calories || ''}" />
+                  </div>
+                  <div class="rg-sns-edit-field">
+                    <label for="rg-edit-ele">누적 상승 (m)</label>
+                    <input id="rg-edit-ele" type="number" step="1" min="0" value="${curW.elevationGain || 0}" />
+                  </div>
+                </div>
+                <button type="submit" class="rg-sns-btn rg-sns-btn-primary" style="padding:9px 12px;font-size:12.5px;">
+                  수치 반영하기
+                </button>
+              </form>`
+                : ''
+            }
+          </div>
+        ` : ''}
       </div>
     `;
 
@@ -4354,6 +4342,14 @@
   }
 
   function bindSlotEvents(slot) {
+    const pickerToggle = slot.querySelector('#rg-sns-toggle-picker');
+    if (pickerToggle) {
+      pickerToggle.addEventListener('click', () => {
+        ui.showWorkoutPicker = !ui.showWorkoutPicker;
+        render();
+      });
+    }
+
     // Workout selector dropdown (전체 기록 빠른 선택)
     const workoutSelect = slot.querySelector('#rg-sns-workout-select');
     if (workoutSelect) {

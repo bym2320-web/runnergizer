@@ -789,30 +789,28 @@
       out.push('  <div class="rg-sh-bar-bg"><div class="rg-sh-bar-fill ' + statusTone + '" style="width:' + barPct + '%;"></div></div>');
 
       out.push('  <div class="rg-sh-life-meta">');
-      out.push('    <span>' + (s.customLife ? '직접 설정 수명 ' + life + 'km' : '기본 ' + baseLife + 'km → ' + weightAdj.badge + ' ' + life + 'km') + '</span>');
-      out.push('    <span>착용 ' + linked.length + '회</span>');
-      out.push('  </div>');
-
-      out.push('  <div class="rg-sh-actions">');
-      out.push('    <button type="button" class="rg-sh-btn rg-sh-btn-ghost" data-sh-action="set-default" data-shoe-id="' + esc(s.id) + '">' + (s.isDefault ? '★ 기본 지정됨' : '☆ 기본 지정') + '</button>');
-      out.push('    <button type="button" class="rg-sh-btn rg-sh-btn-ghost" data-sh-action="adjust-mileage" data-shoe-id="' + esc(s.id) + '">± 거리 보정</button>');
-      out.push('    <button type="button" class="rg-sh-btn rg-sh-btn-ghost" data-sh-action="toggle-history" data-shoe-id="' + esc(s.id) + '">기록 ' + linked.length + (expanded ? ' ▴' : ' ▾') + '</button>');
-      out.push('    <button type="button" class="rg-sh-btn rg-sh-btn-danger" data-sh-action="delete-shoe" data-shoe-id="' + esc(s.id) + '">삭제</button>');
+      out.push('    <span>착용 ' + linked.length + '회 · ' + (s.customLife ? '수명 ' + life + 'km' : '권장 ' + life + 'km') + '</span>');
+      out.push('    <button type="button" class="st-inline-action" data-sh-action="toggle-history" data-shoe-id="' + esc(s.id) + '">' + (expanded ? '관리 접기' : '관리 · 기록 보기') + '</button>');
       out.push('  </div>');
 
       if (expanded) {
+        out.push('  <div class="rg-sh-actions" style="margin-top:8px;">');
+        out.push('    <button type="button" class="rg-sh-btn rg-sh-btn-ghost" data-sh-action="set-default" data-shoe-id="' + esc(s.id) + '">' + (s.isDefault ? '주력화 지정됨' : '주력화 지정') + '</button>');
+        out.push('    <button type="button" class="rg-sh-btn rg-sh-btn-ghost" data-sh-action="adjust-mileage" data-shoe-id="' + esc(s.id) + '">거리 보정</button>');
+        out.push('    <button type="button" class="rg-sh-btn rg-sh-btn-danger" data-sh-action="delete-shoe" data-shoe-id="' + esc(s.id) + '">삭제</button>');
+        out.push('  </div>');
         out.push('  <div class="rg-sh-history">');
         if (!linked.length) {
-          out.push('    <div style="font-size:12px;color:var(--text-muted,#64748B);text-align:center;padding:6px 0;">아직 이 신발로 연동된 러닝 기록이 없어요.</div>');
+          out.push('    <div style="font-size:12px;color:var(--rg-muted);text-align:center;padding:6px 0;">연동된 러닝 기록이 없어요.</div>');
         } else {
           for (var k = 0; k < linked.length; k++) {
             var w = linked[k];
             out.push('    <div class="rg-sh-hist-row">');
             out.push('      <div style="min-width:0;">');
             out.push('        <div class="rg-sh-hist-title">' + esc(getWorkoutTitle(w)) + ' · ' + getWorkoutDist(w).toFixed(2) + ' km</div>');
-            out.push('        <div class="rg-sh-hist-sub">' + esc(getWorkoutDate(w) || '-') + ' · 페이스 ' + esc(getWorkoutPace(w)) + '</div>');
+            out.push('        <div class="rg-sh-hist-sub">' + esc(getWorkoutDate(w) || '-') + ' · ' + esc(getWorkoutPace(w)) + '</div>');
             out.push('      </div>');
-            out.push('      <button type="button" class="rg-sh-btn rg-sh-btn-ghost" style="flex:none;padding:5px 9px;font-size:11px;" data-sh-action="pick-workout-shoe" data-workout-id="' + esc(w.id) + '">신발 변경</button>');
+            out.push('      <button type="button" class="rg-sh-btn rg-sh-btn-ghost" style="flex:none;padding:5px 9px;font-size:11px;" data-sh-action="pick-workout-shoe" data-workout-id="' + esc(w.id) + '">변경</button>');
             out.push('    </div>');
           }
         }
