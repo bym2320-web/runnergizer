@@ -415,11 +415,11 @@
       if (nat && typeof nat.scheduleRaceAlert === 'function') {
         try {
           const alertDate = race.regOpenDate || race.date;
-          const alertBody = `${race.name} 접수 오픈 예정! 꿀런에서 티켓팅 놓치지 마세요 🐷`;
+          const alertBody = `${race.name} 접수 오픈 예정! 꿀런에서 티켓팅 놓치지 마세요`;
           nat.scheduleRaceAlert(idStr, race.name, alertDate, alertBody);
         } catch (e) {}
       }
-      notify(`🔔 [${race.name}] 접수 D-1·당일 알림 예약! (하루 최대 2건 제한)`);
+      notify(`[${race.name}] 접수 D-1·당일 알림 예약! (하루 최대 2건 제한)`);
     }
     render();
   }
@@ -431,32 +431,32 @@
     if (regDiff == null) return null;
     if (regDiff > 0) {
       return {
-        text: `🎟️ 접수 ${race.regOpenDate} (D-${regDiff})`,
+        text: `접수 ${race.regOpenDate} (D-${regDiff})`,
         cls: regDiff <= 14 ? 'reg-urgent' : 'reg-upcoming'
       };
     }
     if (regDiff === 0) {
       return {
-        text: '🎟️ 오늘 접수 오픈! 🔥',
+        text: '오늘 접수 오픈!',
         cls: 'reg-urgent'
       };
     }
     if (race.status === '접수중') {
       const periodTxt = race.regPeriod ? ` (${race.regPeriod})` : ` (${md} 오픈)`;
       return {
-        text: `🎟️ 접수 중${periodTxt}`,
+        text: `접수 중${periodTxt}`,
         cls: 'reg-open'
       };
     }
     if (race.status === '마감') {
       const periodTxt = race.regPeriod ? ` (${race.regPeriod})` : ` (${md})`;
       return {
-        text: `🎟️ 접수 마감${periodTxt}`,
+        text: `접수 마감${periodTxt}`,
         cls: 'reg-closed'
       };
     }
     return {
-      text: `🎟️ 접수 기간: ${race.regPeriod || race.regOpenDate}`,
+      text: `접수 기간: ${race.regPeriod || race.regOpenDate}`,
       cls: 'reg-upcoming'
     };
   }
@@ -763,13 +763,13 @@
 
       if (!silent) {
         const msg = addedCount > 0
-          ? `✅ 공식 확정 대회 ${store.feedRaces.length}개 최신화 완료 (+${addedCount}개 신규)`
-          : `✅ 공식 확정 마라톤 ${store.feedRaces.length}개 최신 상태입니다`;
+          ? `공식 확정 대회 ${store.feedRaces.length}개 최신화 완료 (+${addedCount}개 신규)`
+          : `공식 확정 마라톤 ${store.feedRaces.length}개 최신 상태입니다`;
         notify(msg);
       }
     } catch (err) {
       if (!silent) {
-        notify(`⚠️ 실시간 확인 실패(${err.message}) — 마지막 확인 목록(${store.feedRaces.length}개) 유지`);
+        notify(`실시간 확인 실패(${err.message}) — 마지막 확인 목록(${store.feedRaces.length}개) 유지`);
       }
     } finally {
       ui.syncing = false;
@@ -1642,7 +1642,7 @@
 
     const html = `
       <div class="rg-modal-close-row">
-        <h3 class="rg-modal-title">🎯 목표 대회 설정</h3>
+        <h3 class="rg-modal-title">목표 대회 설정</h3>
         <button type="button" class="rg-modal-x" id="rgr-m-close" aria-label="닫기">✕</button>
       </div>
 
@@ -1652,7 +1652,7 @@
           <span class="rgr-dday-pill">${escapeHtml(formatDDayLabel(diff))}</span>
         </div>
         <div style="font-size:12px;color:#6B7280;margin-top:4px;">
-          📅 ${escapeHtml(formatDatePretty(race.date))} · 📍 ${escapeHtml(race.venue || race.region)}
+          ${escapeHtml(formatDatePretty(race.date))} · ${escapeHtml(race.venue || race.region)}
         </div>
       </div>
 
@@ -1684,7 +1684,7 @@
 
       <div style="display:flex;gap:8px;margin-top:16px;">
         <button type="button" class="rg-btn rg-btn-ghost" id="rgr-m-cancel" style="flex:0.45;">취소</button>
-        <button type="button" class="rg-btn rg-btn-primary" id="rgr-m-save" style="flex:1;">🎯 1차 목표로 확정</button>
+        <button type="button" class="rg-btn rg-btn-primary" id="rgr-m-save" style="flex:1;">1차 목표로 확정</button>
       </div>
     `;
 
@@ -1752,14 +1752,14 @@
       saveBtn.addEventListener('click', function () {
         const sec = partsToSeconds(hEl.value, mEl.value, sEl.value);
         if (sec < 300) {
-          notify('⚠️ 목표 시간을 5분 이상으로 입력해 주세요.');
+          notify('목표 시간을 5분 이상으로 입력해 주세요.');
           return;
         }
         const timeStr = partsToTimeStr(hEl.value, mEl.value, sEl.value);
         applyPrimaryGoal(race, selectedDist, timeStr);
         closeModalSafe();
         render();
-        notify(`🎯 [${race.name}] ${selectedDist} ${timeStr} 목표 설정 완료!`);
+        notify(`[${race.name}] ${selectedDist} ${timeStr} 목표 설정 완료!`);
       });
     }
   }
@@ -1773,7 +1773,7 @@
 
     const html = `
       <div class="rg-modal-close-row">
-        <h3 class="rg-modal-title">➕ 나만의 대회 · 자율 챌린지 추가</h3>
+        <h3 class="rg-modal-title">나만의 대회 · 자율 챌린지 추가</h3>
         <button type="button" class="rg-modal-x" id="rgr-c-close" aria-label="닫기">✕</button>
       </div>
 
@@ -1835,7 +1835,7 @@
 
         <div class="rg-field full" style="display:flex;gap:8px;margin-top:6px;">
           <button type="button" class="rg-btn rg-btn-ghost" id="rgr-c-cancel" style="flex:0.45;">취소</button>
-          <button type="submit" class="rg-btn rg-btn-primary" style="flex:1;">✨ 챌린지 저장</button>
+          <button type="submit" class="rg-btn rg-btn-primary" style="flex:1;">챌린지 저장</button>
         </div>
       </form>
     `;
@@ -1865,7 +1865,7 @@
         const distances = checkedDists.length ? checkedDists : ['10K'];
 
         if (!name || !date) {
-          notify('⚠️ 대회 이름과 날짜를 입력해 주세요.');
+          notify('대회 이름과 날짜를 입력해 주세요.');
           return;
         }
 
@@ -1892,7 +1892,7 @@
         } else {
           ui.month = newRace.month;
           render();
-          notify(`✨ [${newRace.name}] 일정이 추가되었습니다!`);
+          notify(`[${newRace.name}] 일정이 추가되었습니다!`);
         }
       });
     }
@@ -1972,7 +1972,7 @@
           <div class="rgr-empty-sub">필터를 초기화하거나 나만의 자율 챌린지를 직접 등록해 보세요.</div>
           <div style="display:flex;gap:8px;justify-content:center;">
             <button type="button" class="rg-btn rg-btn-ghost rg-btn-sm" id="rgr-reset-filter-btn">필터 초기화</button>
-            <button type="button" class="rg-btn rg-btn-primary rg-btn-sm" id="rgr-empty-add-btn">➕ 직접 추가</button>
+            <button type="button" class="rg-btn rg-btn-primary rg-btn-sm" id="rgr-empty-add-btn">직접 추가</button>
           </div>
         </div>
       `;
@@ -2049,8 +2049,8 @@
     syncBtn.disabled = ui.syncing;
     syncBtn.classList.toggle('is-spin', ui.syncing);
     syncBtn.innerHTML = ui.syncing
-      ? '<span class="rgr-spin-ico">🔄</span> 동기화 중...'
-      : '<span class="rgr-spin-ico">🔄</span> 대회 일정 최신화';
+      ? '<span class="rgr-spin-ico"></span> 동기화 중...'
+      : '<span class="rgr-spin-ico"></span> 대회 일정 최신화';
   }
 
   function renderListOnly() {
@@ -2097,7 +2097,7 @@
         store.customRaces = store.customRaces.filter(function (r) { return r.id !== id; });
         saveLocalMeta();
         render();
-        notify('🗑️ 직접 추가한 챌린지를 삭제했습니다.');
+        notify('직접 추가한 챌린지를 삭제했습니다.');
       });
     });
 

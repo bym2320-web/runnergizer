@@ -18,10 +18,10 @@
   const REEL_H = 1280;
 
   const COMMENT_PRESETS = [
-    '오늘도 꿀런 완료! 찰칵 📸🐷',
-    '가볍게 즐런! 기분 최고 🔥',
-    '목표 대회 D-Day 향해 질주 🏁',
-    '심박 안정 · 페이스 딱 좋았다 ✨'
+    '오늘도 꿀런 완료! 찰칵',
+    '가볍게 즐런! 기분 최고',
+    '목표 대회 D-Day 향해 질주',
+    '심박 안정 · 페이스 딱 좋았다'
   ];
 
   const FEED_TAGS = ['#꿀런', '#오운완', '#즐런', '#10K', '#야간런'];
@@ -32,7 +32,7 @@
     selectedWorkoutIdx: 0,
     // Card studio options
     template: 'mascot', // 'mascot' | 'photo' | 'poster' | 'minimal'
-    comment: '오늘도 꿀런 완료! 찰칵 📸🐷',
+    comment: '오늘도 꿀런 완료! 찰칵',
     photoDataUrl: null,
     photoImg: null,
     photoScrim: 'normal', // 'light' | 'normal' | 'dark'
@@ -1054,13 +1054,13 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FFFFFF';
       ctx.font = '800 31px "Pretendard", "Montserrat", sans-serif';
-      ctx.fillText(`🏆  AI  ${w.aiScore}점`, badgeX + badgeW / 2, footY + 2);
+      ctx.fillText(` AI  ${w.aiScore}점`, badgeX + badgeW / 2, footY + 2);
     }
 
     ctx.textAlign = ui.toggles.ai ? 'right' : 'center';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 30px "Pretendard", sans-serif';
-    const cmt = (ui.comment || '').trim() || '오늘도 꿀런 완료! 찰칵 📸🐷';
+    const cmt = (ui.comment || '').trim() || '오늘도 꿀런 완료! 찰칵';
     const maxCmtW = ui.toggles.ai ? boxW - pad * 2 - 290 : boxW - pad * 2;
     const trimmedCmt = fitTextToWidth(ctx, cmt, maxCmtW);
     ctx.fillText(trimmedCmt, ui.toggles.ai ? boxX + boxW - pad : boxX + boxW / 2, footY + 2);
@@ -1234,7 +1234,7 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 30px "Pretendard", sans-serif';
-    const cmt = fitTextToWidth(ctx, ui.comment || '오늘도 꿀런 완료! 찰칵 📸🐷', ui.toggles.ai ? 680 : 940);
+    const cmt = fitTextToWidth(ctx, ui.comment || '오늘도 꿀런 완료! 찰칵', ui.toggles.ai ? 680 : 940);
     ctx.fillText(cmt, 72, footY);
 
     if (ui.toggles.ai) {
@@ -1288,7 +1288,7 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '800 26px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText('🐷 KKULRUN', 204, 88);
+    ctx.fillText('KKULRUN', 204, 88);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FFFFFF';
@@ -1379,7 +1379,7 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = '#111827';
     ctx.font = '800 32px "Pretendard", sans-serif';
-    const cmt = fitTextToWidth(ctx, ui.comment || '오늘도 즐겁게 꿀런 🐷', 650);
+    const cmt = fitTextToWidth(ctx, ui.comment || '오늘도 즐겁게 꿀런', 650);
     ctx.fillText(cmt, 68, 1274);
 
     if (ui.toggles.ai) {
@@ -1491,7 +1491,7 @@
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#64748B';
     ctx.font = '600 22px "Pretendard", sans-serif';
-    ctx.fillText(`📍 ${w.location}`, 104, mapY + 36);
+    ctx.fillText(`${w.location}`, 104, mapY + 36);
 
     // Clean Swiss Metric Grid
     const metrics = buildCardMetrics(w);
@@ -1547,7 +1547,7 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = '#0F172A';
     ctx.font = '800 30px "Pretendard", sans-serif';
-    ctx.fillText(fitTextToWidth(ctx, ui.comment || '오늘도 꿀런 완료! 찰칵 📸🐷', 640), 72, 1272);
+    ctx.fillText(fitTextToWidth(ctx, ui.comment || '오늘도 꿀런 완료! 찰칵', 640), 72, 1272);
 
     if (ui.toggles.ai) {
       roundRectPath(ctx, CARD_W - 292, 1238, 220, 64, 32);
@@ -2338,7 +2338,7 @@
     const ev = resolveWorkoutEventLabel(w);
     const hasGoalDday = Boolean(goal && goal.dDay && goal.name && goal.name !== ev.rawRaceName);
     const startsWithEmoji = /^[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(ev.label);
-    const leftText = startsWithEmoji ? ev.label : `${ev.isRace ? '🏁' : '🏃'} ${ev.label}`;
+    const leftText = startsWithEmoji ? ev.label : `${ev.isRace ? '' : ''} ${ev.label}`;
     const midText = hasGoalDday ? '  ·  NEXT ' : '';
     const rightText = hasGoalDday ? `${goal.name} ${goal.dDay}` : '';
 
@@ -2421,7 +2421,7 @@
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255, 138, 61, 0.92)';
     ctx.font = '800 18px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText('🐷 KKULRUN · 꿀런', REEL_W - 42, 1252);
+    ctx.fillText('KKULRUN · 꿀런', REEL_W - 42, 1252);
   }
 
   function buildElevationSeries(w, N) {
@@ -2750,7 +2750,7 @@
           return;
         }
         triggerDownload(blob, filename);
-        toast('📸 고화질 위성 코스 스냅샷 PNG 저장 완료!');
+        toast('고화질 위성 코스 스냅샷 PNG 저장 완료!');
       }, 'image/png', 1.0);
     } catch (err) {
       toast('브라우저 보안 정책으로 스냅샷 저장이 제한됐어요. 앱 또는 HTTPS 환경에서 이용해 주세요.');
@@ -2786,7 +2786,7 @@
         ui.hasNativeReelVideo = true;
         ui.lastRecordedFilename = data.fileName || 'kkulrun-reel.mp4';
         syncReelControlsUI();
-        toast(`🎬 전체 코스 릴스 MP4(${data.durationSec || 13}초) 저장 완료! 인스타·카톡에 바로 올릴 수 있어요 🔥`);
+        toast(`전체 코스 릴스 MP4(${data.durationSec || 13}초) 저장 완료! 인스타·카톡에 바로 올릴 수 있어요`);
       } else {
         syncReelControlsUI();
         toast((data && data.error) || 'MP4 동영상 저장에 실패했어요.');
@@ -2826,7 +2826,7 @@
     ui.hasNativeReelVideo = false;
     ui.recordElapsed = 0;
     syncReelControlsUI();
-    toast(`🔴 전체 코스 릴스 MP4(${totalSecLabel}초) 생성 중... 잠시만 기다려 주세요!`);
+    toast(`전체 코스 릴스 MP4(${totalSecLabel}초) 생성 중... 잠시만 기다려 주세요!`);
 
     try {
       for (let f = 0; f < totalFrames; f++) {
@@ -2857,7 +2857,7 @@
       }
 
       const filename = `kkulrun-reel-${formatDateDot(w.date).replace(/\./g, '')}.mp4`;
-      toast('📦 고화질 MP4 파일 마무리 및 갤러리 저장 중...');
+      toast('고화질 MP4 파일 마무리 및 갤러리 저장 중...');
       nat.finishReelVideo(sessionId, filename);
       return true;
     } catch (err) {
@@ -2889,7 +2889,7 @@
     }
 
     if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
-      toast('이 기기는 동영상 녹화를 미지원해 고화질 위성 코스 PNG로 저장합니다 📸');
+      toast('이 기기는 동영상 녹화를 미지원해 고화질 위성 코스 PNG로 저장합니다');
       exportReelSnapshotPng();
       return;
     }
@@ -2930,20 +2930,20 @@
 
         if (blob.size > 0) {
           triggerDownload(blob, filename);
-          toast(`🎬 전체 코스 릴스(${ext.toUpperCase()}) 저장 중!`);
+          toast(`전체 코스 릴스(${ext.toUpperCase()}) 저장 중!`);
         } else {
-          toast('동영상 녹화 데이터가 비어 있어 위성 스냅샷 PNG로 대신 저장해요 📸');
+          toast('동영상 녹화 데이터가 비어 있어 위성 스냅샷 PNG로 대신 저장해요');
           exportReelSnapshotPng();
         }
       };
 
       recorder.start();
-      toast('🔴 전체 코스 릴스 녹화 시작! 끝까지 완료되면 자동 저장돼요');
+      toast('전체 코스 릴스 녹화 시작! 끝까지 완료되면 자동 저장돼요');
       startReelPlayback(true);
     } catch (err) {
       ui.isRecording = false;
       syncReelControlsUI();
-      toast('동영상 녹화를 지원하지 않는 환경이라 위성 스냅샷 PNG로 저장합니다 📸');
+      toast('동영상 녹화를 지원하지 않는 환경이라 위성 스냅샷 PNG로 저장합니다');
       exportReelSnapshotPng();
     }
   }
@@ -3001,7 +3001,7 @@
     if (recBtn) {
       recBtn.innerHTML = ui.isRecording
         ? '⏹ 녹화 중단'
-        : '🔴 코스 릴스 동영상 녹화 & 저장';
+        : '코스 릴스 동영상 녹화 & 저장';
       recBtn.classList.toggle('is-recording', ui.isRecording);
     }
     if (recBadge) {
@@ -3110,7 +3110,7 @@
               text: shareText,
               files: [file]
             });
-            toast('SNS 공유 완료! 🐷');
+            toast('SNS 공유 완료!');
             return;
           }
           await navigator.share({ title: '꿀런(KKULRUN) 러닝 기록', text: shareText });
@@ -3123,9 +3123,9 @@
       triggerDownload(blob, filename);
       if (mode === 'share' && navigator.clipboard) {
         navigator.clipboard.writeText(shareText).catch(() => {});
-        toast('PNG 저장 + 공유 문구 복사 완료! 인스타/카톡에 바로 올려보세요 📸');
+        toast('PNG 저장 + 공유 문구 복사 완료! 인스타/카톡에 바로 올려보세요');
       } else if (!(window.RunnergizerNative && typeof window.RunnergizerNative.saveMediaDataUrl === 'function')) {
-        toast('📸 고화질 PNG(1080×1350) 저장 완료!');
+        toast('고화질 PNG(1080×1350) 저장 완료!');
       }
     };
 
@@ -3156,7 +3156,7 @@
     // 안드로이드 APK: 대용량 동영상도 청크 분할 전송 후 FileProvider 공유 시트로 바로 전달!
     if (window.RunnergizerNative && (typeof window.RunnergizerNative.beginMediaUpload === 'function' || typeof window.RunnergizerNative.shareMediaDataUrl === 'function')) {
       try {
-        toast('📤 SNS 공유 준비 중...');
+        toast('SNS 공유 준비 중...');
         await sendBlobToNativeChunked(ui.lastRecordedBlob, ui.lastRecordedFilename, 'share', mime, caption);
         return;
       } catch (_) {}
@@ -3170,14 +3170,14 @@
           text: caption,
           files: [file]
         });
-        toast('릴스 동영상 공유 완료! 🎬');
+        toast('릴스 동영상 공유 완료!');
         return;
       } catch (err) {
         if (err && err.name === 'AbortError') return;
       }
     }
     triggerDownload(ui.lastRecordedBlob, ui.lastRecordedFilename);
-    toast('동영상 파일을 저장했어요! 인스타 릴스/스토리에서 불러오세요 🎬');
+    toast('동영상 파일을 저장했어요! 인스타 릴스/스토리에서 불러오세요');
   }
 
   // ---------------------------------------------------------------------------
@@ -3214,7 +3214,7 @@
     const RG = getRG();
     const w = getSelectedWorkout();
     const feed = ensureFeedData();
-    const text = (customText ?? ui.feedDraft ?? ui.comment ?? '').trim() || '오늘도 완충 러닝 완료! 🔋⚡';
+    const text = (customText ?? ui.feedDraft ?? ui.comment ?? '').trim() || '오늘도 완충 러닝 완료! 🔋';
 
     // Privacy-first payload: NEVER includes weight, height, age, or personal info
     const newPost = {
@@ -3246,7 +3246,7 @@
     ui.feedDraft = '';
     ui.subMode = 'feed';
     render();
-    toast('🔥 러너 크루 피드에 기록을 올렸어요! (신체정보 비공개 보호)');
+    toast('러너 크루 피드에 기록을 올렸어요! (신체정보 비공개 보호)');
   }
 
   // ---------------------------------------------------------------------------
@@ -3850,10 +3850,10 @@
   // ---------------------------------------------------------------------------
   function buildCardModeHtml() {
     const tpls = [
-      { id: 'mascot', icon: '📸', label: '찰칵 캐릭터' },
+      { id: 'mascot', icon: '', label: '찰칵 캐릭터' },
       { id: 'photo', icon: '📷', label: '내 사진 합성' },
-      { id: 'poster', icon: '🔥', label: '오렌지 포스터' },
-      { id: 'minimal', icon: '✨', label: '미니멀 클린' }
+      { id: 'poster', icon: '', label: '오렌지 포스터' },
+      { id: 'minimal', icon: '', label: '미니멀 클린' }
     ];
     const toggleList = [
       { key: 'hr', label: '심박' },
@@ -3909,7 +3909,7 @@
           ui.toggles.mascot
             ? `
           <div id="rg-sns-mascot-ctrl" style="display:flex;align-items:center;gap:8px;padding:8px 12px;margin:8px 0 6px;border-radius:12px;background:rgba(252,76,2,0.06);border:1px solid rgba(252,76,2,0.18);">
-            <span style="font-size:12px;font-weight:700;color:#111827;white-space:nowrap;">🐷 크기</span>
+            <span style="font-size:12px;font-weight:700;color:#111827;white-space:nowrap;">크기</span>
             <input id="rg-sns-mascot-scale" type="range" min="45" max="170" step="5" value="${Math.round((ui.cardMascot.scale || 1) * 100)}"
               style="flex:1;accent-color:#FC4C02;min-width:80px;" />
             <span id="rg-sns-mascot-scale-val" style="font-size:11.5px;font-weight:700;color:#FC4C02;min-width:36px;text-align:right;">${Math.round((ui.cardMascot.scale || 1) * 100)}%</span>
@@ -3941,8 +3941,8 @@
         </div>
 
         <div class="rg-sns-actions">
-          <button type="button" id="rg-sns-save-png" class="rg-sns-btn rg-sns-btn-primary">📥 PNG 고화질 저장</button>
-          <button type="button" id="rg-sns-share-png" class="rg-sns-btn rg-sns-btn-dark">📤 SNS 바로 공유</button>
+          <button type="button" id="rg-sns-save-png" class="rg-sns-btn rg-sns-btn-primary">PNG 고화질 저장</button>
+          <button type="button" id="rg-sns-share-png" class="rg-sns-btn rg-sns-btn-dark">SNS 바로 공유</button>
         </div>
       </div>
     `;
@@ -3955,7 +3955,7 @@
     }
     ui.geoLoading = true;
     const geoBtn = document.getElementById('rg-sns-reel-geo');
-    if (geoBtn) geoBtn.textContent = '📍 위치 확인 중…';
+    if (geoBtn) geoBtn.textContent = '위치 확인 중…';
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -3976,12 +3976,12 @@
         };
         ui.progress = 0.72;
         render();
-        toast('📍 내 현재 위치 위성지도로 코스를 맞췄어요!');
+        toast('내 현재 위치 위성지도로 코스를 맞췄어요!');
       },
       () => {
         ui.geoLoading = false;
         toast('위치 권한이 거부되어 기존 러닝 GPS 코스로 안전하게 표시합니다.');
-        if (geoBtn) geoBtn.textContent = '📍 내 위치';
+        if (geoBtn) geoBtn.textContent = '내 위치';
       },
       { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
     );
@@ -3992,12 +3992,12 @@
     const hasTrack = Array.isArray(w.gpsTrack) && w.gpsTrack.length >= 2;
     const gpsLabel =
       w.gpsSource === 'gpx'
-        ? `📂 GPX 경로 (${w.gpsTrack.length}pt)`
+        ? `GPX 경로 (${w.gpsTrack.length}pt)`
         : w.gpsSource === 'geo'
-        ? `📍 내 위치 (${w.gpsTrack.length}pt)`
+        ? `내 위치 (${w.gpsTrack.length}pt)`
         : w.gpsSource === 'real'
         ? `📡 실측 GPS (${w.gpsTrack.length}pt)`
-        : `📍 GPS 없음`;
+        : `GPS 없음`;
 
     return `
       <div class="rg-sns-panel">
@@ -4008,7 +4008,7 @@
           </div>
           <div class="rg-sns-pill-switch">
             <button type="button" data-reeltheme="pace" class="${ui.reelTheme === 'pace' ? 'active' : ''}">🌈 페이스컬러</button>
-            <button type="button" data-reeltheme="energy" class="${ui.reelTheme === 'energy' ? 'active' : ''}">🐷 꿀런 오렌지</button>
+            <button type="button" data-reeltheme="energy" class="${ui.reelTheme === 'energy' ? 'active' : ''}">꿀런 오렌지</button>
           </div>
           <div class="rg-sns-pill-switch">
             ${[0.75, 1, 1.5, 2]
@@ -4027,15 +4027,15 @@
               ${ui.showElevationGraph ? '✓ ' : ''}▲ 상승고도 그래프
             </button>
             <button type="button" id="rg-sns-reel-mascot-toggle" class="rg-sns-mini-btn ${ui.showReelMascot ? 'active' : ''}">
-              ${ui.showReelMascot ? '✓ ' : ''}🐷 찰칵 스티커
+              ${ui.showReelMascot ? '✓ ' : ''}찰칵 스티커
             </button>
             ${
               w.routeNeedsConsent && w.hcSessionId
-                ? `<button type="button" id="rg-sns-reel-consent" class="rg-sns-mini-btn active" data-hc-id="${escapeHtml(w.hcSessionId)}">📍 GPS 경로 가져오기</button>`
+                ? `<button type="button" id="rg-sns-reel-consent" class="rg-sns-mini-btn active" data-hc-id="${escapeHtml(w.hcSessionId)}">GPS 경로 가져오기</button>`
                 : ''
             }
             <button type="button" id="rg-sns-reel-gpx-btn" class="rg-sns-mini-btn" style="cursor:pointer;">
-              📂 GPX 불러오기
+              GPX 불러오기
             </button>
             <input id="rg-sns-reel-gpx" type="file" accept="*/*" style="display:none;" />
             ${
@@ -4048,14 +4048,14 @@
 
         <div class="rg-sns-label-box">
           <input id="rg-sns-reel-custom-label" class="rg-sns-input" type="text" maxlength="32"
-            placeholder="🏁 NEXT 앞 문구 직접 입력 (예: 2026 안동마라톤 풀코스)"
+            placeholder="NEXT 앞 문구 직접 입력 (예: 2026 안동마라톤 풀코스)"
             value="${escapeHtml(w.customLabel || '')}" />
         </div>
 
         <div class="rg-sns-stage reel-ratio">
           <canvas id="rg-sns-reel-canvas" width="${REEL_W}" height="${REEL_H}"></canvas>
           <div class="rg-sns-stage-overlay">
-            <span id="rg-sns-tile-badge" class="rg-sns-pill-dark">${hasTrack ? '🛰️ 지도 준비 중' : '📍 GPS 미포함'}</span>
+            <span id="rg-sns-tile-badge" class="rg-sns-pill-dark">${hasTrack ? '🛰️ 지도 준비 중' : 'GPS 미포함'}</span>
             <span id="rg-sns-rec-badge" class="rg-sns-rec-pill"><span id="rg-sns-rec-timer">● REC 00:00</span></span>
           </div>
         </div>
@@ -4071,13 +4071,13 @@
             ${ui.isPlaying ? '⏸ 일시정지' : '▶ 미리보기 재생'}
           </button>
           <button type="button" id="rg-sns-reel-snap" class="rg-sns-btn rg-sns-btn-outline">
-            📸 스냅샷 저장
+            스냅샷 저장
           </button>
           <button type="button" id="rg-sns-reel-rec" class="rg-sns-btn rg-sns-btn-record ${ui.isRecording ? 'is-recording' : ''}">
-            ${ui.isRecording ? '⏹ 녹화 중단' : '🔴 코스 릴스 동영상 녹화 & 저장'}
+            ${ui.isRecording ? '⏹ 녹화 중단' : '코스 릴스 동영상 녹화 & 저장'}
           </button>
           <button type="button" id="rg-sns-reel-share" class="rg-sns-btn rg-sns-btn-primary" style="grid-column:1/-1;display:${ui.lastRecordedBlob ? 'inline-flex' : 'none'};">
-            📤 녹화한 동영상 SNS 바로 공유
+            녹화한 동영상 SNS 바로 공유
           </button>
         </div>
       </div>
@@ -4108,7 +4108,7 @@
         <input id="rg-sns-feed-input" class="rg-sns-input" type="text" maxlength="80"
           placeholder="오늘 러닝 소감을 짧게 남겨보세요!" value="${escapeHtml(ui.feedDraft)}" />
         <button type="button" id="rg-sns-feed-submit" class="rg-sns-btn rg-sns-btn-primary">
-          🚀 크루 피드에 공유
+          크루 피드에 공유
         </button>
       </div>
 
@@ -4128,7 +4128,7 @@
                 </div>
                 <div>
                   <div class="rg-sns-feed-name">${escapeHtml(post.author)}</div>
-                  <div class="rg-sns-feed-meta">${escapeHtml(post.timeAgo)} · 📍 ${escapeHtml(post.location)}</div>
+                  <div class="rg-sns-feed-meta">${escapeHtml(post.timeAgo)} · ${escapeHtml(post.location)}</div>
                 </div>
               </div>
               <span class="rg-sns-feed-tag">${escapeHtml(post.tag || '#오운완')}</span>
@@ -4139,9 +4139,9 @@
                 <div class="rg-sns-feed-dist">${Number(post.distance).toFixed(2)}<span>km</span></div>
                 <div class="rg-sns-feed-stats">
                   <span>⏱ ${escapeHtml(post.duration)}</span>
-                  <span>⚡ ${escapeHtml(post.pace)}/km</span>
-                  <span>👟 ${escapeHtml(post.shoe)}</span>
-                  <span style="color:#FC4C02;">🏆 AI ${post.aiScore}점</span>
+                  <span>${escapeHtml(post.pace)}/km</span>
+                  <span>${escapeHtml(post.shoe)}</span>
+                  <span style="color:#FC4C02;">AI ${post.aiScore}점</span>
                 </div>
               </div>
               ${buildMiniRouteSvg(post.gpsTrack, post.routeSeed)}
@@ -4151,13 +4151,13 @@
 
             <div class="rg-sns-feed-actions">
               <button type="button" class="rg-sns-react-btn ${post.likedFire ? 'active' : ''}" data-react="fire" data-id="${escapeHtml(post.id)}">
-                🔥 응원 ${post.cheers}
+                응원 ${post.cheers}
               </button>
               <button type="button" class="rg-sns-react-btn ${post.likedBolt ? 'active' : ''}" data-react="bolt" data-id="${escapeHtml(post.id)}">
-                ⚡ 에너지 ${post.energies}
+                에너지 ${post.energies}
               </button>
               <button type="button" class="rg-sns-react-btn" data-toggle-cmt="${escapeHtml(post.id)}" style="margin-left:auto;">
-                💬 댓글 ${post.comments.length}
+                댓글 ${post.comments.length}
               </button>
             </div>
 
@@ -4212,19 +4212,18 @@
         <div class="rg-sns-wrap">
           <div class="rg-sns-header">
             <div class="rg-sns-title-group">
-              <h2 class="rg-sns-title">꿀런 SNS 스튜디오</h2>
-              <span class="rg-sns-badge-live">🐷 HD · 릴스</span>
+              <h2 class="rg-sns-title">SNS 스튜디오</h2>
+              <span class="rg-sns-badge-live">HD · 릴스</span>
             </div>
           </div>
           <div class="rg-sns-panel" style="text-align:center;padding:30px 18px;align-items:center;">
             <img src="${escapeHtml(getMascotPath('sns'))}" alt="SNS 스튜디오" style="width:76px;height:76px;object-fit:contain;" onerror="this.style.display='none'" />
-            <h3 style="margin:6px 0 0;font-size:17px;font-weight:800;">아직 공유할 러닝 기록이 없어요</h3>
-            <p style="margin:0;font-size:13px;line-height:1.55;color:var(--rg-muted,#6B7280);">
-              헬스 앱을 연동해 내 러닝 기록과 GPS 경로를 불러오면<br>
-              고화질 기록 카드와 코스 릴스 동영상을 바로 만들 수 있어요!
+            <h3 style="margin:6px 0 0;font-size:17px;font-weight:800;">공유할 러닝 기록이 없어요</h3>
+            <p style="margin:0;font-size:13px;line-height:1.5;color:var(--rg-muted,#6B7280);">
+              기기를 연동하면 고화질 기록 카드와 코스 릴스를 바로 만들 수 있어요.
             </p>
             <button type="button" id="rg-sns-goto-sync" class="rg-sns-btn rg-sns-btn-primary" style="margin-top:8px;">
-              🔄 헬스 앱 연동하러 가기
+              기기 연동하러 가기
             </button>
           </div>
         </div>
@@ -4245,8 +4244,8 @@
       <div class="rg-sns-wrap">
         <div class="rg-sns-header">
           <div class="rg-sns-title-group">
-            <h2 class="rg-sns-title">꿀런 SNS 스튜디오</h2>
-            <span class="rg-sns-badge-live">🐷 HD · 릴스</span>
+            <h2 class="rg-sns-title">SNS 스튜디오</h2>
+            <span class="rg-sns-badge-live">HD · 릴스</span>
           </div>
           ${workouts.length > 1 ? `<span style="font-size:11.5px;font-weight:700;color:var(--rg-muted,#6B7280);">총 ${workouts.length}건</span>` : ''}
         </div>
@@ -4257,7 +4256,7 @@
                 ${workouts
                   .map(
                     (w, idx) =>
-                      `<option value="${idx}" ${idx === ui.selectedWorkoutIdx ? 'selected' : ''}>${formatDateDot(w.date)} · ${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}${w.gpsSource === 'real' ? ' 📍GPS' : ''}</option>`
+                      `<option value="${idx}" ${idx === ui.selectedWorkoutIdx ? 'selected' : ''}>${formatDateDot(w.date)} · ${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}${w.gpsSource === 'real' ? ' · GPS' : ''}</option>`
                   )
                   .join('')}
               </select>`
@@ -4269,7 +4268,6 @@
             .map(
               (w, idx) => `
             <button type="button" class="rg-sns-w-chip ${idx === ui.selectedWorkoutIdx ? 'active' : ''}" data-widx="${idx}">
-              <span>${w.gpsSource === 'real' ? '📍' : '🏃'}</span>
               <span>${w.distance.toFixed(2)}km</span>
               <span style="opacity:.78;font-weight:600;">${formatDateDot(w.date).slice(5)}</span>
             </button>`
@@ -4283,8 +4281,8 @@
           return `
             <div class="rg-sns-edit-bar">
               <button type="button" id="rg-sns-toggle-stats-edit" class="rg-sns-edit-toggle">
-                <span>✏️ 기록 수치 보정 (삼성헬스 공식 기록 맞추기)</span>
-                <span style="color:#FC4C02;">${ui.showStatsEditor ? '접기 ▲' : '열기 ▼'}</span>
+                <span>기록 수치 보정</span>
+                <span style="color:var(--rg-primary);">${ui.showStatsEditor ? '접기' : '열기'}</span>
               </button>
               ${
                 ui.showStatsEditor
@@ -4327,8 +4325,8 @@
         })()}
 
         <div class="rg-sns-seg" role="tablist">
-          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'card' ? 'active' : ''}" data-submode="card">📸 기록 카드</button>
-          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'reel' ? 'active' : ''}" data-submode="reel">🎬 위성 코스 릴스</button>
+          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'card' ? 'active' : ''}" data-submode="card">기록 카드</button>
+          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'reel' ? 'active' : ''}" data-submode="reel">위성 코스 릴스</button>
         </div>
 
         ${
@@ -4446,7 +4444,7 @@
         ui.showStatsEditor = false;
         if (RG && typeof RG.save === 'function') RG.save();
         render();
-        toast(`✅ ${newDist.toFixed(2)}km · ${formatDuration(newDur)} (${formatPace(newAvgPace)}/km) 반영 완료!`);
+        toast(`${newDist.toFixed(2)}km · ${formatDuration(newDur)} (${formatPace(newAvgPace)}/km) 반영 완료!`);
       });
     }
 
@@ -4689,7 +4687,7 @@
         mascotToggleBtn.addEventListener('click', () => {
           ui.showReelMascot = !ui.showReelMascot;
           mascotToggleBtn.classList.toggle('active', ui.showReelMascot);
-          mascotToggleBtn.textContent = (ui.showReelMascot ? '✓ ' : '') + '🐷 찰칵 스티커';
+          mascotToggleBtn.textContent = (ui.showReelMascot ? '✓ ' : '') + '찰칵 스티커';
           renderReelFrame(ui.progress);
         });
       }
@@ -4814,7 +4812,7 @@
         gpxInput.addEventListener('change', (e) => {
           const file = e.target.files && e.target.files[0];
           if (!file) return;
-          toast('📂 GPX 기록을 정밀 분석하고 있어요...');
+          toast('GPX 기록을 정밀 분석하고 있어요...');
           const reader = new FileReader();
           reader.onload = () => {
             const rawText = String(reader.result || '');
@@ -4845,7 +4843,7 @@
             };
             ui.progress = 0.75;
             render();
-            toast(`📂 GPX 코스(${parsed.track.length}포인트) 지도에 반영 완료!`);
+            toast(`GPX 코스(${parsed.track.length}포인트) 지도에 반영 완료!`);
           };
           reader.readAsText(file, 'utf-8');
         });
@@ -4924,7 +4922,7 @@
           const RG = getRG();
           if (RG && typeof RG.save === 'function') RG.save(true);
           render();
-          toast('💬 응원 댓글을 남겼어요!');
+          toast('응원 댓글을 남겼어요!');
         });
       });
     }

@@ -762,7 +762,7 @@
           guide: {
             warmup: '좋아하는 플레이리스트 틀고 가볍게 5분 워밍업',
             main: wkDist + 'km를 내 페이스대로 여유롭게 완주! 중간에 경치 보며 물 한 모금 OK',
-            cooldown: '완주 후 맛있는 브런치/단백질 챙기고 찰칵 인증 남기기 🐷'
+            cooldown: '완주 후 맛있는 브런치/단백질 챙기고 찰칵 인증 남기기'
           }
         };
       }
@@ -968,7 +968,7 @@
   function buildDaySessions(role, plannedKm, paces, zones, stage, goal, trainingMode) {
     var mainSession = buildSessionFromRole(role, plannedKm, paces, zones, stage, goal);
     if (role === 'rest' || role === 'race') {
-      return [Object.assign({ slot: 'single', slotLabel: role === 'race' ? '🏁 레이스' : '휴식', completed: false, completedKm: 0, manualUnchecked: false }, mainSession)];
+      return [Object.assign({ slot: 'single', slotLabel: role === 'race' ? '레이스' : '휴식', completed: false, completedKm: 0, manualUnchecked: false }, mainSession)];
     }
 
     // 2부 훈련(오전·오후 병행) 모드:
@@ -1002,7 +1002,7 @@
     var isQuality = (mainSession.type === 'interval' || mainSession.type === 'tempo' || mainSession.type === 'rp');
     var amSession = {
       slot: 'am',
-      slotLabel: '☀️ 오전',
+      slotLabel: '오전',
       type: 'easy',
       badge: '오전 조깅',
       title: isQuality ? '오전 셰이크아웃 조깅 (컨디션 깨우기)' : '오전 Zone 2 유산소 조깅',
@@ -1022,7 +1022,7 @@
 
     var pmSession = {
       slot: 'pm',
-      slotLabel: '🌙 오후',
+      slotLabel: '오후',
       type: mainSession.type,
       badge: mainSession.badge,
       title: mainSession.title,
@@ -1106,14 +1106,14 @@
     var stage = focus === 'everyday'
       ? {
           id: 'everyday',
-          name: '🌿 일상 즐런 모드',
+          name: '일상 즐런 모드',
           shortName: '즐런',
           roadmapIdx: 0,
           volumeRatio: 1.0,
           maxLongKm: 10,
           allowLSD: false,
           color: '#10B981',
-          summary: '목표 대회가 없어도 괜찮아! 주 3~4회 존2로 꾸준히 뛰는 게 최고야 🐷'
+          summary: '목표 대회가 없어도 괜찮아! 주 3~4회 존2로 꾸준히 뛰는 게 최고야'
         }
       : getPeriodizationStage(goal.dDay);
     if (recentRace) {
@@ -1126,7 +1126,7 @@
         maxLongKm: recentRace.daysSince <= 7 ? 6 : 10,
         allowLSD: false,
         color: '#06B6D4',
-        summary: recentRace.name + ' 완주 축하해! 지금은 무리하지 말고 푹 쉬며 회복하자 🐷'
+        summary: recentRace.name + ' 완주 축하해! 지금은 무리하지 말고 푹 쉬며 회복하자'
       };
     }
     var paces = computeTrainingPaces(goal);
@@ -1497,7 +1497,7 @@
         delete plan.completedDates[day.date];
       }
       toast(sess.completed
-        ? ('🐷 ' + DAY_NAMES[dayIdx] + '요일 ' + sess.slotLabel + ' 오운완!')
+        ? ('' + DAY_NAMES[dayIdx] + '요일 ' + sess.slotLabel + ' 오운완!')
         : (DAY_NAMES[dayIdx] + '요일 ' + sess.slotLabel + ' 체크 해제'));
     } else {
       var nextDone = !day.completed;
@@ -1509,7 +1509,7 @@
       syncDaySummaryFromSessions(day);
       if (day.completed) {
         plan.completedDates[day.date] = { km: day.completedKm, title: day.title };
-        toast('🐷 ' + DAY_NAMES[dayIdx] + '요일 [' + day.title + '] 완료!');
+        toast('' + DAY_NAMES[dayIdx] + '요일 [' + day.title + '] 완료!');
       } else {
         delete plan.completedDates[day.date];
         toast(DAY_NAMES[dayIdx] + '요일 완료 체크 해제');
@@ -1556,7 +1556,7 @@
       }
       day.sessions = splitSessionIntoAmPm(cur, paces, zones, stage, goal);
       syncDaySummaryFromSessions(day);
-      toast('☀️/🌙 ' + DAY_NAMES[dayIdx] + '요일을 오전·오후 2부 훈련으로 나눴어요!');
+      toast('/' + DAY_NAMES[dayIdx] + '요일을 오전·오후 2부 훈련으로 나눴어요!');
     }
 
     if (window.RG && typeof window.RG.save === 'function') {
@@ -1610,8 +1610,8 @@
     generateWeeklyPlan(plan.frequency || 4, m);
     emitPlanUpdated('mode-change');
     toast(m === 'double'
-      ? '☀️/🌙 오전·오후 2부 병행 플랜으로 구성했어요! (장거리·휴식일은 1회 유지)'
-      : '🏃 1일 1회 집중 훈련 플랜으로 전환했어요');
+      ? '/오전·오후 2부 병행 플랜으로 구성했어요! (장거리·휴식일은 1회 유지)'
+      : '1일 1회 집중 훈련 플랜으로 전환했어요');
     render();
   }
 
@@ -1628,8 +1628,8 @@
     }
     emitPlanUpdated('focus-change');
     toast(focus === 'everyday'
-      ? '🌿 일상 즐런 모드로 전환했어! 부담 없이 존2로 꾸준히 뛰자 🐷'
-      : '🎯 대회 준비 모드로 전환했어! 목표에 맞춰 알차게 달려보자 🔥');
+      ? '일상 즐런 모드로 전환했어! 부담 없이 존2로 꾸준히 뛰자'
+      : '대회 준비 모드로 전환했어! 목표에 맞춰 알차게 달려보자');
     render();
   }
 
@@ -1669,7 +1669,7 @@
       if (typeof window.RG.save === 'function') window.RG.save();
       window.dispatchEvent(new CustomEvent('rg:goal-changed', { detail: { goal: window.RG.state.primaryGoal } }));
     }
-    toast('🎯 [' + race.name + ' ' + pickedDist + '] 다음 목표로 설정 완료! 푹 회복하고 같이 준비하자 🐷');
+    toast('[' + race.name + ' ' + pickedDist + '] 다음 목표로 설정 완료! 푹 회복하고 같이 준비하자');
     render();
   }
 
@@ -1682,10 +1682,10 @@
     generateWeeklyPlan(plan.frequency || 4, plan.trainingMode || 'single');
     emitPlanUpdated('ai-generate');
     if (focus === 'everyday') {
-      toast('🌿 이번 주 일상 즐런 루틴 새로 만들었어! 편하게 달려보자 🐷');
+      toast('이번 주 일상 즐런 루틴 새로 만들었어! 편하게 달려보자');
     } else {
       var dLabel = goal.dDay >= 0 ? 'D-' + goal.dDay : 'D+' + Math.abs(goal.dDay);
-      toast('🐷 ' + dLabel + ' ' + stage.name + ' 맞춤 주간 플랜 생성 완료!');
+      toast('' + dLabel + ' ' + stage.name + ' 맞춤 주간 플랜 생성 완료!');
     }
     render();
   }
@@ -1705,7 +1705,7 @@
     generateWeeklyPlan(prev.frequency || 4, prev.trainingMode || 'single');
     emitPlanUpdated('goal-changed');
     var dLabel = goal.dDay >= 0 ? 'D-' + goal.dDay : 'D+' + Math.abs(goal.dDay);
-    toast('🎯 목표 반영: ' + dLabel + ' · ' + stage.name + ' 주간 플랜 갱신');
+    toast('목표 반영: ' + dLabel + ' · ' + stage.name + ' 주간 플랜 갱신');
     render();
   }
 
@@ -1968,16 +1968,16 @@
           shortName: '회복기',
           roadmapIdx: 0,
           color: '#06B6D4',
-          summary: recentRace.name + ' 완주 축하해! 지금은 푹 쉬며 회복하자 🐷'
+          summary: recentRace.name + ' 완주 축하해! 지금은 푹 쉬며 회복하자'
         }
       : (focus === 'everyday'
         ? {
             id: 'everyday',
-            name: '🌿 일상 즐런 모드',
+            name: '일상 즐런 모드',
             shortName: '즐런',
             roadmapIdx: 0,
             color: '#10B981',
-            summary: '목표 대회가 없어도 괜찮아! 주 3~4회 존2로 꾸준히 뛰는 게 최고야 🐷'
+            summary: '목표 대회가 없어도 괜찮아! 주 3~4회 존2로 꾸준히 뛰는 게 최고야'
           }
         : getPeriodizationStage(goal.dDay));
     var charge = computeWeeklyCharge(plan);
@@ -1985,7 +1985,7 @@
     var todaySession = plan.days[todayIdx] || plan.days[0];
     var meta = TYPE_META[todaySession.type] || TYPE_META.easy;
     var dLabel = focus === 'everyday'
-      ? '🌿 즐런'
+      ? '즐런'
       : (goal.dDay > 0 ? 'D-' + goal.dDay : (goal.dDay === 0 ? 'D-DAY' : 'D+' + Math.abs(goal.dDay)));
 
     var guideHtml = uiState.homeGuideOpen
@@ -2159,7 +2159,7 @@
 
       var blocks = [];
       if (sel === goal.date) {
-        blocks.push('<div class="rg-wp-cal-goal-banner">🏆 목표 대회일 · ' + escHtml(goal.name) + ' (' + escHtml(goal.distLabel) + ' · 목표 ' + escHtml(goal.targetTime) + ')</div>');
+        blocks.push('<div class="rg-wp-cal-goal-banner">목표 대회일 · ' + escHtml(goal.name) + ' (' + escHtml(goal.distLabel) + ' · 목표 ' + escHtml(goal.targetTime) + ')</div>');
       }
 
       if (selSync && Array.isArray(selSync.items) && selSync.items.length > 0) {
@@ -2179,7 +2179,7 @@
           var ele = Number(w.elevationGain || w.elevation || 0);
           var srcName = w.sourceName || w.source || '동기화';
           var timePart = w.startTime || w.time || '';
-          var gpsTag = (w.hasGps || (Array.isArray(w.gpsTrack) && w.gpsTrack.length >= 2)) ? ' · 📍GPS' : '';
+          var gpsTag = (w.hasGps || (Array.isArray(w.gpsTrack) && w.gpsTrack.length >= 2)) ? ' ·GPS' : '';
           var shoeObj = w.shoeId ? shoesList.find(function (sh) { return sh && sh.id === w.shoeId; }) : null;
           var shoeName = shoeObj ? (shoeObj.brand ? (shoeObj.brand + ' ' + shoeObj.name) : shoeObj.name) : '';
 
@@ -2193,9 +2193,9 @@
           ].join('');
 
           var extraParts = [];
-          if (maxHr > 0) extraParts.push('❤️ 최대 심박 ' + Math.round(maxHr) + ' bpm');
-          if (shoeName) extraParts.push('👟 ' + shoeName);
-          if (w.memo) extraParts.push('📝 ' + w.memo);
+          if (maxHr > 0) extraParts.push('최대 심박 ' + Math.round(maxHr) + ' bpm');
+          if (shoeName) extraParts.push('' + shoeName);
+          if (w.memo) extraParts.push('' + w.memo);
           var extraHtml = extraParts.length
             ? '<div class="rg-wp-cal-mextra">' + escHtml(extraParts.join(' · ')) + '</div>'
             : '';
@@ -2205,7 +2205,7 @@
             var isSplitsOpen = uiState.calSplitsOpenId === wId;
             splitsHtml = [
               '<button type="button" class="rg-wp-cal-splits-toggle" data-wp-action="toggle-cal-splits" data-workout-id="' + escHtml(wId) + '">',
-              '  <span>📊 구간별(1km) 페이스·심박 (' + w.splits.length + '구간)</span>',
+              '  <span>구간별(1km) 페이스·심박 (' + w.splits.length + '구간)</span>',
               '  <span>' + (isSplitsOpen ? '접기 ▴' : '펼치기 ▾') + '</span>',
               '</button>',
               isSplitsOpen
@@ -2325,16 +2325,16 @@
           shortName: '회복기',
           roadmapIdx: 0,
           color: '#06B6D4',
-          summary: recentRace.name + ' 완주 축하해! 지금은 푹 쉬며 회복하자 🐷'
+          summary: recentRace.name + ' 완주 축하해! 지금은 푹 쉬며 회복하자'
         }
       : (focus === 'everyday'
         ? {
             id: 'everyday',
-            name: '🌿 일상 즐런 모드',
+            name: '일상 즐런 모드',
             shortName: '즐런',
             roadmapIdx: 0,
             color: '#10B981',
-            summary: '목표 대회가 없어도 괜찮아! 주 3~4회 존2로 꾸준히 뛰는 게 최고야 🐷'
+            summary: '목표 대회가 없어도 괜찮아! 주 3~4회 존2로 꾸준히 뛰는 게 최고야'
           }
         : getPeriodizationStage(goal.dDay));
     var paces = computeTrainingPaces(goal);
@@ -2347,8 +2347,8 @@
     // 0) 모드 전환 토글 (대회 준비 모드 vs 일상 즐런 모드)
     var focusToggleHtml = [
       '<div class="rg-wp-focus-toggle" role="tablist" aria-label="플랜 모드 전환">',
-      '  <button type="button" class="rg-wp-focus-btn ' + (focus === 'race' ? 'active' : '') + '" data-wp-action="set-focus" data-focus="race">🎯 대회 준비 모드</button>',
-      '  <button type="button" class="rg-wp-focus-btn everyday ' + (focus === 'everyday' ? 'active' : '') + '" data-wp-action="set-focus" data-focus="everyday">🌿 일상 즐런 모드</button>',
+      '  <button type="button" class="rg-wp-focus-btn ' + (focus === 'race' ? 'active' : '') + '" data-wp-action="set-focus" data-focus="race">대회 준비 모드</button>',
+      '  <button type="button" class="rg-wp-focus-btn everyday ' + (focus === 'everyday' ? 'active' : '') + '" data-wp-action="set-focus" data-focus="everyday">일상 즐런 모드</button>',
       '</div>'
     ].join('');
 
@@ -2363,8 +2363,8 @@
       if (recList.length) {
         postRaceRecHtml = [
           '<div class="rg-wp-next-rec">',
-          '  <div class="rg-wp-next-rec-head">🏅 완주 축하해! 다음 목표는 어때?</div>',
-          '  <div class="rg-wp-next-rec-sub">회복 끝나고 딱 준비하기 좋은 4~12주 뒤 인기 10K · 하프 대회야 🐷</div>',
+          '  <div class="rg-wp-next-rec-head">완주 축하해! 다음 목표는 어때?</div>',
+          '  <div class="rg-wp-next-rec-sub">회복 끝나고 딱 준비하기 좋은 4~12주 뒤 인기 10K · 하프 대회야</div>',
           '  <div class="rg-wp-next-rec-list">',
           recList.map(function (r) {
             var dStr = 'D-' + r._dDay;
@@ -2373,7 +2373,7 @@
               '<div class="rg-wp-next-rec-item">',
               '  <div style="min-width:0;flex:1;">',
               '    <div class="rg-wp-next-rec-name">' + escHtml(r.name) + '</div>',
-              '    <div class="rg-wp-next-rec-meta rg-wp-num">📅 ' + escHtml(r.date) + ' (' + escHtml(dStr) + ') · ' + escHtml(r.region) + ' · ' + escHtml(distsTxt) + '</div>',
+              '    <div class="rg-wp-next-rec-meta rg-wp-num">' + escHtml(r.date) + ' (' + escHtml(dStr) + ') · ' + escHtml(r.region) + ' · ' + escHtml(distsTxt) + '</div>',
               '  </div>',
               '  <button type="button" class="rg-wp-next-rec-btn" data-wp-action="set-next-race" data-race-id="' + escHtml(r.id) + '">다음 목표로 설정</button>',
               '</div>'
@@ -2403,7 +2403,7 @@
     var carboHtml = recentRace
       ? [
           '<div class="rg-wp-carbo" style="background:linear-gradient(135deg,#ECFEFF 0%,#F0FDF4 100%);border-color:#67E8F9;color:#0E7490;">',
-          '  <div class="rg-wp-carbo-title" style="color:#0F766E;">🏅 ' + escHtml(recentRace.name) + ' 완주 감지 (D+' + recentRace.daysSince + ') · 회복기 자동 적용!</div>',
+          '  <div class="rg-wp-carbo-title" style="color:#0F766E;">' + escHtml(recentRace.name) + ' 완주 감지 (D+' + recentRace.daysSince + ') · 회복기 자동 적용!</div>',
           '  <div style="font-size:12px;line-height:1.5;color:#155E75;">다음 목표(' + escHtml(goal.name) + ')가 있어도 대회 직후 무리한 훈련을 막기 위해 <b>완주 후 ' + recentRace.restDaysTotal + '일 완전 휴식 + 초경량 회복 조깅</b>으로 자동 전환했어요. 충분히 회복한 뒤 다음 주부터 천천히 빌드업하세요!</div>',
           '</div>'
         ].join('')
@@ -2529,7 +2529,7 @@
         '      <div class="rg-wp-day-meta rg-wp-num">',
         day.distanceKm > 0
           ? (isDouble
-              ? '<span>총 ' + escHtml(formatKm(day.distanceKm)) + '</span><span>·</span><span>☀️ ' + escHtml(formatKm(day.sessions[0].distanceKm)) + ' + 🌙 ' + escHtml(formatKm(day.sessions[1].distanceKm)) + '</span>'
+              ? '<span>총 ' + escHtml(formatKm(day.distanceKm)) + '</span><span>·</span><span>' + escHtml(formatKm(day.sessions[0].distanceKm)) + ' + ' + escHtml(formatKm(day.sessions[1].distanceKm)) + '</span>'
               : '<span>' + escHtml(formatKm(day.distanceKm)) + '</span><span>·</span><span>' + escHtml(day.paceText) + '</span><span>·</span><span>' + escHtml(day.hrZone) + '</span>')
           : '<span>회복 휴무 · 스트레칭 & 수분 보충</span>',
         '      </div>',
@@ -2588,7 +2588,7 @@
           '      <div class="rg-wp-hero-left">',
           '        <img class="rg-wp-mascot" src="' + escHtml(mascotSrc) + '" alt="꿀런 캐릭터" onerror="this.style.display=\'none\'">',
           '        <div style="min-width:0;">',
-          '          <div class="rg-wp-goal-name">🌿 일상 즐런 루틴</div>',
+          '          <div class="rg-wp-goal-name">일상 즐런 루틴</div>',
           '          <div class="rg-wp-goal-meta">기록 압박 ZERO · 존2 슬로우 조깅 & 5K~10K 즐런</div>',
           '        </div>',
           '      </div>',
@@ -2598,8 +2598,8 @@
           '      </div>',
           '    </div>',
           '    <div class="rg-wp-stage-row">',
-          '      <span class="rg-wp-stage-badge" style="background:#10B981;">🐷 꿀런 친구 한마디</span>',
-          '      <span class="rg-wp-stage-desc">목표 대회가 없어도 괜찮아! 주 3~4회 존2로 꾸준히 뛰는 게 최고야 🐷</span>',
+          '      <span class="rg-wp-stage-badge" style="background:#10B981;">꿀런 친구 한마디</span>',
+          '      <span class="rg-wp-stage-desc">목표 대회가 없어도 괜찮아! 주 3~4회 존2로 꾸준히 뛰는 게 최고야</span>',
           '    </div>',
           '    <div class="rg-wp-battery-wrap" style="margin-bottom:0;">',
           '      <div class="rg-wp-battery-head" style="color:rgba(255,255,255,0.9);">',
@@ -2628,7 +2628,7 @@
           '      </div>',
           '    </div>',
           '    <div class="rg-wp-stage-row">',
-          '      <span class="rg-wp-stage-badge">🐷 ' + escHtml(stage.name) + '</span>',
+          '      <span class="rg-wp-stage-badge">' + escHtml(stage.name) + '</span>',
           '      <span class="rg-wp-stage-desc">' + escHtml(stage.summary) + '</span>',
           '    </div>',
           '    <div class="rg-wp-roadmap">' + roadmapHtml + '</div>',
@@ -2654,7 +2654,7 @@
       '  <div class="rg-wp-controls">',
       '    <button type="button" class="rg-wp-ctrl-collapse-head" data-wp-action="toggle-controls">',
       '      <div>',
-      '        <div class="rg-wp-ctrl-collapse-title">⚙️ 플랜 설정 · 페이스 · 심박존</div>',
+      '        <div class="rg-wp-ctrl-collapse-title">플랜 설정 · 페이스 · 심박존</div>',
       '        <div class="rg-wp-ctrl-collapse-sub">주 ' + plan.frequency + '회 · ' + (focus === 'everyday' ? '일상 즐런' : (plan.trainingMode === 'double' ? '오전·오후 2부' : '1일 1회')) + ' · 맞춤 재구성</div>',
       '      </div>',
       '      <span class="rg-wp-pill rg-wp-pill-orange">' + (uiState.showControlsPanel ? '접기 ▴' : '열기 ▾') + '</span>',

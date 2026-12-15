@@ -1380,3 +1380,126 @@ html[data-theme="dark"] #app-shell #slot-plan-races .rgr-mode-btn.is-active {
   line-height: 1.5;
   color: var(--rg-ink-2);
 }
+
+/* ---------- 10. GLOBAL EDITORIAL CARD SIMPLIFICATION (NO AI-STYLE RAINBOW CARDS) ---------- */
+/* Weekly Plan: Condition Banner & Carbo-loading & Next Race Card */
+#app-shell #slot-plan-weekly .rg-wp-cond-banner,
+#app-shell #slot-plan-weekly .rg-wp-carbo,
+#app-shell #slot-plan-weekly .rg-wp-next-rec {
+  background: var(--rg-surface) !important;
+  border: 1px solid var(--rg-border) !important;
+  border-radius: var(--rg-radius-md) !important;
+  color: var(--rg-ink) !important;
+  box-shadow: none !important;
+}
+#app-shell #slot-plan-weekly .rg-wp-cond-title,
+#app-shell #slot-plan-weekly .rg-wp-carbo-title {
+  color: var(--rg-ink) !important;
+}
+#app-shell #slot-plan-weekly .rg-wp-cond-meta {
+  color: var(--rg-muted) !important;
+}
+#app-shell #slot-plan-weekly .rg-wp-carbo-item,
+#app-shell #slot-plan-weekly .rg-wp-next-rec-item {
+  background: var(--rg-surface-2) !important;
+  border: 1px solid var(--rg-border) !important;
+  color: var(--rg-ink-2) !important;
+}
+#app-shell #slot-plan-weekly .rg-wp-carbo-item b {
+  color: var(--rg-primary) !important;
+}
+#app-shell #slot-plan-weekly .rg-wp-guide {
+  background: var(--rg-surface-2) !important;
+  border: 1px solid var(--rg-border) !important;
+}
+#app-shell #slot-plan-weekly .rg-wp-guide-tag {
+  background: var(--rg-surface) !important;
+  border-color: var(--rg-border) !important;
+  color: var(--rg-primary) !important;
+}
+
+/* Races: Clean Neutral Badges instead of colorful rainbow pills */
+#app-shell #slot-plan-races .rgr-tag {
+  border-radius: var(--rg-radius-xs) !important;
+  background: var(--rg-surface-2) !important;
+  color: var(--rg-ink-2) !important;
+  border: 1px solid var(--rg-border) !important;
+}
+#app-shell #slot-plan-races .rgr-tag.major,
+#app-shell #slot-plan-races .rgr-tag.open {
+  background: var(--rg-primary-container) !important;
+  color: var(--rg-on-primary-container) !important;
+  border-color: transparent !important;
+}
+#app-shell #slot-plan-races .rgr-dist-pill {
+  background: var(--rg-surface-2) !important;
+  color: var(--rg-ink-2) !important;
+  border: 1px solid var(--rg-border) !important;
+  border-radius: var(--rg-radius-xs) !important;
+}
+#app-shell #slot-plan-races .rgr-reg-badge {
+  background: var(--rg-surface-2) !important;
+  color: var(--rg-muted) !important;
+  border-radius: var(--rg-radius-xs) !important;
+}
+
+/* Shoe Closet: Clean Unassigned Banner & Minimal Badges */
+#app-shell #slot-gear-shoes .rg-sh-unassigned {
+  margin: 0 !important;
+  background: var(--rg-surface) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--rg-border) !important;
+  border-radius: 0 !important;
+  padding: 14px var(--rg-page-x) !important;
+}
+#app-shell #slot-gear-shoes .rg-sh-badge-noncarbon,
+#app-shell #slot-gear-shoes .rg-sh-badge-new,
+#app-shell #slot-gear-shoes .rg-sh-badge-brand {
+  background: var(--rg-surface-2) !important;
+  color: var(--rg-ink-2) !important;
+  border: 1px solid var(--rg-border) !important;
+}
+
+/* Device Sync: Clean Monogram Platform Icons & Neutral Action Buttons */
+#app-shell #slot-gear-sync .rgsync-plat-icon {
+  font-family: var(--rg-font-display) !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em;
+  border-radius: var(--rg-radius-xs) !important;
+  border: 1px solid var(--rg-border) !important;
+}
+#app-shell #slot-gear-sync .rgsync-samsung-sec {
+  background: var(--rg-dark-3) !important;
+  border: 1px solid var(--rg-dark-outline) !important;
+  color: #E5E7EB !important;
+  border-radius: var(--rg-radius-xs) !important;
+}
+#app-shell #slot-gear-sync .rgsync-plat-btn {
+  background: var(--rg-primary-container) !important;
+  color: var(--rg-on-primary-container) !important;
+  border-radius: var(--rg-radius-xs) !important;
+  border: 0 !important;
+}
+
+/* AI Coach: Neutralize Priority & Stat Boxes */
+#app-shell #slot-coach-main .rgc-priority {
+  background: var(--rg-surface-2) !important;
+  border: 1px solid var(--rg-border) !important;
+  border-radius: var(--rg-radius-md) !important;
+}
+#app-shell #slot-coach-main .rgc-priority-badge {
+  background: var(--rg-primary) !important;
+  color: var(--rg-on-primary) !important;
+  border-radius: var(--rg-radius-xs) !important;
+}
+#app-shell #slot-coach-main .rgc-stat-box,
+#app-shell #slot-coach-main .rgc-pred-item {
+  background: var(--rg-surface-2) !important;
+  border: 1px solid var(--rg-border) !important;
+  border-radius: var(--rg-radius-sm) !important;
+}
+#app-shell #slot-coach-main .rgc-pred-item.is-hi {
+  border-color: var(--rg-orange-border) !important;
+  background: var(--rg-primary-container) !important;
+}

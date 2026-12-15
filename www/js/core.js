@@ -747,10 +747,10 @@
         var focus = state.trainingFocus || (goal && goal.name ? 'race' : 'everyday');
         var dDay = (goal && goal.date) ? calcDDay(goal.date) : null;
         var ddayLabel = focus === 'everyday'
-          ? '🌿 일상 즐런'
+          ? '일상 즐런'
           : (dDay !== null
               ? ((goal && goal.name ? (goal.name.slice(0, 7) + ' ') : '') + (dDay > 0 ? 'D-' + dDay : (dDay === 0 ? 'D-DAY' : 'D+' + Math.abs(dDay))))
-              : '🎯 목표 설정');
+              : '목표 설정');
 
         var todayStr = todayYmd();
         var days = (state.weeklyPlan && Array.isArray(state.weeklyPlan.days)) ? state.weeklyPlan.days : [];
@@ -766,17 +766,17 @@
         var workoutMeta = '앱 열기 →';
         if (todayPlan) {
           if (todayPlan.type === 'rest' || !(Number(todayPlan.distanceKm) > 0)) {
-            workoutTitle = (todayPlan.completed ? '✓ ' : '🛌 ') + (todayPlan.title || '완전 휴식 & 회복');
+            workoutTitle = (todayPlan.completed ? '✓ ' : '') + (todayPlan.title || '완전 휴식 & 회복');
             workoutMeta = todayPlan.completed ? '완료' : '휴식일';
           } else {
-            workoutTitle = (todayPlan.completed ? '✓ 완료 · ' : '🏃 ') + (todayPlan.title || '오늘 훈련');
+            workoutTitle = (todayPlan.completed ? '✓ 완료 · ' : '') + (todayPlan.title || '오늘 훈련');
             var distStr = Number(todayPlan.distanceKm).toFixed(Number(todayPlan.distanceKm) % 1 === 0 ? 0 : 1) + 'km';
             var paceStr = (todayPlan.paceText && todayPlan.paceText !== '휴식') ? String(todayPlan.paceText).replace('/km', '') : '';
             workoutMeta = paceStr ? (distStr + ' · ' + paceStr) : distStr;
           }
         }
 
-        var headline = (c && c.headline) ? String(c.headline) : '오늘도 내 페이스로 즐겁게 꿀런! 🐷';
+        var headline = (c && c.headline) ? String(c.headline) : '오늘도 내 페이스로 즐겁게 꿀런!';
         var badgeText = (c && c.badge) ? String(c.badge) : '오늘의 컨디션';
 
         var workouts = Array.isArray(state.workouts) ? state.workouts : [];
@@ -1167,8 +1167,8 @@
           '<div class="rg-field full">' +
             '<label>화면 테마 (라이트 / 나이트 모드)</label>' +
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">' +
-              '<button type="button" class="rg-btn ' + (themeMode === 'light' ? 'rg-btn-primary' : 'rg-btn-secondary') + '" data-pf-theme="light" style="height:38px;font-size:12.5px;">☀️ 라이트 모드</button>' +
-              '<button type="button" class="rg-btn ' + (themeMode === 'dark' ? 'rg-btn-primary' : 'rg-btn-secondary') + '" data-pf-theme="dark" style="height:38px;font-size:12.5px;">🌙 나이트 모드</button>' +
+              '<button type="button" class="rg-btn ' + (themeMode === 'light' ? 'rg-btn-primary' : 'rg-btn-secondary') + '" data-pf-theme="light" style="height:38px;font-size:12.5px;">라이트 모드</button>' +
+              '<button type="button" class="rg-btn ' + (themeMode === 'dark' ? 'rg-btn-primary' : 'rg-btn-secondary') + '" data-pf-theme="dark" style="height:38px;font-size:12.5px;">다크 모드</button>' +
             '</div>' +
           '</div>' +
           '<div class="rg-field full">' +
@@ -1204,8 +1204,8 @@
             '<input id="pf-pbfull" class="rg-input" type="text" placeholder="연동 시 자동 입력" value="' + escapeAttr(p.pbFull || '') + '">' +
           '</div>' +
           '<div class="rg-field full">' +
-            '<button type="button" id="rg-auto-pb-btn" class="rg-btn rg-btn-secondary" style="width:100%;">⚡ 연동된 러닝 기록에서 PB 자동 불러오기</button>' +
-            '<div style="font-size:11px;color:var(--rg-muted);margin-top:5px;line-height:1.45;">💡 30일 이전 최고기록(예: 5월 10K)은 헬스 커넥트에서 <b>과거 데이터 접근</b>을 허용한 뒤 다시 동기화하면 자동 반영돼요.</div>' +
+            '<button type="button" id="rg-auto-pb-btn" class="rg-btn rg-btn-secondary" style="width:100%;">연동된 러닝 기록에서 PB 자동 불러오기</button>' +
+            '<div style="font-size:11px;color:var(--rg-muted);margin-top:5px;line-height:1.45;">30일 이전 최고기록(예: 5월 10K)은 헬스 커넥트에서 <b>과거 데이터 접근</b>을 허용한 뒤 다시 동기화하면 자동 반영돼요.</div>' +
           '</div>' +
           '<div class="rg-field full" style="display:flex;gap:8px;margin-top:6px;">' +
             '<button type="submit" class="rg-btn rg-btn-primary" style="flex:1;">저장하기</button>' +
@@ -1213,7 +1213,7 @@
             '<button type="button" id="rg-replay-intro-btn" class="rg-btn rg-btn-ghost">인트로</button>' +
           '</div>' +
           '<div class="rg-field full" style="margin-top:4px;">' +
-            '<button type="button" id="rg-open-privacy-btn" class="rg-btn rg-btn-ghost" style="width:100%;font-size:12px;">🛡️ 개인정보처리방침 · 건강 데이터 동의 관리</button>' +
+            '<button type="button" id="rg-open-privacy-btn" class="rg-btn rg-btn-ghost" style="width:100%;font-size:12px;">개인정보처리방침 · 건강 데이터 동의 관리</button>' +
           '</div>' +
           '<div class="rg-field full" style="text-align:center;margin-top:4px;">' +
             '<button type="button" id="rg-reset-all-btn" style="background:none;border:0;color:#9CA3AF;font-size:11.5px;text-decoration:underline;">모든 데이터 초기화 (처음부터 시작)</button>' +
@@ -1231,7 +1231,7 @@
           RG.setTheme(nextMode);
           RG.closeModal();
           RG.openProfileModal();
-          RG.toast(nextMode === 'dark' ? '🌙 나이트 모드로 전환했어요!' : '☀️ 라이트 모드로 전환했어요!');
+          RG.toast(nextMode === 'dark' ? '나이트 모드로 전환했어요!' : '라이트 모드로 전환했어요!');
         });
       });
 
@@ -1246,7 +1246,7 @@
           if (elH && res.pbHalf) elH.value = res.pbHalf;
           if (elF && res.pbFull) elF.value = res.pbFull;
           if (res.pb10k || res.pbHalf || res.pbFull) {
-            RG.toast('⚡ 연동 기록에서 최고 기록(PB)을 정확하게 갱신했어요!');
+            RG.toast('연동 기록에서 최고 기록(PB)을 정확하게 갱신했어요!');
           } else {
             RG.toast('10km 이상 연동된 러닝 기록이 아직 없어요. 먼저 헬스 앱을 동기화해 주세요!');
           }
@@ -1289,7 +1289,7 @@
             RG.save();
             RG.closeModal();
             RG.renderAll();
-            RG.toast('깨끗한 초기 상태로 비웠어요 🐷');
+            RG.toast('깨끗한 초기 상태로 비웠어요');
           }
         });
       }
@@ -1309,7 +1309,7 @@
           RG.save();
           RG.closeModal();
           RG.renderAll();
-          RG.toast('프로필 저장 완료 🐷');
+          RG.toast('프로필 저장 완료');
         });
       }
     },
@@ -1520,7 +1520,7 @@
       var policyUrl = 'https://bym2320-web.github.io/runnergizer/privacy.html';
 
       var statusBadge = accepted
-        ? '<span style="display:inline-block;padding:3px 9px;border-radius:999px;background:#ECFDF5;color:#059669;font-size:11px;font-weight:800;">✅ 동의 완료' + (acceptedDate ? ' (' + escapeHtml(acceptedDate) + ')' : '') + '</span>'
+        ? '<span style="display:inline-block;padding:3px 9px;border-radius:999px;background:#ECFDF5;color:#059669;font-size:11px;font-weight:800;">동의 완료' + (acceptedDate ? ' (' + escapeHtml(acceptedDate) + ')' : '') + '</span>'
         : '<span style="display:inline-block;padding:3px 9px;border-radius:999px;background:#FFF7ED;color:#C2410C;font-size:11px;font-weight:800;">동의 대기</span>';
 
       var consentBoxHtml = requireConsent
@@ -1541,7 +1541,7 @@
 
       var html =
         '<div class="rg-modal-head">' +
-          '<h3 class="rg-modal-title">' + (requireConsent ? '🛡️ 건강 데이터 별도 동의' : '🛡️ 개인정보 · 건강 데이터 안내') + '</h3>' +
+          '<h3 class="rg-modal-title">' + (requireConsent ? '건강 데이터 동의' : '개인정보 · 건강 데이터 안내') + '</h3>' +
           '<button type="button" class="rg-modal-x" id="rg-privacy-x" aria-label="닫기">✕</button>' +
         '</div>' +
         '<div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;line-height:1.55;color:#374151;">' +
@@ -1559,7 +1559,7 @@
             '※ 꿀런의 점수·가이드는 <b>의료적 진단이나 치료가 아닌 러닝 컨디션 참고 정보</b>입니다. 통증이나 이상 증상이 있으면 전문 의료진과 상담해 주세요.' +
           '</div>' +
           '<a href="' + escapeAttr(policyUrl) + '" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 12px;border-radius:10px;border:1px solid #E5E7EB;background:#FFFFFF;color:#FC4C02;font-weight:800;font-size:12px;text-decoration:none;">' +
-            '📄 개인정보처리방침 전문 보기 ↗' +
+            '개인정보처리방침 전문 보기 ↗' +
           '</a>' +
         '</div>' +
         consentBoxHtml;
@@ -1587,7 +1587,7 @@
             };
             RG.save(true);
             RG.closeModal();
-            RG.toast('🛡️ 건강 데이터 이용 동의가 저장되었어요!');
+            RG.toast('건강 데이터 이용 동의가 저장되었어요!');
             if (typeof opts.onApproved === 'function') opts.onApproved();
           });
         }
@@ -1661,10 +1661,10 @@
     var bodyHtml = '';
     if (step === 1) {
       var choices = [
-        { id: '10k', ico: '🏃', name: '10K 입문 · 기록 단축', desc: '주 3회 부담 없이 10K 완주·기록 도전', tag: '인기', focus: 'race', km: 25, days: 3 },
-        { id: 'everyday', ico: '🌿', name: '목표 없이 일상 즐런', desc: '대회 부담 ZERO · 건강과 기분을 위한 존2 러닝', tag: '부담 ZERO', focus: 'everyday', km: 20, days: 3 },
-        { id: 'half', ico: '🏅', name: '하프 마라톤 (21.1K)', desc: '주 4회 지구력·지속주 밸런스 플랜', tag: '', focus: 'race', km: 35, days: 4 },
-        { id: 'full', ico: '🔥', name: '풀 마라톤 (42.195K)', desc: '장거리 LSD와 컨디션 관리 집중 플랜', tag: '', focus: 'race', km: 50, days: 4 }
+        { id: '10k', ico: '', name: '10K 입문 · 기록 단축', desc: '주 3회 부담 없이 10K 완주·기록 도전', tag: '인기', focus: 'race', km: 25, days: 3 },
+        { id: 'everyday', ico: '', name: '목표 없이 일상 즐런', desc: '대회 부담 ZERO · 건강과 기분을 위한 존2 러닝', tag: '부담 ZERO', focus: 'everyday', km: 20, days: 3 },
+        { id: 'half', ico: '', name: '하프 마라톤 (21.1K)', desc: '주 4회 지구력·지속주 밸런스 플랜', tag: '', focus: 'race', km: 35, days: 4 },
+        { id: 'full', ico: '', name: '풀 마라톤 (42.195K)', desc: '장거리 LSD와 컨디션 관리 집중 플랜', tag: '', focus: 'race', km: 50, days: 4 }
       ];
       bodyHtml =
         '<div class="rg-ob-head">' +
@@ -1705,25 +1705,25 @@
         '</div>' +
         '<div class="rg-ob-watch-box">' +
           '<div class="rg-ob-watch-pills">' +
-            '<span class="rg-ob-watch-pill">💚 삼성헬스</span>' +
-            '<span class="rg-ob-watch-pill">⌚ 가민 커넥트</span>' +
-            '<span class="rg-ob-watch-pill">❤️ 애플워치</span>' +
-            '<span class="rg-ob-watch-pill">🔥 스트라바</span>' +
-            '<span class="rg-ob-watch-pill">✔️ NRC</span>' +
+            '<span class="rg-ob-watch-pill">삼성헬스</span>' +
+            '<span class="rg-ob-watch-pill">가민 커넥트</span>' +
+            '<span class="rg-ob-watch-pill">애플워치</span>' +
+            '<span class="rg-ob-watch-pill">스트라바</span>' +
+            '<span class="rg-ob-watch-pill">NRC</span>' +
           '</div>' +
           '<div style="font-size:12px;color:var(--rg-muted);line-height:1.5;">' +
             '안드로이드는 <b>헬스 커넥트</b>로 한 번에 연결돼요. 모든 건강 데이터는 내 폰 안에만 안전하게 저장됩니다.' +
           '</div>' +
         '</div>' +
         '<div class="rg-ob-actions">' +
-          '<button type="button" class="rg-ob-primary" id="rg-ob-connect-hc">⚡ 헬스 커넥트 바로 연결하기</button>' +
+          '<button type="button" class="rg-ob-primary" id="rg-ob-connect-hc">헬스 커넥트 바로 연결하기</button>' +
           '<button type="button" class="rg-ob-secondary" id="rg-ob-next-2">나중에 연결할게요 →</button>' +
         '</div>';
     } else {
       var moodItems = [
-        { id: 'tired', emoji: '😴', label: '피곤해요' },
-        { id: 'normal', emoji: '😐', label: '보통이에요' },
-        { id: 'good', emoji: '🔥', label: '최고예요!' }
+        { id: 'tired', emoji: '', label: '피곤해요' },
+        { id: 'normal', emoji: '', label: '보통이에요' },
+        { id: 'good', emoji: '', label: '최고예요!' }
       ];
       bodyHtml =
         '<div class="rg-ob-head">' +
@@ -1744,7 +1744,7 @@
           }).join('') +
         '</div>' +
         '<div class="rg-ob-actions">' +
-          '<button type="button" class="rg-ob-primary" id="rg-ob-finish">🐷 꿀런 시작하기!</button>' +
+          '<button type="button" class="rg-ob-primary" id="rg-ob-finish">꿀런 시작하기!</button>' +
         '</div>';
     }
 
@@ -1838,7 +1838,7 @@
           }
           RG.closeOnboardingModal(false);
           RG.navigate('home');
-          RG.toast('🐷 꿀런 준비 완료! 오늘도 내 페이스로 즐겁게 달려봐요!');
+          RG.toast('꿀런 준비 완료! 오늘도 내 페이스로 즐겁게 달려봐요!');
         });
       }
     }
@@ -1908,8 +1908,8 @@
     if (elCount) elCount.innerHTML = workouts.length + '<span class="rg-hero-stat-unit">회</span>';
     if (elGoalName) {
       elGoalName.textContent = goal.name
-        ? ('🎯 ' + goal.name + (goal.targetTime ? ' · ' + goal.targetTime : ''))
-        : '🎯 목표 대회를 설정해 보세요';
+        ? ('' + goal.name + (goal.targetTime ? ' · ' + goal.targetTime : ''))
+        : '목표 대회를 설정해 보세요';
     }
     if (elGoalTag) elGoalTag.textContent = formatDDay(goal.date);
   }
@@ -2138,7 +2138,7 @@
       });
     }
 
-    // Theme Toggle Button (Header 🌙 / ☀️)
+    // Theme Toggle Button (Header /)
     var themeBtn = document.getElementById('rg-theme-toggle-btn');
     if (themeBtn) {
       themeBtn.addEventListener('click', function () {

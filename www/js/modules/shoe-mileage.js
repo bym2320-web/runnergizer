@@ -423,14 +423,14 @@
 
     if (!options.silent) {
       if (prevShoe && newShoe) {
-        toast('👟 신발 변경 완료! ' + prevShoe.model + '(-' + dist.toFixed(2) + 'km) → ' + newShoe.model + '(+' + dist.toFixed(2) + 'km)');
+        toast('신발 변경 완료! ' + prevShoe.model + '(-' + dist.toFixed(2) + 'km) → ' + newShoe.model + '(+' + dist.toFixed(2) + 'km)');
       } else if (newShoe) {
         var life = getEffectiveLife(newShoe);
         var pct = Math.round((newShoe.currentMileage / life) * 100);
         var warn = pct >= 100 ? ' · 교체 권장!' : (pct >= 85 ? ' · 교체 임박' : '');
-        toast('👟 ' + newShoe.model + ' +' + dist.toFixed(2) + 'km 적립! (누적 ' + newShoe.currentMileage.toFixed(1) + 'km' + warn + ')');
+        toast('' + newShoe.model + ' +' + dist.toFixed(2) + 'km 적립! (누적 ' + newShoe.currentMileage.toFixed(1) + 'km' + warn + ')');
       } else if (prevShoe) {
-        toast('👟 ' + prevShoe.model + '에서 ' + dist.toFixed(2) + 'km 차감되었습니다.');
+        toast('' + prevShoe.model + '에서 ' + dist.toFixed(2) + 'km 차감되었습니다.');
       }
     }
 
@@ -533,11 +533,11 @@
         if (!silent) {
           var newTagCount = catalog.filter(function (c) { return c.releaseTag === '2026 NEW'; }).length;
           if (result.added > 0) {
-            toast('✨ 신상 신발 DB 업데이트 완료! 신규 ' + result.added + '종 추가 (총 ' + result.total + '종)');
+            toast('신상 신발 DB 업데이트 완료! 신규 ' + result.added + '종 추가 (총 ' + result.total + '종)');
           } else if (result.updated > 0) {
-            toast('🔄 신상 신발 DB ' + result.updated + '종 정보 갱신 (총 ' + result.total + '종)');
+            toast('신상 신발 DB ' + result.updated + '종 정보 갱신 (총 ' + result.total + '종)');
           } else {
-            toast('✅ 글로벌 신상 DB 최신 상태 · 총 ' + result.total + '종 (2026 NEW ' + newTagCount + '종)');
+            toast('글로벌 신상 DB 최신 상태 · 총 ' + result.total + '종 (2026 NEW ' + newTagCount + '종)');
           }
         }
       })
@@ -548,7 +548,7 @@
         catalogMeta.syncedAt = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
         saveCatalogCache();
         if (!silent) {
-          toast('📦 내장 글로벌 신상 DB 최신 적용 완료 (총 ' + result.total + '종)');
+          toast('내장 글로벌 신상 DB 최신 적용 완료 (총 ' + result.total + '종)');
         }
       })
       .finally(function () {
@@ -684,7 +684,7 @@
     html.push('    <img class="rg-sh-mascot" src="' + esc(getMascotSrc()) + '" alt="신발 마스코트" onerror="this.style.display=\'none\'">');
     html.push('    <div style="flex:1;min-width:0;">');
     html.push('      <h3 class="rg-sh-hero-title">꿀런 스마트 신발장</h3>');
-    html.push('      <span class="rg-sh-weight-pill ' + esc(weightAdj.tone) + '">⚖️ ' + esc(weightAdj.deltaText) + '</span>');
+    html.push('      <span class="rg-sh-weight-pill ' + esc(weightAdj.tone) + '">' + esc(weightAdj.deltaText) + '</span>');
     html.push('    </div>');
     html.push('  </div>');
 
@@ -696,7 +696,7 @@
 
     html.push('  <div class="rg-sh-hero-actions">');
     html.push('    <button type="button" class="rg-sh-btn rg-sh-btn-primary" data-sh-action="open-add">+ 신발 추가</button>');
-    html.push('    <button type="button" class="rg-sh-btn rg-sh-btn-secondary" data-sh-action="refresh-db"' + (uiState.isRefreshing ? ' disabled' : '') + '>' + (uiState.isRefreshing ? '⏳ 동기화 중...' : '🔄 신상 DB 업데이트') + '</button>');
+    html.push('    <button type="button" class="rg-sh-btn rg-sh-btn-secondary" data-sh-action="refresh-db"' + (uiState.isRefreshing ? ' disabled' : '') + '>' + (uiState.isRefreshing ? '동기화 중...' : '신상 DB 업데이트') + '</button>');
     html.push('  </div>');
     html.push('</div>');
 
@@ -705,7 +705,7 @@
       var latestUn = unassignedWorkouts[0];
       html.push('<div class="rg-sh-unassigned">');
       html.push('  <div>');
-      html.push('    <div class="rg-sh-unassigned-txt">👟 신발 미지정 기록 ' + unassignedWorkouts.length + '건</div>');
+      html.push('    <div class="rg-sh-unassigned-txt">신발 미지정 기록 ' + unassignedWorkouts.length + '건</div>');
       html.push('    <div class="rg-sh-unassigned-sub">최근 ' + getWorkoutDist(latestUn).toFixed(2) + 'km (' + esc(getWorkoutDate(latestUn) || '오늘') + ')</div>');
       html.push('  </div>');
       html.push('  <button type="button" class="rg-sh-btn rg-sh-btn-primary" style="padding:8px 12px;font-size:12px;" data-sh-action="pick-workout-shoe" data-workout-id="' + esc(latestUn.id) + '">지금 연결</button>');
@@ -763,7 +763,7 @@
       out.push('  <div class="rg-sh-card-top">');
       out.push('    <div style="min-width:0;flex:1;">');
       out.push('      <div class="rg-sh-badges">');
-      if (s.isDefault) out.push('<span class="rg-sh-badge rg-sh-badge-default">★ 기본 신발</span>');
+      if (s.isDefault) out.push('<span class="rg-sh-badge rg-sh-badge-default">주력화</span>');
       out.push('        <span class="rg-sh-badge rg-sh-badge-brand">' + esc(s.brand || '브랜드') + '</span>');
       out.push('        <span class="rg-sh-badge rg-sh-badge-cat">' + esc(s.category || '데일리') + '</span>');
       if (s.releaseTag === '2026 NEW') out.push('<span class="rg-sh-badge rg-sh-badge-new">2026 NEW</span>');
@@ -874,7 +874,7 @@
       if (uiState.catalogBrand !== '전체' && item.brand !== uiState.catalogBrand) return false;
       if (uiState.catalogCategory === '2026 NEW') {
         if (item.releaseTag !== '2026 NEW') return false;
-      } else if (uiState.catalogCategory === '🌿 노카본·데일리') {
+      } else if (uiState.catalogCategory === '노카본·데일리') {
         if (!isNonCarbonDaily(item)) return false;
       } else if (uiState.catalogCategory !== '전체' && item.category !== uiState.catalogCategory) {
         return false;
@@ -902,7 +902,7 @@
       out.push('    <div class="rg-sh-badges">');
       out.push('      <span class="rg-sh-badge rg-sh-badge-brand">' + esc(item.brand) + '</span>');
       out.push('      <span class="rg-sh-badge rg-sh-badge-cat">' + esc(item.category) + '</span>');
-      if (isNonCarbonDaily(item)) out.push('<span class="rg-sh-badge rg-sh-badge-noncarbon">🌿 노카본·데일리</span>');
+      if (isNonCarbonDaily(item)) out.push('<span class="rg-sh-badge rg-sh-badge-noncarbon">노카본·데일리</span>');
       if (item.releaseTag === '2026 NEW') out.push('<span class="rg-sh-badge rg-sh-badge-new">2026 NEW</span>');
       out.push('    </div>');
       out.push('    <div style="font-size:14.5px;font-weight:800;color:var(--text,#111827);">' + esc(item.model) + '</div>');
@@ -930,7 +930,7 @@
 
     // 카테고리 칩
     out.push('<div class="rg-sh-chips">');
-    var catOptions = ['전체', '🌿 노카본·데일리', '2026 NEW'].concat(CATEGORIES);
+    var catOptions = ['전체', '노카본·데일리', '2026 NEW'].concat(CATEGORIES);
     for (var c = 0; c < catOptions.length; c++) {
       var ct = catOptions[c];
       out.push('<button type="button" class="rg-sh-chip ' + (uiState.catalogCategory === ct ? 'active' : '') + '" data-sh-action="filter-cat" data-val="' + esc(ct) + '">' + esc(ct) + '</button>');
@@ -1072,7 +1072,7 @@
         emitShoeUpdated({ action: 'adjust', shoe: shoe });
         R.closeModal();
         render();
-        toast('✅ ' + shoe.model + ' 마일리지(' + shoe.currentMileage.toFixed(1) + 'km) 반영 완료');
+        toast('' + shoe.model + ' 마일리지(' + shoe.currentMileage.toFixed(1) + 'km) 반영 완료');
       };
     }
   }
@@ -1117,7 +1117,7 @@
         emitShoeUpdated({ action: 'delete', shoeId: shoeId });
         R.closeModal();
         render();
-        toast('🗑️ ' + shoe.model + ' 삭제 완료');
+        toast('' + shoe.model + ' 삭제 완료');
       };
     }
   }
@@ -1330,7 +1330,7 @@
           } else {
             uiState.view = 'closet';
             render();
-            toast('👟 ' + brand + ' ' + model + ' 신발장에 추가 완료!');
+            toast('' + brand + ' ' + model + ' 신발장에 추가 완료!');
           }
         };
       }
@@ -1392,7 +1392,7 @@
         html.push('        <div style="min-width:0;">');
         html.push('          <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:3px;">');
         if (isCurrent) html.push('<span class="rg-sh-badge rg-sh-badge-default">현재 연결됨</span>');
-        else if (s.isDefault) html.push('<span class="rg-sh-badge rg-sh-badge-default">★ 기본</span>');
+        else if (s.isDefault) html.push('<span class="rg-sh-badge rg-sh-badge-default">주력화</span>');
         html.push('            <span class="rg-sh-badge rg-sh-badge-brand">' + esc(s.brand) + '</span>');
         html.push('            <span class="rg-sh-badge rg-sh-badge-cat">' + esc(s.category) + '</span>');
         html.push('          </div>');

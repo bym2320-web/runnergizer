@@ -717,9 +717,9 @@
     var todayCond = getTodayCondition(st);
     var condSignals = [];
     if (todayCond) {
-      if (todayCond.mood === 'good') condSignals.push('기분 🔥 최고');
-      else if (todayCond.mood === 'normal') condSignals.push('기분 😐 보통');
-      else if (todayCond.mood === 'tired') condSignals.push('기분 😴 피곤');
+      if (todayCond.mood === 'good') condSignals.push('기분 최고');
+      else if (todayCond.mood === 'normal') condSignals.push('기분 보통');
+      else if (todayCond.mood === 'tired') condSignals.push('기분 피곤');
       if (todayCond.sleepHours !== null) condSignals.push('수면 ' + todayCond.sleepHours.toFixed(1) + '시간');
       if (todayCond.restingHr !== null) condSignals.push('안정심박 ' + todayCond.restingHr + 'bpm');
       if (todayCond.hrvMs !== null) condSignals.push('HRV ' + todayCond.hrvMs + 'ms');
@@ -751,7 +751,7 @@
         condition.note = reasonTxt + ' · 오늘은 존2 25분 슬로우 조깅이나 휴식을 추천해!';
       } else if (isGoodMood) {
         condition.pct = clamp(condition.pct + 8, 70, 98);
-        condition.status = '최상 · 컨디션 굿 🔥';
+        condition.status = '최상 · 컨디션 굿';
         condition.color = '#FC4C02';
         condition.note = (todayCond.sleepHours !== null ? ('수면 ' + todayCond.sleepHours.toFixed(1) + '시간 푹 잤네! ') : '') + '오늘 리듬 좋으면 즐겁게 달려보자!';
       } else if (todayCond.sleepHours !== null && todayCond.sleepHours >= 7.5) {
@@ -827,10 +827,10 @@
     var headline = '';
     if (tc && ((tc.sleepHours !== null && tc.sleepHours < 6) || tc.mood === 'tired')) {
       headline = tc.sleepHours !== null && tc.sleepHours < 6
-        ? ('어제 수면이 ' + tc.sleepHours.toFixed(1) + '시간으로 조금 부족했네! 오늘은 무리하지 말고 존2 25분 슬로우 조깅이나 푹 쉬는 게 최고야 🐷')
-        : '오늘 컨디션이 조금 무겁네! 기록 신경 쓰지 말고 가볍게 몸만 풀거나 푹 쉬어도 완전 좋아 🐷';
+        ? ('어제 수면이 ' + tc.sleepHours.toFixed(1) + '시간으로 조금 부족했네! 오늘은 무리하지 말고 존2 25분 슬로우 조깅이나 푹 쉬는 게 최고야')
+        : '오늘 컨디션이 조금 무겁네! 기록 신경 쓰지 말고 가볍게 몸만 풀거나 푹 쉬어도 완전 좋아';
     } else if (m.pacePattern === 'negative') {
-      headline = '후반에 ' + Math.abs(m.splitDeltaSec) + '초 끌어올린 깔끔한 네거티브! 체력 안배 감각 진짜 좋아졌어 🐷';
+      headline = '후반에 ' + Math.abs(m.splitDeltaSec) + '초 끌어올린 깔끔한 네거티브! 체력 안배 감각 진짜 좋아졌어';
     } else if (m.pacePattern === 'overpace_fade') {
       headline = '초반 ' + m.earlyOverpaceSec + '초 과속 여파가 후반에 왔네. 첫 2km만 살짝 아끼면 기록이 확 편해질 거야!';
     } else if (m.hasHr && m.driftPct > 6.0) {
@@ -838,7 +838,7 @@
     } else if (m.hasCadence && m.cadence < 170) {
       headline = '케이던스 ' + m.cadence + 'spm으로 보폭이 살짝 길어. 발 구름만 조금 가볍게 하면 무릎이 훨씬 편해져!';
     } else if (an.totalScore >= 88) {
-      headline = w.distanceKm + 'km를 ' + formatPace(w.avgPaceSec) + '로 흔들림 없이 달렸네! 리듬이 아주 탄탄해 🔥';
+      headline = w.distanceKm + 'km를 ' + formatPace(w.avgPaceSec) + '로 흔들림 없이 달렸네! 리듬이 아주 탄탄해';
     } else {
       headline = w.distanceKm + 'km 오운완! 평균 ' + formatPace(w.avgPaceSec) + ' 흐름 좋고, ' + an.weakestAxis.shortLabel + '만 챙기면 더 편해질 거야!';
     }
