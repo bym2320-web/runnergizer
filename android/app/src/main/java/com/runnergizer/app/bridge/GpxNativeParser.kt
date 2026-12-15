@@ -153,31 +153,38 @@ object GpxNativeParser {
             pts.add(TrkPt(r.lat, r.lng, r.ele, r.hasEle, r.tMs, r.hr, r.cad, totalDistM))
         }
 
-        // 1. 확실한 장시간 정지(15초 이상 완전 정지 < 0.15 m/s 또는 30초 이상 기록 공백)만 제외해 급수대·오르막 시간이 깎이지 않게 보정
+        // 1. 확실한 장시간 정지(20초 이상 완전 정지 < 0.15 m/s, 또는 30초 이상 기록 공백 중 제자리 정지 < 15m)만 제외
+        //    GPS 신호가 잠시 끊긴 뒤 이동해 나온 구간(segM >= 15m)은 달린 시간으로 유지!
         val firstMs = pts.first().tMs
         val elapsedSec = ((pts.last().tMs - firstMs) / 1000.0).roundToInt().coerceAtLeast(60)
-        val isSegMoving = BooleanArray(n) { false }
+        val isSegMoving = BooleanArray(n) { true }
+        isSegMoving[0] = false
         var lowRunStart = -1
         var lowRunMs = 0L
         for (i in 1 until n) {
             val dtMs = pts[i].tMs - pts[i - 1].tMs
-            if (dtMs <= 0L || dtMs > 30_000L) {
-                if (lowRunStart >= 1 && lowRunMs < 15_000L) {
+            val segM = pts[i].cumDistM - pts[i - 1].cumDistM
+            if (dtMs <= 0L) {
+                isSegMoving[i] = false
+                continue
+            }
+            if (dtMs > 30_000L) {
+                if (lowRunStart >= 1 && lowRunMs < 20_000L) {
                     for (k in lowRunStart until i) isSegMoving[k] = true
                 }
                 lowRunStart = -1
                 lowRunMs = 0L
-                isSegMoving[i] = false
+                // 제자리에 멈춰 있었던 공백(< 15m)만 정지로 제외, 이동한 공백은 유지
+                isSegMoving[i] = segM >= 15.0
                 continue
             }
-            val segM = pts[i].cumDistM - pts[i - 1].cumDistM
             val v = segM / (dtMs / 1000.0)
             if (v < 0.15) {
                 if (lowRunStart < 0) lowRunStart = i
                 lowRunMs += dtMs
                 isSegMoving[i] = false
             } else {
-                if (lowRunStart >= 1 && lowRunMs < 15_000L) {
+                if (lowRunStart >= 1 && lowRunMs < 20_000L) {
                     for (k in lowRunStart until i) isSegMoving[k] = true
                 }
                 lowRunStart = -1
@@ -185,7 +192,7 @@ object GpxNativeParser {
                 isSegMoving[i] = true
             }
         }
-        if (lowRunStart >= 1 && lowRunMs < 15_000L) {
+        if (lowRunStart >= 1 && lowRunMs < 20_000L) {
             for (k in lowRunStart until n) isSegMoving[k] = true
         }
 
@@ -199,26 +206,37 @@ object GpxNativeParser {
         val movingSec = (movingMs / 1000.0).roundToInt()
         val durationSec = if (movingSec >= 60 && movingSec >= (elapsedSec * 0.6).toInt()) movingSec else elapsedSec
 
-        // 2. 누적 상승고도 계산 (7포인트 이동평균 + 2.5m 히스테리시스 -> 삼성헬스 누적 상승고도 기준과 근사)
+        // 2. 누적 상승고도 계산 (지형 고저차에 따른 적응형 이동평균 + 히스테리시스 -> 평지 3m도 누락 방지!)
         val elePts = pts.filter { it.hasEle }
         var eleGain = 0.0
-        if (elePts.size >= 7) {
-            val smoothed = DoubleArray(elePts.size)
-            for (i in elePts.indices) {
-                val lo = (i - 3).coerceAtLeast(0)
-                val hi = (i + 3).coerceAtMost(elePts.lastIndex)
-                var s = 0.0
-                for (k in lo..hi) s += elePts[k].ele
-                smoothed[i] = s / (hi - lo + 1)
-            }
-            var refEle = smoothed[0]
-            for (i in 1 until smoothed.size) {
-                val diff = smoothed[i] - refEle
-                if (diff >= 2.5 && diff < 30.0) {
-                    eleGain += diff
-                    refEle = smoothed[i]
-                } else if (diff <= -2.5) {
-                    refEle = smoothed[i]
+        if (elePts.size >= 3) {
+            val minE = elePts.minOf { it.ele }
+            val maxE = elePts.maxOf { it.ele }
+            val eleSpan = maxE - minE
+            if (eleSpan >= 0.5) {
+                val halfWin = if (eleSpan < 15.0) 2 else 3
+                val threshold = when {
+                    eleSpan < 15.0 -> 1.0
+                    eleSpan < 40.0 -> 1.8
+                    else -> 2.5
+                }
+                val smoothed = DoubleArray(elePts.size)
+                for (i in elePts.indices) {
+                    val lo = (i - halfWin).coerceAtLeast(0)
+                    val hi = (i + halfWin).coerceAtMost(elePts.lastIndex)
+                    var s = 0.0
+                    for (k in lo..hi) s += elePts[k].ele
+                    smoothed[i] = s / (hi - lo + 1)
+                }
+                var refEle = smoothed[0]
+                for (i in 1 until smoothed.size) {
+                    val diff = smoothed[i] - refEle
+                    if (diff >= threshold && diff < 30.0) {
+                        eleGain += diff
+                        refEle = smoothed[i]
+                    } else if (diff <= -threshold) {
+                        refEle = smoothed[i]
+                    }
                 }
             }
         }
@@ -281,6 +299,32 @@ object GpxNativeParser {
             if (isMoving) {
                 splitActiveSec += (dtSec - consumedDt)
             }
+        }
+
+        // 마지막 1km 미만 잔여 구간(>= 50m) 포함 (예: 5.36km의 6번 구간 0.36km)
+        val remM = totalDistM - (nextKm - 1) * 1000.0
+        if (remM >= 50.0 && splitActiveSec >= 10.0) {
+            val remKm = remM / 1000.0
+            val paceSec = (splitActiveSec / remKm).roundToInt().coerceIn(150, 960)
+            val eleDiff = (pts.last().ele - splitStartEle).roundToInt()
+            var hrSum = 0
+            var hrCnt = 0
+            for (k in splitStartIdx until pts.size) {
+                if (pts[k].hr > 35) {
+                    hrSum += pts[k].hr
+                    hrCnt++
+                }
+            }
+            val splitHr = if (hrCnt > 0) (hrSum.toDouble() / hrCnt).roundToInt() else avgHr
+            splits.put(
+                JSONObject().apply {
+                    put("km", nextKm)
+                    put("distKm", (remKm * 100.0).roundToInt() / 100.0)
+                    put("paceSec", paceSec)
+                    put("hr", splitHr)
+                    put("eleDiff", eleDiff)
+                }
+            )
         }
 
         // 5. WebView 릴스/지도 렌더링용 320pt 다운샘플링 + 순간 페이스 포함

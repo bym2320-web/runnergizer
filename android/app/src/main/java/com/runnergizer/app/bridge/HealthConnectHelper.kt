@@ -16,6 +16,7 @@ import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.SpeedRecord
@@ -39,6 +40,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.reflect.KClass
 
 /**
  * Android Health Connect 공식 SDK (androidx.health.connect:connect-client:1.1.0)
@@ -503,12 +505,11 @@ class HealthConnectHelper(private val context: Context) {
         val startTime = locations.first().time
         val endTime = locations.last().time
         val hrSamples = try {
-            client.readRecords(
-                ReadRecordsRequest(
-                    HeartRateRecord::class,
-                    TimeRangeFilter.between(startTime.minusSeconds(10), endTime.plusSeconds(10))
-                )
-            ).records.flatMap { it.samples }.sortedBy { it.time }
+            readAllRecords(
+                client,
+                HeartRateRecord::class,
+                TimeRangeFilter.between(startTime.minusSeconds(10), endTime.plusSeconds(10))
+            ).flatMap { it.samples }.sortedBy { it.time }
         } catch (_: Exception) {
             emptyList()
         }
@@ -524,6 +525,7 @@ class HealthConnectHelper(private val context: Context) {
             put("ok", true)
             put("workoutId", "hc_$sessionId")
             put("hcSessionId", sessionId)
+            put("routeStatus", "data")
             put("elevationGain", parsed.eleGain.roundToInt())
             put("gpsTrack", parsed.gpsTrackJson)
             put("route", parsed.routeArrayJson)
@@ -532,6 +534,30 @@ class HealthConnectHelper(private val context: Context) {
             }
             put("avgPaceSec", avgPaceSec)
         }.toString()
+    }
+
+    private suspend fun <T : Record> readAllRecords(
+        client: HealthConnectClient,
+        recordType: KClass<T>,
+        range: TimeRangeFilter,
+        maxPages: Int = 8
+    ): List<T> {
+        val out = mutableListOf<T>()
+        var token: String? = null
+        var pages = 0
+        do {
+            val resp = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = recordType,
+                    timeRangeFilter = range,
+                    pageToken = token
+                )
+            )
+            out.addAll(resp.records)
+            token = resp.pageToken
+            pages++
+        } while (!token.isNullOrBlank() && pages < maxPages)
+        return out
     }
 
     private suspend fun buildWorkoutJsonFromSession(
@@ -577,7 +603,7 @@ class HealthConnectHelper(private val context: Context) {
 
         // 1. 거리 레코드 (Health Connect 공식 중복제거 집계 DISTANCE_TOTAL 우선 -> 삼성헬스 공식 거리와 정밀 일치!)
         val allDistRecords = try {
-            client.readRecords(ReadRecordsRequest(DistanceRecord::class, range)).records
+            readAllRecords(client, DistanceRecord::class, range)
         } catch (_: Exception) {
             emptyList()
         }
@@ -587,9 +613,9 @@ class HealthConnectHelper(private val context: Context) {
         val rawDistM = distRecords.sumOf { it.distance.inMeters }
         val distanceMeters = if (aggDistM > 10.0) aggDistM else rawDistM
 
-        // 2. 속도 레코드 (SpeedRecord -> 일시정지 제외 순수 이동 시간 & 1km 스플릿 정밀 산출)
+        // 2. 속도 레코드 (페이지네이션 전체 조회 -> 확실한 연속 정지 구간만 감지 & 1km 스플릿 산출)
         val allSpeedRecords = try {
-            client.readRecords(ReadRecordsRequest(SpeedRecord::class, range)).records
+            readAllRecords(client, SpeedRecord::class, range)
         } catch (_: Exception) {
             emptyList()
         }
@@ -600,22 +626,25 @@ class HealthConnectHelper(private val context: Context) {
         // 실제 이동 시간 계산:
         // 1) 세션 PAUSE/REST 세그먼트 제외
         // 2) Health Connect 공식 EXERCISE_DURATION_TOTAL
-        // 3) 삼성헬스처럼 PAUSE 세그먼트가 빠진 경우 SpeedRecord의 실제 이동 구간(속도 >= 0.45 m/s) 시간 합산으로 일시정지 제외!
+        // 3) PAUSE 세그먼트가 없을 때는 샘플 공백(dt > 15초)을 절대 버리지 않고,
+        //    촘촘하게 연속 정지(speed < 0.15 m/s, 20초 이상)가 확인된 시간만 공식 시간에서 차감!
         val elapsedSec = Duration.between(session.startTime, session.endTime).seconds.coerceAtLeast(60L)
         val segActiveSec = computeActiveDurationSec(session, elapsedSec)
         val aggActiveSec = aggResult?.get(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL)?.seconds ?: elapsedSec
         var activeDurationSec = minOf(segActiveSec, aggActiveSec).coerceIn(60L, elapsedSec)
         if (activeDurationSec >= elapsedSec - 3L && speedSamples.size >= 10) {
-            val movingSec = computeMovingDurationFromSpeed(speedSamples)
-            // 이동 시간 합산이 경과 시간보다 유의미하게 짧고(일시정지 존재) 합리적 범위(65%~99.5%)일 때 채택
-            if (movingSec >= 60L && movingSec < elapsedSec - 5L && movingSec >= (elapsedSec * 0.65).toLong()) {
-                activeDurationSec = movingSec
+            val confirmedPauseSec = computeConfirmedPauseSecFromSpeed(speedSamples)
+            if (confirmedPauseSec >= 10L) {
+                val candidate = activeDurationSec - confirmedPauseSec
+                if (candidate >= 60L && candidate >= (elapsedSec * 0.65).toLong()) {
+                    activeDurationSec = candidate
+                }
             }
         }
 
-        // 3. 심박수 샘플 (원본 앱 우선)
+        // 3. 심박수 샘플 (원본 앱 우선, 페이지네이션 전체 조회)
         val allHrRecords = try {
-            client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range)).records
+            readAllRecords(client, HeartRateRecord::class, range)
         } catch (_: Exception) {
             emptyList()
         }
@@ -629,7 +658,7 @@ class HealthConnectHelper(private val context: Context) {
         val aggMaxHr = aggResult?.get(HeartRateRecord.BPM_MAX)?.toInt() ?: 0
         val avgHr = when {
             aggAvgHr in 35..230 -> aggAvgHr
-            hrSamples.isNotEmpty() -> hrSamples.map { it.beatsPerMinute }.average().roundToInt()
+            hrSamples.isNotEmpty() -> computeTimeWeightedAvgHr(hrSamples, session.startTime, session.endTime)
             else -> 0
         }
         val maxHr = when {
@@ -638,9 +667,9 @@ class HealthConnectHelper(private val context: Context) {
             else -> 0
         }
 
-        // 4. 케이던스 (1순위 StepsCadenceRecord -> 2순위 삼성헬스 StepsRecord 총 걸음수 / 순수 운동시간(분)!)
+        // 4. 케이던스 (1순위 StepsCadenceRecord -> 2순위 Health Connect 공식 중복제거 StepsRecord.COUNT_TOTAL / 순수 운동시간(분)!)
         val allCadRecords = try {
-            client.readRecords(ReadRecordsRequest(StepsCadenceRecord::class, range)).records
+            readAllRecords(client, StepsCadenceRecord::class, range)
         } catch (_: Exception) {
             emptyList()
         }
@@ -650,38 +679,40 @@ class HealthConnectHelper(private val context: Context) {
             .filter { it > 40.0 && it < 240.0 }
 
         var cadence = if (cadSamples.isNotEmpty()) {
-            val rawCad = cadSamples.average()
-            (if (rawCad < 120.0) rawCad * 2.0 else rawCad).roundToInt()
+            val isSingleFoot = cadSamples.none { it >= 135.0 } && cadSamples.average() < 115.0
+            val normalized = if (isSingleFoot) cadSamples.map { it * 2.0 } else cadSamples
+            val runningOnly = normalized.filter { it >= 115.0 }
+            val effective = if (runningOnly.size >= (normalized.size * 0.4).toInt().coerceAtLeast(3)) runningOnly else normalized
+            effective.average().roundToInt().coerceIn(100, 235)
         } else {
             0
         }
 
         if (cadence == 0) {
-            // 삼성헬스는 StepsCadenceRecord 대신 StepsRecord를 동기화함.
-            // 경계에 걸친 걸음 블록(출발 전·완주 후)은 세션과 겹치는 시간 비율(overlap)만큼만 정확히 반영!
-            val allStepRecords = try {
-                client.readRecords(ReadRecordsRequest(StepsRecord::class, range)).records
-            } catch (_: Exception) {
-                emptyList()
-            }
-            val scopedSteps = filterByOriginOrAll(allStepRecords, originPkg) { it.metadata.dataOrigin.packageName }
-            var overlapSteps = 0.0
-            for (sr in scopedSteps) {
-                val recMs = Duration.between(sr.startTime, sr.endTime).toMillis()
-                if (recMs <= 0L) continue
-                val ovStart = if (sr.startTime.isAfter(session.startTime)) sr.startTime else session.startTime
-                val ovEnd = if (sr.endTime.isBefore(session.endTime)) sr.endTime else session.endTime
-                val ovMs = Duration.between(ovStart, ovEnd).toMillis().coerceAtLeast(0L)
-                val ratio = (ovMs.toDouble() / recMs.toDouble()).coerceIn(0.0, 1.0)
-                overlapSteps += sr.count * ratio
-            }
-            val totalSteps = if (overlapSteps > 100.0) overlapSteps else (aggResult?.get(StepsRecord.COUNT_TOTAL)?.toDouble() ?: 0.0)
-            // 일시정지 시간 비율이 크면(일시정지 중 걷기 포함) 경과 시간 분모로 보정해 과대 추정 방지
-            val denomMin = if (elapsedSec > activeDurationSec + 30L) {
-                (activeDurationSec * 0.75 + elapsedSec * 0.25) / 60.0
+            // 1순위: Health Connect 공식 중복제거 집계 COUNT_TOTAL (삼성헬스 일상 걸음 + 운동 걸음 중복 카운트 방지!)
+            val aggSteps = aggResult?.get(StepsRecord.COUNT_TOTAL)?.toDouble() ?: 0.0
+            val totalSteps = if (aggSteps > 100.0) {
+                aggSteps
             } else {
-                activeDurationSec / 60.0
+                val allStepRecords = try {
+                    readAllRecords(client, StepsRecord::class, range)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val scopedSteps = filterByOriginOrAll(allStepRecords, originPkg) { it.metadata.dataOrigin.packageName }
+                var overlapSteps = 0.0
+                for (sr in scopedSteps) {
+                    val recMs = Duration.between(sr.startTime, sr.endTime).toMillis()
+                    if (recMs <= 0L) continue
+                    val ovStart = if (sr.startTime.isAfter(session.startTime)) sr.startTime else session.startTime
+                    val ovEnd = if (sr.endTime.isBefore(session.endTime)) sr.endTime else session.endTime
+                    val ovMs = Duration.between(ovStart, ovEnd).toMillis().coerceAtLeast(0L)
+                    val ratio = (ovMs.toDouble() / recMs.toDouble()).coerceIn(0.0, 1.0)
+                    overlapSteps += sr.count * ratio
+                }
+                overlapSteps
             }
+            val denomMin = activeDurationSec / 60.0
             if (totalSteps > 100.0 && denomMin >= 1.0) {
                 val estCad = (totalSteps / denomMin).roundToInt()
                 if (estCad in 110..230) {
@@ -702,36 +733,40 @@ class HealthConnectHelper(private val context: Context) {
             activeAgg[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories ?: 0.0
         } catch (_: Exception) {
             try {
-                val activeRecs = client.readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, range)).records
+                val activeRecs = readAllRecords(client, ActiveCaloriesBurnedRecord::class, range)
                 filterByOriginOrAll(activeRecs, originPkg) { it.metadata.dataOrigin.packageName }
                     .sumOf { it.energy.inKilocalories }
             } catch (_: Exception) {
                 0.0
             }
         }
-        val allKcalRecords = try {
-            client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range)).records
-        } catch (_: Exception) {
-            emptyList()
-        }
-        val totalKcal = (aggResult?.get(TotalCaloriesBurnedRecord.ENERGY_TOTAL)?.inKilocalories ?: 0.0).let { aggVal ->
-            if (aggVal > 10.0) aggVal
-            else filterByOriginOrAll(allKcalRecords, originPkg) { it.metadata.dataOrigin.packageName }
+        val aggTotalKcal = aggResult?.get(TotalCaloriesBurnedRecord.ENERGY_TOTAL)?.inKilocalories ?: 0.0
+        val totalKcal = if (aggTotalKcal > 10.0) {
+            aggTotalKcal
+        } else {
+            val allKcalRecords = try {
+                readAllRecords(client, TotalCaloriesBurnedRecord::class, range)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            filterByOriginOrAll(allKcalRecords, originPkg) { it.metadata.dataOrigin.packageName }
                 .sumOf { it.energy.inKilocalories }
         }
         val kcal = if (activeKcal > 10.0) activeKcal else totalKcal
 
-        // 6. 획득 고도 (ElevationGainedRecord + Aggregate 폴백)
-        val allEleRecords = try {
-            client.readRecords(ReadRecordsRequest(ElevationGainedRecord::class, range)).records
-        } catch (_: Exception) {
-            emptyList()
-        }
-        var elevationGain = filterByOriginOrAll(allEleRecords, originPkg) { it.metadata.dataOrigin.packageName }
-            .sumOf { it.elevation.inMeters }
-            .let { sum ->
-                if (sum > 0.5) sum else (aggResult?.get(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters ?: 0.0)
+        // 6. 획득 고도 (Health Connect 공식 중복제거 집계 ELEVATION_GAINED_TOTAL 1순위 -> 레코드 합산 폴백)
+        val aggEleGain = aggResult?.get(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters ?: 0.0
+        var elevationGain = if (aggEleGain > 0.4) {
+            aggEleGain
+        } else {
+            val allEleRecords = try {
+                readAllRecords(client, ElevationGainedRecord::class, range)
+            } catch (_: Exception) {
+                emptyList()
             }
+            filterByOriginOrAll(allEleRecords, originPkg) { it.metadata.dataOrigin.packageName }
+                .sumOf { it.elevation.inMeters }
+        }
 
         // 7. GPS 경로 (ExerciseRouteResult)
         var gpsTrack = JSONArray()
@@ -739,23 +774,26 @@ class HealthConnectHelper(private val context: Context) {
         var routePts: List<RoutePoint> = emptyList()
         var routeDistM = 0.0
         var routeNeedsConsent = false
+        var routeStatus = "no_data"
 
         when (val routeResult = session.exerciseRouteResult) {
             is ExerciseRouteResult.Data -> {
+                routeStatus = "data"
                 val parsed = parseRouteLocations(routeResult.exerciseRoute.route, session.startTime, hrSamples, avgHr)
                 gpsTrack = parsed.gpsTrackJson
                 routeArray = parsed.routeArrayJson
                 routePts = parsed.routePts
                 routeDistM = parsed.totalDistM
-                if (elevationGain < 1.0 && parsed.eleGain > 0.0) {
+                if (elevationGain < 0.5 && parsed.eleGain > 0.0) {
                     elevationGain = parsed.eleGain
                 }
             }
             is ExerciseRouteResult.ConsentRequired -> {
                 routeNeedsConsent = true
+                routeStatus = "consent_required"
             }
             is ExerciseRouteResult.NoData -> {
-                // 실내 러닝 등 GPS 미저장
+                routeStatus = "no_data"
             }
             else -> {}
         }
@@ -806,6 +844,7 @@ class HealthConnectHelper(private val context: Context) {
             put("id", "hc_${session.metadata.id}")
             put("hcSessionId", session.metadata.id)
             put("routeNeedsConsent", routeNeedsConsent)
+            put("routeStatus", routeStatus)
             put("date", DATE_FMT.format(zonedStart))
             put("startTime", TIME_FMT.format(zonedStart))
             put("time", TIME_FMT.format(zonedStart))
@@ -903,9 +942,8 @@ class HealthConnectHelper(private val context: Context) {
         avgHr: Int
     ): ParsedRoute {
         val routePts = mutableListOf<RoutePoint>()
+        val validAlts = mutableListOf<Double>()
         var totalDistM = 0.0
-        var eleGain = 0.0
-        var lastAlt: Double? = null
 
         for (idx in rawLocations.indices) {
             val loc = rawLocations[idx]
@@ -916,13 +954,10 @@ class HealthConnectHelper(private val context: Context) {
                 val segM = haversineMeters(prev.latitude, prev.longitude, loc.latitude, loc.longitude)
                 if (segM < 500.0) totalDistM += segM
             }
-            if (lastAlt != null && loc.altitude != null) {
-                val diff = alt - lastAlt
-                if (diff > 0.6 && diff < 25.0) eleGain += diff
-            }
-            if (loc.altitude != null) lastAlt = alt
+            if (loc.altitude != null) validAlts.add(alt)
             routePts.add(RoutePoint(loc.latitude, loc.longitude, alt, tSec, totalDistM))
         }
+        val eleGain = computeAdaptiveElevationGain(validAlts)
 
         // WebView 릴스 렌더링용 최대 320pt 다운샘플링 + 각 포인트 실제 순간 페이스/심박 포함
         val gpsTrack = JSONArray()
@@ -966,12 +1001,80 @@ class HealthConnectHelper(private val context: Context) {
         return ParsedRoute(routePts, totalDistM, eleGain, gpsTrack, routeArray)
     }
 
+    private fun computeAdaptiveElevationGain(alts: List<Double>): Double {
+        if (alts.size < 3) return 0.0
+        val minAlt = alts.min()
+        val maxAlt = alts.max()
+        val span = maxAlt - minAlt
+        if (span < 0.5) return 0.0
+        val halfWin = if (span < 15.0) 2 else 3
+        val threshold = when {
+            span < 15.0 -> 1.0
+            span < 40.0 -> 1.8
+            else -> 2.5
+        }
+        val smoothed = DoubleArray(alts.size)
+        for (i in alts.indices) {
+            val lo = (i - halfWin).coerceAtLeast(0)
+            val hi = (i + halfWin).coerceAtMost(alts.lastIndex)
+            var sum = 0.0
+            for (k in lo..hi) sum += alts[k]
+            smoothed[i] = sum / (hi - lo + 1)
+        }
+        var gain = 0.0
+        var refEle = smoothed[0]
+        for (i in 1 until smoothed.size) {
+            val diff = smoothed[i] - refEle
+            if (diff >= threshold && diff < 30.0) {
+                gain += diff
+                refEle = smoothed[i]
+            } else if (diff <= -threshold) {
+                refEle = smoothed[i]
+            }
+        }
+        return gain
+    }
+
+    private fun isSplitsComplete(arr: JSONArray, totalDistKm: Double): Boolean {
+        if (arr.length() == 0) return false
+        val expectedFull = totalDistKm.toInt()
+        var coveredDist = 0.0
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            coveredDist += obj.optDouble("distKm", 1.0)
+        }
+        if (expectedFull >= 1 && arr.length() < expectedFull) return false
+        return coveredDist >= totalDistKm * 0.82
+    }
+
+    private fun normalizeSplitsToOfficial(arr: JSONArray, activeDurationSec: Long): JSONArray {
+        if (arr.length() == 0 || activeDurationSec < 60L) return arr
+        var sumSec = 0.0
+        for (i in 0 until arr.length()) {
+            val sp = arr.optJSONObject(i) ?: continue
+            val p = sp.optInt("paceSec", 0)
+            val d = sp.optDouble("distKm", 1.0).coerceAtLeast(0.05)
+            if (p > 0) sumSec += p * d
+        }
+        if (sumSec < 30.0) return arr
+        val ratio = activeDurationSec.toDouble() / sumSec
+        if (ratio !in 0.85..1.18 || abs(ratio - 1.0) < 0.005) return arr
+        for (i in 0 until arr.length()) {
+            val sp = arr.optJSONObject(i) ?: continue
+            val p = sp.optInt("paceSec", 0)
+            if (p > 0) {
+                sp.put("paceSec", (p * ratio).roundToInt().coerceIn(150, 960))
+            }
+        }
+        return arr
+    }
+
     /**
      * 4단계 정밀 1km 스플릿 계산
      * 1) GPS 실측 경로 선형 보간
      * 2) Health Connect 공식 session.laps (삼성헬스 1km 자동 랩)
-     * 3) SpeedRecord 샘플 또는 DistanceRecord 분할 레코드 시간순 적분
-     * 4) 최후 폴백: 시간 구간별 실제 심박 평균 반영
+     * 3) SpeedRecord 샘플 또는 DistanceRecord 분할 레코드 시간순 적분 (전체 거리 82%+ 커버 시만 채택!)
+     * 4) 최후 폴백: 전체 km + 마지막 잔여 구간별 실제 심박 평균 반영
      */
     private fun computeAccurateSplits(
         session: ExerciseSessionRecord,
@@ -987,20 +1090,22 @@ class HealthConnectHelper(private val context: Context) {
         // 1순위: GPS 경로 기반 정밀 1km 보간
         if (routePts.size >= 4 && routePts.last().cumDistM >= 950.0) {
             val gpsSplits = computeSplitsFromRoute(routePts, hrSamples, session.startTime, avgHr)
-            if (gpsSplits.length() > 0) return gpsSplits
+            if (isSplitsComplete(gpsSplits, totalDistKm)) {
+                return normalizeSplitsToOfficial(gpsSplits, activeDurationSec)
+            }
         }
 
         // 2순위: Health Connect 공식 session.laps (삼성헬스가 저장한 구간 랩)
         val validLaps = session.laps.filter {
             val m = it.length?.inMeters ?: 0.0
             val dur = Duration.between(it.startTime, it.endTime).seconds
-            m >= 100.0 && dur >= 15L
+            m >= 50.0 && dur >= 10L
         }
         if (validLaps.size >= 2) {
             val lapArr = JSONArray()
             validLaps.forEachIndexed { idx, lap ->
                 val lapDistKm = (lap.length?.inMeters ?: 1000.0) / 1000.0
-                val lapDurSec = Duration.between(lap.startTime, lap.endTime).seconds.coerceAtLeast(15L)
+                val lapDurSec = Duration.between(lap.startTime, lap.endTime).seconds.coerceAtLeast(10L)
                 val paceSec = (lapDurSec / lapDistKm).roundToInt().coerceIn(150, 960)
                 val hr = avgHrInRange(hrSamples, lap.startTime, lap.endTime, avgHr)
                 lapArr.put(
@@ -1013,32 +1118,54 @@ class HealthConnectHelper(private val context: Context) {
                     }
                 )
             }
-            if (lapArr.length() > 0) return lapArr
+            if (isSplitsComplete(lapArr, totalDistKm)) {
+                return normalizeSplitsToOfficial(lapArr, activeDurationSec)
+            }
         }
 
         // 3순위 A: SpeedRecord 샘플 적분으로 1km별 실제 페이스 + 심박 계산
         if (speedSamples.size >= 5) {
             val speedSplits = computeSplitsFromSpeedSamples(speedSamples, hrSamples, totalDistKm, avgHr)
-            if (speedSplits.length() > 0) return speedSplits
+            if (isSplitsComplete(speedSplits, totalDistKm)) {
+                return normalizeSplitsToOfficial(speedSplits, activeDurationSec)
+            }
         }
 
         // 3순위 B: 여러 구간으로 나뉜 DistanceRecord 누적 적분
         if (distRecords.size >= 3) {
             val distSplits = computeSplitsFromDistanceRecords(distRecords, hrSamples, avgHr)
-            if (distSplits.length() > 0) return distSplits
+            if (isSplitsComplete(distSplits, totalDistKm)) {
+                return normalizeSplitsToOfficial(distSplits, activeDurationSec)
+            }
         }
 
-        // 4순위 최후 폴백: 최소한 1km 시간 구간별 실제 심박수 변화는 정확하게 계산
+        // 4순위 최후 폴백: 전체 1km 구간 + 마지막 잔여 구간별 실제 심박수 변화를 정확하게 계산
         val fallbackArr = JSONArray()
-        val fullKms = totalDistKm.toInt().coerceIn(1, 50)
-        val segDurSec = activeDurationSec.toDouble() / fullKms.toDouble()
+        val fullKms = totalDistKm.toInt().coerceIn(0, 60)
+        val remKm = ((totalDistKm - fullKms) * 100.0).roundToInt() / 100.0
+        val secPerKm = activeDurationSec.toDouble() / totalDistKm.coerceAtLeast(0.1)
         for (km in 1..fullKms) {
-            val tStart = session.startTime.plusSeconds(((km - 1) * segDurSec).toLong())
-            val tEnd = session.startTime.plusSeconds((km * segDurSec).toLong())
+            val tStart = session.startTime.plusSeconds(((km - 1) * secPerKm).toLong())
+            val tEnd = session.startTime.plusSeconds((km * secPerKm).toLong())
             val hr = avgHrInRange(hrSamples, tStart, tEnd, avgHr)
             fallbackArr.put(
                 JSONObject().apply {
                     put("km", km)
+                    put("distKm", 1.0)
+                    put("paceSec", avgPaceSec)
+                    put("hr", hr)
+                    put("eleDiff", 0)
+                }
+            )
+        }
+        if (remKm >= 0.05 || fallbackArr.length() == 0) {
+            val partDist = if (fallbackArr.length() == 0) totalDistKm else remKm
+            val tStart = session.startTime.plusSeconds((fullKms * secPerKm).toLong())
+            val hr = avgHrInRange(hrSamples, tStart, session.endTime, avgHr)
+            fallbackArr.put(
+                JSONObject().apply {
+                    put("km", fullKms + 1)
+                    put("distKm", (partDist * 100.0).roundToInt() / 100.0)
                     put("paceSec", avgPaceSec)
                     put("hr", hr)
                     put("eleDiff", 0)
@@ -1060,18 +1187,25 @@ class HealthConnectHelper(private val context: Context) {
         var nextKm = 1
         var splitStartT = pts.first().tSec
         var splitStartEle = pts.first().ele
+        var splitActiveSec = 0.0
 
         for (i in 1 until pts.size) {
             val prev = pts[i - 1]
             val curr = pts[i]
             val segDistM = curr.cumDistM - prev.cumDistM
+            val dtSec = (curr.tSec - prev.tSec).coerceAtLeast(0.0)
+            // 30초 이상 공백인데 제자리에 멈춰있었던 경우(< 15m)만 일시정지로 제외
+            val isStoppedGap = dtSec > 30.0 && segDistM < 15.0
+            var consumedDt = 0.0
+
             while (curr.cumDistM >= nextKm * 1000.0 && nextKm <= 60) {
                 val targetM = nextKm * 1000.0
                 val frac = if (segDistM > 0.01) ((targetM - prev.cumDistM) / segDistM).coerceIn(0.0, 1.0) else 1.0
-                val crossT = prev.tSec + (curr.tSec - prev.tSec) * frac
+                val crossT = prev.tSec + dtSec * frac
                 val crossEle = prev.ele + (curr.ele - prev.ele) * frac
+                val dtPart = if (isStoppedGap) 0.0 else dtSec * frac
 
-                val dt = (crossT - splitStartT).roundToInt().coerceIn(150, 960)
+                val dt = (splitActiveSec + (dtPart - consumedDt)).roundToInt().coerceIn(150, 960)
                 val eleDiff = (crossEle - splitStartEle).roundToInt()
                 val tStartInst = sessionStart.plusMillis((splitStartT * 1000.0).toLong())
                 val tEndInst = sessionStart.plusMillis((crossT * 1000.0).toLong())
@@ -1088,25 +1222,50 @@ class HealthConnectHelper(private val context: Context) {
                 )
                 splitStartT = crossT
                 splitStartEle = crossEle
+                consumedDt = dtPart
+                splitActiveSec = 0.0
                 nextKm++
             }
+            if (!isStoppedGap) {
+                splitActiveSec += (dtSec - consumedDt)
+            }
+        }
+
+        // 마지막 1km 미만 잔여 구간(>= 50m) 포함 (예: 5.36km의 6번 구간 0.36km)
+        val lastPt = pts.last()
+        val remM = lastPt.cumDistM - (nextKm - 1) * 1000.0
+        if (remM >= 50.0 && splitActiveSec >= 10.0) {
+            val remKm = remM / 1000.0
+            val paceSec = (splitActiveSec / remKm).roundToInt().coerceIn(150, 960)
+            val eleDiff = (lastPt.ele - splitStartEle).roundToInt()
+            val tStartInst = sessionStart.plusMillis((splitStartT * 1000.0).toLong())
+            val tEndInst = sessionStart.plusMillis((lastPt.tSec * 1000.0).toLong())
+            val hr = avgHrInRange(hrSamples, tStartInst, tEndInst, avgHr)
+            arr.put(
+                JSONObject().apply {
+                    put("km", nextKm)
+                    put("distKm", (remKm * 100.0).roundToInt() / 100.0)
+                    put("paceSec", paceSec)
+                    put("hr", hr)
+                    put("eleDiff", eleDiff)
+                }
+            )
         }
         return arr
     }
 
     /**
-     * 확실한 장시간 정지(15초 이상 완전 정지 < 0.15 m/s 또는 30초 이상 샘플 공백)만 제외해
-     * 급수대 감속·산악 오르막·터널 구간이 일시정지로 잘리지 않고 삼성헬스 순수 운동 시간과 정밀 일치시킴
+     * 확실히 연속 정지(speed < 0.15 m/s가 촘촘한 샘플로 20초 이상 지속)가 관측된 시간만 반환합니다.
+     * 삼성헬스 SpeedRecord 샘플 공백(dt > 15초)은 절대 일시정지로 오판해 빼지 않습니다!
      */
-    private fun computeMovingDurationFromSpeed(samples: List<SpeedRecord.Sample>): Long {
-        if (samples.size < 2) return 0L
-        var movingMs = 0L
+    private fun computeConfirmedPauseSecFromSpeed(samples: List<SpeedRecord.Sample>): Long {
+        if (samples.size < 4) return 0L
+        var confirmedPauseMs = 0L
         var lowSpeedRunMs = 0L
         for (i in 1 until samples.size) {
             val dtMs = Duration.between(samples[i - 1].time, samples[i].time).toMillis()
-            if (dtMs <= 0L) continue
-            if (dtMs > 30_000L) {
-                if (lowSpeedRunMs < 15_000L) movingMs += lowSpeedRunMs
+            if (dtMs <= 0L || dtMs > 15_000L) {
+                if (lowSpeedRunMs >= 20_000L) confirmedPauseMs += lowSpeedRunMs
                 lowSpeedRunMs = 0L
                 continue
             }
@@ -1114,13 +1273,12 @@ class HealthConnectHelper(private val context: Context) {
             if (avgV < 0.15) {
                 lowSpeedRunMs += dtMs
             } else {
-                if (lowSpeedRunMs < 15_000L) movingMs += lowSpeedRunMs
+                if (lowSpeedRunMs >= 20_000L) confirmedPauseMs += lowSpeedRunMs
                 lowSpeedRunMs = 0L
-                movingMs += dtMs
             }
         }
-        if (lowSpeedRunMs < 15_000L) movingMs += lowSpeedRunMs
-        return (movingMs / 1000.0).roundToInt().toLong()
+        if (lowSpeedRunMs >= 20_000L) confirmedPauseMs += lowSpeedRunMs
+        return (confirmedPauseMs / 1000.0).roundToInt().toLong()
     }
 
     /**
@@ -1164,10 +1322,10 @@ class HealthConnectHelper(private val context: Context) {
             val aggActive = agg?.get(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL)?.seconds ?: elapsed
             var activeSec = minOf(segActive, aggActive).coerceIn(60L, elapsed)
 
-            // 삼성헬스처럼 PAUSE 세그먼트가 빠져 activeSec == elapsed인 경우 SpeedRecord로 일시정지 제외
+            // 삼성헬스처럼 PAUSE 세그먼트가 빠져 activeSec == elapsed인 경우 확실한 연속 정지만 제외
             if (activeSec >= elapsed - 3L) {
                 val speedRecs = try {
-                    client.readRecords(ReadRecordsRequest(SpeedRecord::class, range)).records
+                    readAllRecords(client, SpeedRecord::class, range)
                 } catch (_: Exception) {
                     emptyList()
                 }
@@ -1175,9 +1333,12 @@ class HealthConnectHelper(private val context: Context) {
                     .flatMap { it.samples }
                     .sortedBy { it.time }
                 if (speedSamples.size >= 10) {
-                    val movingSec = computeMovingDurationFromSpeed(speedSamples)
-                    if (movingSec >= 60L && movingSec < elapsed - 5L && movingSec >= (elapsed * 0.65).toLong()) {
-                        activeSec = movingSec
+                    val confirmedPause = computeConfirmedPauseSecFromSpeed(speedSamples)
+                    if (confirmedPause >= 10L) {
+                        val candidate = activeSec - confirmedPause
+                        if (candidate >= 60L && candidate >= (elapsed * 0.65).toLong()) {
+                            activeSec = candidate
+                        }
                     }
                 }
             }
@@ -1220,14 +1381,15 @@ class HealthConnectHelper(private val context: Context) {
         var rawTotalM = 0.0
         for (i in (firstMovingIdx + 1) until samples.size) {
             val dt = Duration.between(samples[i - 1].time, samples[i].time).toMillis() / 1000.0
-            if (dt <= 0.0 || dt > 30.0) continue
+            if (dt <= 0.0 || dt > 300.0) continue
             val v = ((samples[i - 1].speed.inMetersPerSecond + samples[i].speed.inMetersPerSecond) / 2.0)
                 .coerceIn(0.0, 9.0)
             if (v < 0.20) continue
             rawTotalM += v * dt
         }
-        if (rawTotalM < 500.0) return arr
-        val scale = ((totalDistKm * 1000.0) / rawTotalM).coerceIn(0.88, 1.15)
+        val officialM = totalDistKm * 1000.0
+        if (rawTotalM < 500.0 || rawTotalM < officialM * 0.75 || rawTotalM > officialM * 1.35) return arr
+        val scale = (officialM / rawTotalM).coerceIn(0.75, 1.35)
 
         var cumM = 0.0
         var nextKm = 1
@@ -1238,7 +1400,7 @@ class HealthConnectHelper(private val context: Context) {
             val prev = samples[i - 1]
             val curr = samples[i]
             val dt = Duration.between(prev.time, curr.time).toMillis() / 1000.0
-            if (dt <= 0.0 || dt > 30.0) continue
+            if (dt <= 0.0 || dt > 300.0) continue
             val v = ((prev.speed.inMetersPerSecond + curr.speed.inMetersPerSecond) / 2.0)
                 .coerceIn(0.0, 9.0)
             if (v < 0.20) continue
@@ -1272,6 +1434,23 @@ class HealthConnectHelper(private val context: Context) {
                 nextKm++
             }
             splitActiveSec += (dt - consumedDt)
+        }
+
+        // 마지막 1km 미만 잔여 구간(>= 50m) 추가
+        val remM = cumM - (nextKm - 1) * 1000.0
+        if (remM >= 50.0 && splitActiveSec >= 10.0) {
+            val remKm = remM / 1000.0
+            val paceSec = (splitActiveSec / remKm).roundToInt().coerceIn(150, 960)
+            val hr = avgHrInRange(hrSamples, splitStartInst, samples.last().time, avgHr)
+            arr.put(
+                JSONObject().apply {
+                    put("km", nextKm)
+                    put("distKm", (remKm * 100.0).roundToInt() / 100.0)
+                    put("paceSec", paceSec)
+                    put("hr", hr)
+                    put("eleDiff", 0)
+                }
+            )
         }
         return arr
     }
@@ -1313,6 +1492,23 @@ class HealthConnectHelper(private val context: Context) {
                 splitStartInst = crossInst
                 nextKm++
             }
+        }
+        val remM = cumM - (nextKm - 1) * 1000.0
+        val lastEnd = records.last().endTime
+        val remSec = Duration.between(splitStartInst, lastEnd).seconds
+        if (remM >= 50.0 && remSec >= 10L) {
+            val remKm = remM / 1000.0
+            val paceSec = (remSec / remKm).roundToInt().coerceIn(150, 960)
+            val hr = avgHrInRange(hrSamples, splitStartInst, lastEnd, avgHr)
+            arr.put(
+                JSONObject().apply {
+                    put("km", nextKm)
+                    put("distKm", (remKm * 100.0).roundToInt() / 100.0)
+                    put("paceSec", paceSec)
+                    put("hr", hr)
+                    put("eleDiff", 0)
+                }
+            )
         }
         return arr
     }

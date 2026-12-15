@@ -516,6 +516,10 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshHealthConnectStatusAsync()
         checkOtaUpdateAsync(force = false)
+        // 삼성헬스 등에서 GPX를 내보내고 앱으로 돌아왔을 때 새 GPX 파일을 자동 감지·병합
+        if (isWebPageLoaded && hasSavedGpxFolder()) {
+            scanSavedGpxFolderAsync(showEmptyToast = false, onlyNew = true)
+        }
     }
 
     /**
@@ -611,9 +615,15 @@ class MainActivity : AppCompatActivity() {
             healthConnectPermissionLauncher.launch(HealthConnectHelper.ALL_PERMISSIONS)
         } catch (_: Exception) {
             try {
-                healthConnectPermissionLauncher.launch(HealthConnectHelper.CORE_PERMISSIONS)
+                // Android 14+ 일부 기기에서 READ_EXERCISE_ROUTES 일괄 요청이 거절돼도 활동칼로리·수면·과거기록은 정상 요청
+                val withoutRoute = HealthConnectHelper.ALL_PERMISSIONS - HealthConnectHelper.PERMISSION_READ_EXERCISE_ROUTES
+                healthConnectPermissionLauncher.launch(withoutRoute)
             } catch (_: Exception) {
-                healthHelper.openHealthConnectSettings()
+                try {
+                    healthConnectPermissionLauncher.launch(HealthConnectHelper.CORE_PERMISSIONS)
+                } catch (_: Exception) {
+                    healthHelper.openHealthConnectSettings()
+                }
             }
         }
     }
@@ -693,45 +703,78 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    fun scanSavedGpxFolderAsync(showEmptyToast: Boolean) {
-        val rawUri = getSharedPreferences("rg_native_prefs", MODE_PRIVATE).getString("gpx_folder_uri", null)
+    private fun collectGpxFilesRecursive(
+        treeUri: Uri,
+        parentDocId: String,
+        depth: Int,
+        out: MutableList<Triple<String, String, Long>>
+    ) {
+        if (depth > 3 || out.size >= 80) return
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        val subFolders = mutableListOf<String>()
+        try {
+            contentResolver.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                while (cursor.moveToNext()) {
+                    val cid = if (idIdx >= 0) cursor.getString(idIdx) else null
+                    val cname = if (nameIdx >= 0) cursor.getString(nameIdx) else null
+                    val cmime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else null
+                    val cmod = if (modIdx >= 0) cursor.getLong(modIdx) else 0L
+                    if (cid.isNullOrBlank() || cname.isNullOrBlank()) continue
+                    if (cmime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        if (!cname.startsWith(".")) subFolders.add(cid)
+                    } else {
+                        val lower = cname.lowercase()
+                        if (lower.endsWith(".gpx") || lower.endsWith(".gpx.xml")) {
+                            out.add(Triple(cid, cname, cmod))
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        for (folderId in subFolders) {
+            collectGpxFilesRecursive(treeUri, folderId, depth + 1, out)
+        }
+    }
+
+    fun scanSavedGpxFolderAsync(showEmptyToast: Boolean, onlyNew: Boolean = false) {
+        val prefs = getSharedPreferences("rg_native_prefs", MODE_PRIVATE)
+        val rawUri = prefs.getString("gpx_folder_uri", null)
         if (rawUri.isNullOrBlank()) {
             if (showEmptyToast) Toast.makeText(this, "먼저 삼성헬스 GPX 폴더를 1회 연결해 주세요.", Toast.LENGTH_SHORT).show()
             return
         }
+        val lastScannedMod = if (onlyNew) prefs.getLong("gpx_folder_last_mod", 0L) else 0L
         lifecycleScope.launch {
             try {
                 val treeUri = Uri.parse(rawUri)
-                val parsedList = withContext(Dispatchers.IO) {
+                val (parsedList, newestMod) = withContext(Dispatchers.IO) {
                     val out = mutableListOf<String>()
                     val docId = DocumentsContract.getTreeDocumentId(treeUri)
-                    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
                     val candidates = mutableListOf<Triple<String, String, Long>>()
-                    contentResolver.query(
-                        childrenUri,
-                        arrayOf(
-                            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                            DocumentsContract.Document.COLUMN_LAST_MODIFIED
-                        ),
-                        null,
-                        null,
-                        null
-                    )?.use { cursor ->
-                        val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                        val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                        val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                        while (cursor.moveToNext()) {
-                            val cid = if (idIdx >= 0) cursor.getString(idIdx) else null
-                            val cname = if (nameIdx >= 0) cursor.getString(nameIdx) else null
-                            val cmod = if (modIdx >= 0) cursor.getLong(modIdx) else 0L
-                            if (!cid.isNullOrBlank() && !cname.isNullOrBlank() && cname.lowercase().endsWith(".gpx")) {
-                                candidates.add(Triple(cid, cname, cmod))
-                            }
-                        }
+                    collectGpxFilesRecursive(treeUri, docId, 0, candidates)
+                    val maxMod = candidates.maxOfOrNull { it.third } ?: 0L
+                    val filtered = if (onlyNew && lastScannedMod > 0L) {
+                        candidates.filter { it.third > lastScannedMod }
+                    } else {
+                        candidates
                     }
-                    // 최신 GPX 최대 8개만 자동 스캔 (빠르고 가볍게)
-                    candidates.sortedByDescending { it.third }.take(8).forEach { (cid, cname, _) ->
+                    // 최신 GPX 최대 12개 자동 스캔 (하위 폴더 포함)
+                    filtered.sortedByDescending { it.third }.take(12).forEach { (cid, cname, _) ->
                         try {
                             val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cid)
                             val json = contentResolver.openInputStream(fileUri)?.use { stream ->
@@ -740,10 +783,13 @@ class MainActivity : AppCompatActivity() {
                             if (!json.isNullOrBlank()) out.add(json)
                         } catch (_: Exception) {}
                     }
-                    out
+                    out to maxMod
+                }
+                if (newestMod > 0L) {
+                    prefs.edit().putLong("gpx_folder_last_mod", newestMod).apply()
                 }
                 if (parsedList.isEmpty()) {
-                    if (showEmptyToast) Toast.makeText(this@MainActivity, "연결된 폴더에 GPX 파일이 없습니다.", Toast.LENGTH_SHORT).show()
+                    if (showEmptyToast) Toast.makeText(this@MainActivity, "연결된 폴더(하위 폴더 포함)에 GPX 파일이 없습니다.", Toast.LENGTH_SHORT).show()
                 } else {
                     for (json in parsedList) {
                         dispatchJsCallback("window.onRunnergizerNativeWorkoutJson", json)

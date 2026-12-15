@@ -409,9 +409,10 @@
       const mapped = rawSplits
         .map((sp, idx) => {
           const paceSec = parsePaceToSec(sp.paceSec ?? sp.pace ?? sp.timeSec ?? sp.seconds ?? avgPaceSec);
+          const distKm = sp.distKm != null && Number(sp.distKm) > 0 ? Number(sp.distKm) : 1;
           const hr = Number(sp.hr ?? sp.avgHr ?? sp.heartRate ?? 0) || Math.round((avgHr || 146) - 6 + idx * 2.2);
           const eleDiff = Number(sp.eleDiff ?? 0) || 0;
-          return { km: Number(sp.km ?? idx + 1), paceSec, hr, eleDiff };
+          return { km: Number(sp.km ?? idx + 1), distKm, paceSec, hr, eleDiff };
         })
         .filter((s) => Number.isFinite(s.paceSec));
       if (mapped.length >= 1) return mapped;
@@ -1961,13 +1962,21 @@
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.92)';
-      ctx.font = '800 26px "Pretendard", sans-serif';
-      ctx.fillText('삼성헬스 GPS 경로 불러오기 필요', REEL_W / 2, 540);
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
-      ctx.font = '600 19px "Pretendard", sans-serif';
-      ctx.fillText('삼성헬스 기록 우측 상단 ⋮ → GPX 파일로 경로 공유', REEL_W / 2, 586);
-      ctx.fillText('→ [꿀런] 선택 시 GPS·상승고도가 자동 합쳐져요!', REEL_W / 2, 618);
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.94)';
+      ctx.font = '800 25px "Pretendard", sans-serif';
+      if (w.routeNeedsConsent && w.hcSessionId) {
+        ctx.fillText('헬스 커넥트 GPS 경로 동의 필요', REEL_W / 2, 540);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.92)';
+        ctx.font = '600 18px "Pretendard", sans-serif';
+        ctx.fillText('아래 [GPS 경로 1탭 불러오기]를 누르면', REEL_W / 2, 586);
+        ctx.fillText('GPX 다운로드 없이 바로 지도가 표시돼요!', REEL_W / 2, 618);
+      } else {
+        ctx.fillText('삼성헬스 GPS 경로가 아직 없어요', REEL_W / 2, 540);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.92)';
+        ctx.font = '600 18px "Pretendard", sans-serif';
+        ctx.fillText('① 헬스 커넥트 → 꿀런 → 운동 경로 [항상 허용] 켜기', REEL_W / 2, 586);
+        ctx.fillText('② 또는 삼성헬스 ⋮ → GPX 경로 공유 → [꿀런] 선택', REEL_W / 2, 618);
+      }
       ctx.restore();
     }
 
@@ -2007,13 +2016,16 @@
     let fastestIdx = 0;
     let minPace = Infinity;
     let maxPace = -Infinity;
+    const hasSignificant = displaySplits.some((s) => (s.distKm || 1) >= 0.25);
     displaySplits.forEach((s, i) => {
-      if (s.paceSec < minPace) {
+      const eligible = !hasSignificant || (s.distKm || 1) >= 0.25;
+      if (eligible && s.paceSec < minPace) {
         minPace = s.paceSec;
         fastestIdx = i;
       }
       if (s.paceSec > maxPace) maxPace = s.paceSec;
     });
+    if (!Number.isFinite(minPace)) minPace = displaySplits[0].paceSec;
     const paceSpread = Math.max(15, maxPace - minPace);
 
     const chartX = 42;
@@ -2024,9 +2036,14 @@
     const barW = Math.max(6, Math.min(44, (chartW - gap * (count - 1)) / count));
     const tickStep = count > 24 ? 10 : 5;
 
+    let cumKmCursor = 0;
     displaySplits.forEach((sp, i) => {
+      const segDist = Number(sp.distKm) > 0 ? Number(sp.distKm) : 1;
+      const segStartKm = cumKmCursor;
+      cumKmCursor += segDist;
       const kmThreshold = i + 1;
-      const appearT = clamp((currentDist - (kmThreshold - 0.5)) / 0.55, 0, 1);
+      const appearWindow = Math.max(0.15, segDist * 0.55);
+      const appearT = clamp((currentDist - (segStartKm + segDist * 0.35)) / appearWindow, 0, 1);
       if (appearT <= 0.01) return;
 
       const spring = easeOutCubic(appearT);
@@ -4019,6 +4036,13 @@
         </div>
 
         <div class="rg-sns-actions">
+          ${
+            !hasTrack && w.routeNeedsConsent && w.hcSessionId
+              ? `<button type="button" id="rg-sns-reel-consent-main" class="rg-sns-btn rg-sns-btn-primary" style="grid-column:1/-1;background:linear-gradient(135deg,#10B981,#059669);box-shadow:0 6px 18px rgba(16,185,129,0.28);" data-hc-id="${escapeHtml(w.hcSessionId)}">
+                  헬스 커넥트 GPS 경로 1탭 불러오기
+                </button>`
+              : ''
+          }
           <button type="button" id="rg-sns-reel-play" class="rg-sns-btn rg-sns-btn-outline">
             ${ui.isPlaying ? '일시정지' : '미리보기 재생'}
           </button>
@@ -4705,14 +4729,15 @@
       }
 
       const consentBtn = slot.querySelector('#rg-sns-reel-consent');
-      if (consentBtn) {
-        consentBtn.addEventListener('click', () => {
-          const hcId = consentBtn.getAttribute('data-hc-id');
+      const consentMainBtn = slot.querySelector('#rg-sns-reel-consent-main');
+      [consentBtn, consentMainBtn].filter(Boolean).forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hcId = btn.getAttribute('data-hc-id');
           if (window.RGSyncEngine && typeof window.RGSyncEngine.requestExerciseRoute === 'function') {
             window.RGSyncEngine.requestExerciseRoute(hcId);
           }
         });
-      }
+      });
 
       slot.querySelectorAll('[data-speed]').forEach((btn) => {
         btn.addEventListener('click', () => {
