@@ -211,6 +211,11 @@ img {
   object-position: center 42%;
   display: block;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+}
+.rg-splash-video.is-ready {
+  opacity: 1;
 }
 #screen-splash.has-intro-video .rg-splash-pill {
   background: rgba(11, 15, 23, 0.56);

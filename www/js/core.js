@@ -1970,17 +1970,28 @@
     splash.classList.add('has-intro-video');
 
     vids.forEach(function (v) {
+      v.classList.remove('is-ready');
       v.muted = true;
       v.playsInline = true;
       v.setAttribute('playsinline', '');
       v.setAttribute('webkit-playsinline', '');
     });
 
+    function revealVideo(v) {
+      if (v && !v.classList.contains('is-ready')) {
+        v.classList.add('is-ready');
+      }
+    }
+
     function attachAndPlay(srcUrl) {
       vids.forEach(function (v) {
         v.src = srcUrl;
         v.defaultPlaybackRate = 2.0;
         v.playbackRate = 2.0;
+        v.onplaying = function () { revealVideo(v); };
+        v.ontimeupdate = function () {
+          if (v.currentTime > 0) revealVideo(v);
+        };
         v.onloadedmetadata = function () {
           try {
             v.playbackRate = 2.0;
@@ -1993,6 +2004,7 @@
           if (p && typeof p.then === 'function') {
             p.then(function () {
               try { v.playbackRate = 2.0; } catch (_) {}
+              revealVideo(v);
             }).catch(function () {});
           }
         } catch (_) {}
