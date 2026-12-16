@@ -999,13 +999,13 @@
 
       RG.state.activeTab = tab;
 
-      // Sub-tab switching for plan / gear
+      // Sub-tab switching for plan / gear (카테고리 진입 시 항상 첫 페이지 표시)
       if (tab === 'plan') {
-        var planSub = (subTab === 'races' || subTab === 'weekly') ? subTab : (RG.state.subTabs.plan || 'weekly');
+        var planSub = (subTab === 'races' || subTab === 'weekly') ? subTab : 'weekly';
         RG.state.subTabs.plan = planSub;
         applySubTab('plan', planSub);
       } else if (tab === 'gear') {
-        var gearSub = (subTab === 'shoes' || subTab === 'sync') ? subTab : ((RG.state.subTabs.gear === 'sync') ? 'sync' : 'shoes');
+        var gearSub = (subTab === 'shoes' || subTab === 'sync') ? subTab : 'shoes';
         RG.state.subTabs.gear = gearSub;
         applySubTab('gear', gearSub);
       }
@@ -1023,6 +1023,8 @@
       });
 
       window.scrollTo({ top: 0, behavior: 'instant' });
+      var mainEl = document.querySelector('.rg-main');
+      if (mainEl) mainEl.scrollTop = 0;
       RG.save(true);
       RG.renderAll();
       RG.emit('rg:tab-changed', { tab: tab, subTab: subTab || RG.state.subTabs[tab] || null });
@@ -2118,7 +2120,7 @@
             welcome.classList.add('rg-hidden');
           }, 320);
         }
-        RG.navigate(RG.state.activeTab || 'home');
+        RG.navigate('home');
       });
     }
 
@@ -2200,10 +2202,12 @@
     RG.applyTheme((RG.state && RG.state.theme === 'dark') ? 'dark' : 'light');
     bindShellControls();
 
-    // Ensure correct initial subtabs & active tab
-    applySubTab('plan', (RG.state.subTabs && RG.state.subTabs.plan) || 'weekly');
-    applySubTab('gear', (RG.state.subTabs && RG.state.subTabs.gear === 'sync') ? 'sync' : 'shoes');
-    var initTab = RG.state.activeTab || 'home';
+    // 앱 실행 시 항상 홈 화면과 각 카테고리의 첫 페이지로 시작
+    RG.state.activeTab = 'home';
+    RG.state.subTabs = { plan: 'weekly', gear: 'shoes' };
+    applySubTab('plan', 'weekly');
+    applySubTab('gear', 'shoes');
+    var initTab = 'home';
     document.querySelectorAll('.rg-view').forEach(function (v) {
       v.classList.toggle('is-active', v.id === 'view-' + initTab);
     });

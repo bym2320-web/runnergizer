@@ -4995,6 +4995,7 @@
         if (ui.isRecording) finishRecording();
         stopReelAnimation();
       } else {
+        ui.subMode = 'card';
         render();
       }
     });

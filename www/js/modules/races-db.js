@@ -2538,6 +2538,7 @@
     window.addEventListener('rg:tab-changed', function (e) {
       const detail = (e && e.detail) || {};
       if (detail.tab === 'plan') {
+        ui.viewMode = 'upcoming';
         render();
         const lastMs = store.lastSyncedAt ? Date.parse(store.lastSyncedAt) : 0;
         if (!ui.syncing && (store.feedRaces.length === 0 || !lastMs || Date.now() - lastMs > 3600000)) {

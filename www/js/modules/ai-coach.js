@@ -1995,6 +1995,7 @@
 
     window.addEventListener('rg:tab-changed', function (ev) {
       var tab = ev && ev.detail && ev.detail.tab;
+      if (tab === 'coach') uiState.activeBriefTab = 'good';
       if (tab === 'coach' || tab === 'home') render();
     });
   }
