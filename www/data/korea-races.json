@@ -1,6 +1,6 @@
 {
   "version": "verified-2026.12.16",
-  "updatedAt": "2026-12-16T01:17:56+09:00",
+  "updatedAt": "2026-12-16T19:00:10+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
@@ -2233,7 +2233,7 @@
     },
     {
       "id": "roadrun-42044",
-      "name": "2027 선문대 희망나눔 마라톤",
+      "name": "2027 아산 이봉주 희망나눔 마라톤",
       "date": "2027-05-16",
       "regOpenDate": "2018-04-30",
       "regCloseDate": "2026-12-15",
