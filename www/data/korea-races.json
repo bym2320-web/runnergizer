@@ -1,10 +1,10 @@
 {
-  "version": "verified-2026.12.16",
-  "updatedAt": "2026-12-16T19:00:10+09:00",
+  "version": "verified-2026.12.17",
+  "updatedAt": "2026-12-17T11:54:40+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
-  "count": 110,
+  "count": 113,
   "races": [
     {
       "id": "roadrun-41720",
@@ -2026,6 +2026,30 @@
       "isMajor": false
     },
     {
+      "id": "roadrun-42050",
+      "name": "2027 무안 해안 노을길 걷기 및 마라톤",
+      "date": "2027-04-17",
+      "regOpenDate": "2026-12-16",
+      "regCloseDate": "2027-03-31",
+      "regPeriod": "2026.12.16 ~ 2027.03.31",
+      "month": 4,
+      "region": "호남",
+      "venue": "무안 낙지공원",
+      "organizer": "전국마라톤협회",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "https://mara1080.com/event/8f263431-f721-425d-b16a-e20727c3e11e",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42050",
+      "verified": true,
+      "isMajor": false
+    },
+    {
       "id": "roadrun-41627",
       "name": "제9회 오션뷰 기장바다마라톤",
       "date": "2027-04-18",
@@ -2059,7 +2083,7 @@
       "month": 4,
       "region": "수도권",
       "venue": "세리박 위드 용인",
-      "organizer": "한국장애인문화협회 등",
+      "organizer": "2027나눔레이스 조직위원회",
       "rawCourses": "10km,5km,15km",
       "distances": [
         "10K",
@@ -2091,6 +2115,30 @@
       "url": "http://www.cuk-sports.com/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42021",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42049",
+      "name": "2027 송도이봉주 마라톤",
+      "date": "2027-04-18",
+      "regOpenDate": "2026-12-22",
+      "regCloseDate": "2027-03-19",
+      "regPeriod": "2026.12.22 ~ 2027.03.19",
+      "month": 4,
+      "region": "수도권",
+      "venue": "인천대학교 송도캠퍼스",
+      "organizer": "인천광역시육상연맹",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수예정",
+      "url": "http://runsongdo.co.kr",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42049",
       "verified": true,
       "isMajor": false
     },
@@ -2133,7 +2181,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수예정",
+      "status": "접수중",
       "url": "http://www.phrun.co.kr/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41971",
@@ -2160,6 +2208,28 @@
       "url": "http://run.ksilbo.co.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42043",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42028",
+      "name": "제5회 덕유산 육십령 구천동종주",
+      "date": "2027-05-02",
+      "regOpenDate": "2026-12-08",
+      "regCloseDate": "",
+      "regPeriod": "2026.12.08 ~",
+      "month": 5,
+      "region": "영남",
+      "venue": "육십령휴게소",
+      "organizer": "(사)한국산악마라톤연맹",
+      "rawCourses": "33km",
+      "distances": [
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://koreatrail.net",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42028",
       "verified": true,
       "isMajor": false
     },
