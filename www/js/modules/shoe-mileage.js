@@ -238,6 +238,359 @@
     return shoe.nickname ? main + ' (' + shoe.nickname + ')' : main;
   }
 
+  // ---------- 10개 브랜드 · 모델별 디테일 시그니처 일러스트 엔진 ----------
+  var _shoeSvgSeq = 0;
+
+  function hashShoeModel(str) {
+    var s = String(str || '');
+    var h = 0;
+    for (var i = 0; i < s.length; i++) {
+      h = ((h << 5) - h) + s.charCodeAt(i);
+      h |= 0;
+    }
+    return Math.abs(h);
+  }
+
+  function detectBrandKey(brandStr, modelStr) {
+    var b = (String(brandStr || '') + ' ' + String(modelStr || '')).toLowerCase();
+    if (b.indexOf('나이키') !== -1 || b.indexOf('nike') !== -1 || b.indexOf('알파플라이') !== -1 || b.indexOf('베이퍼') !== -1 || b.indexOf('페가수스') !== -1 || b.indexOf('보메로') !== -1) return 'nike';
+    if (b.indexOf('아디다스') !== -1 || b.indexOf('adidas') !== -1 || b.indexOf('아디오스') !== -1 || b.indexOf('보스턴') !== -1 || b.indexOf('에보') !== -1 || b.indexOf('하이퍼부스트') !== -1) return 'adidas';
+    if (b.indexOf('아식스') !== -1 || b.indexOf('asics') !== -1 || b.indexOf('메타스피드') !== -1 || b.indexOf('슈퍼블라스트') !== -1 || b.indexOf('노바블라스트') !== -1 || b.indexOf('님버스') !== -1 || b.indexOf('카야노') !== -1) return 'asics';
+    if (b.indexOf('호카') !== -1 || b.indexOf('hoka') !== -1 || b.indexOf('클리프톤') !== -1 || b.indexOf('본디') !== -1 || b.indexOf('씨엘로') !== -1 || b.indexOf('마하') !== -1) return 'hoka';
+    if (b.indexOf('뉴발') !== -1 || b.indexOf('new balance') !== -1 || b.indexOf('퓨얼셀') !== -1 || b.indexOf('프레시폼') !== -1 || b.indexOf('1080') !== -1) return 'nb';
+    if (b.indexOf('써코니') !== -1 || b.indexOf('saucony') !== -1 || b.indexOf('엔돌핀') !== -1 || b.indexOf('트라이엄프') !== -1) return 'saucony';
+    if (b.indexOf('온(') !== -1 || b.indexOf('on ') !== -1 || b.indexOf('클라우드') !== -1 || b.trim() === '온' || b.trim() === 'on') return 'on';
+    if (b.indexOf('푸마') !== -1 || b.indexOf('puma') !== -1 || b.indexOf('나이트로') !== -1 || b.indexOf('디비에이트') !== -1) return 'puma';
+    if (b.indexOf('브룩스') !== -1 || b.indexOf('brooks') !== -1 || b.indexOf('하이페리온') !== -1 || b.indexOf('글리세린') !== -1 || b.indexOf('고스트') !== -1) return 'brooks';
+    if (b.indexOf('미즈노') !== -1 || b.indexOf('mizuno') !== -1 || b.indexOf('웨이브') !== -1 || b.indexOf('리벨리온') !== -1) return 'mizuno';
+    return 'generic';
+  }
+
+  function getShoeDesignSpec(shoeLike) {
+    var brand = shoeLike && shoeLike.brand ? String(shoeLike.brand) : '';
+    var model = shoeLike && shoeLike.model ? String(shoeLike.model) : '';
+    var cat = shoeLike && shoeLike.category ? String(shoeLike.category) : '데일리';
+    var bk = detectBrandKey(brand, model);
+    var ml = model.toLowerCase();
+    var h = hashShoeModel(brand + '|' + model);
+
+    var brandEnMap = {
+      nike: 'NIKE', adidas: 'ADIDAS', asics: 'ASICS', hoka: 'HOKA', nb: 'NEW BALANCE',
+      saucony: 'SAUCONY', on: 'ON RUNNING', puma: 'PUMA', brooks: 'BROOKS', mizuno: 'MIZUNO', generic: 'RUNNING'
+    };
+
+    var isCarbon = cat.indexOf('카본') !== -1 || cat.indexOf('레이싱') !== -1;
+    var isMax = cat.indexOf('맥스') !== -1;
+
+    // 브랜드 + 대표 모델별 정교한 컬러웨이 팔레트
+    var palettesByBrand = {
+      nike: [
+        { upper1: '#FFFFFF', upper2: '#E2E8F0', sole1: '#F8FAFC', sole2: '#CBD5E1', accent: '#FC4C02', accent2: '#BEF264', outsole: '#0F172A', glow: 'rgba(252,76,2,0.30)' },
+        { upper1: '#ECFCCB', upper2: '#BEF264', sole1: '#FFFFFF', sole2: '#E2E8F0', accent: '#0F172A', accent2: '#FC4C02', outsole: '#111827', glow: 'rgba(190,242,100,0.28)' },
+        { upper1: '#F8FAFC', upper2: '#DBEAFE', sole1: '#FFFFFF', sole2: '#CBD5E1', accent: '#2563EB', accent2: '#F97316', outsole: '#0F172A', glow: 'rgba(59,130,246,0.28)' },
+        { upper1: '#1E293B', upper2: '#0F172A', sole1: '#F8FAFC', sole2: '#CBD5E1', accent: '#FB7185', accent2: '#38BDF8', outsole: '#020617', glow: 'rgba(251,113,133,0.26)' }
+      ],
+      adidas: [
+        { upper1: '#FFFFFF', upper2: '#E5E7EB', sole1: '#F8FAFC', sole2: '#D1D5DB', accent: '#111827', accent2: '#EF4444', outsole: '#090D16', glow: 'rgba(239,68,68,0.28)' },
+        { upper1: '#0F172A', upper2: '#1E293B', sole1: '#FFFFFF', sole2: '#CBD5E1', accent: '#FC4C02', accent2: '#FACC15', outsole: '#020617', glow: 'rgba(252,76,2,0.30)' },
+        { upper1: '#F8FAFC', upper2: '#E0F2FE', sole1: '#FFFFFF', sole2: '#BAE6FD', accent: '#0284C7', accent2: '#A3E635', outsole: '#0F172A', glow: 'rgba(14,165,233,0.26)' }
+      ],
+      asics: [
+        { upper1: '#FAF8F5', upper2: '#E7E5E4', sole1: '#F5F5F4', sole2: '#D6D3D1', accent: '#FC4C02', accent2: '#2DD4BF', outsole: '#1C1917', glow: 'rgba(45,212,191,0.26)' },
+        { upper1: '#DC2626', upper2: '#991B1B', sole1: '#FFFFFF', sole2: '#E5E7EB', accent: '#FFFFFF', accent2: '#FACC15', outsole: '#111827', glow: 'rgba(239,68,68,0.32)' },
+        { upper1: '#1E3A8A', upper2: '#172554', sole1: '#F8FAFC', sole2: '#CBD5E1', accent: '#38BDF8', accent2: '#F97316', outsole: '#0F172A', glow: 'rgba(56,189,248,0.28)' }
+      ],
+      hoka: [
+        { upper1: '#0EA5E9', upper2: '#0369A1', sole1: '#FFFFFF', sole2: '#E0F2FE', accent: '#F97316', accent2: '#38BDF8', outsole: '#0F172A', glow: 'rgba(14,165,233,0.30)' },
+        { upper1: '#F8FAFC', upper2: '#E2E8F0', sole1: '#FEF08A', sole2: '#FACC15', accent: '#0F172A', accent2: '#FC4C02', outsole: '#111827', glow: 'rgba(250,204,21,0.28)' },
+        { upper1: '#1E293B', upper2: '#0F172A', sole1: '#2DD4BF', sole2: '#0D9488', accent: '#F97316', accent2: '#FFFFFF', outsole: '#020617', glow: 'rgba(45,212,191,0.28)' }
+      ],
+      nb: [
+        { upper1: '#F8FAFC', upper2: '#E2E8F0', sole1: '#FFFFFF', sole2: '#CBD5E1', accent: '#FC4C02', accent2: '#7C3AED', outsole: '#0F172A', glow: 'rgba(124,58,237,0.26)' },
+        { upper1: '#E2E8F0', upper2: '#94A3B8', sole1: '#F8FAFC', sole2: '#CBD5E1', accent: '#1E3A8A', accent2: '#38BDF8', outsole: '#0F172A', glow: 'rgba(56,189,248,0.24)' },
+        { upper1: '#111827', upper2: '#1F2937', sole1: '#ECFEFF', sole2: '#A5F3FC', accent: '#A3E635', accent2: '#22D3EE', outsole: '#020617', glow: 'rgba(163,230,53,0.28)' }
+      ],
+      saucony: [
+        { upper1: '#FFFFFF', upper2: '#FEF9C3', sole1: '#FFFFFF', sole2: '#E2E8F0', accent: '#EF4444', accent2: '#FACC15', outsole: '#111827', glow: 'rgba(250,204,21,0.28)' },
+        { upper1: '#F8FAFC', upper2: '#CCFBF1', sole1: '#FFFFFF', sole2: '#CBD5E1', accent: '#FC4C02', accent2: '#14B8A6', outsole: '#0F172A', glow: 'rgba(20,184,166,0.26)' }
+      ],
+      on: [
+        { upper1: '#1E293B', upper2: '#0F172A', sole1: '#E2E8F0', sole2: '#CBD5E1', accent: '#38BDF8', accent2: '#BEF264', outsole: '#020617', glow: 'rgba(56,189,248,0.28)' },
+        { upper1: '#FFFFFF', upper2: '#E5E7EB', sole1: '#F8FAFC', sole2: '#CBD5E1', accent: '#FC4C02', accent2: '#111827', outsole: '#0F172A', glow: 'rgba(252,76,2,0.28)' }
+      ],
+      puma: [
+        { upper1: '#FC4C02', upper2: '#C2410C', sole1: '#111827', sole2: '#090D16', accent: '#BEF264', accent2: '#FFFFFF', outsole: '#020617', glow: 'rgba(252,76,2,0.34)' },
+        { upper1: '#FFFFFF', upper2: '#E2E8F0', sole1: '#F8FAFC', sole2: '#CBD5E1', accent: '#E11D48', accent2: '#111827', outsole: '#0F172A', glow: 'rgba(225,29,72,0.28)' }
+      ],
+      brooks: [
+        { upper1: '#F8FAFC', upper2: '#DBEAFE', sole1: '#FFFFFF', sole2: '#CBD5E1', accent: '#2563EB', accent2: '#FC4C02', outsole: '#0F172A', glow: 'rgba(37,99,235,0.28)' },
+        { upper1: '#1E293B', upper2: '#0F172A', sole1: '#F8FAFC', sole2: '#CBD5E1', accent: '#38BDF8', accent2: '#FB923C', outsole: '#020617', glow: 'rgba(56,189,248,0.26)' }
+      ],
+      mizuno: [
+        { upper1: '#FFFFFF', upper2: '#E2E8F0', sole1: '#F8FAFC', sole2: '#CBD5E1', accent: '#1D4ED8', accent2: '#EF4444', outsole: '#0F172A', glow: 'rgba(29,78,216,0.28)' },
+        { upper1: '#0F172A', upper2: '#1E293B', sole1: '#FFFFFF', sole2: '#CBD5E1', accent: '#22C55E', accent2: '#38BDF8', outsole: '#020617', glow: 'rgba(34,197,94,0.28)' }
+      ],
+      generic: [
+        { upper1: '#FFFFFF', upper2: '#E2E8F0', sole1: '#F8FAFC', sole2: '#CBD5E1', accent: '#FC4C02', accent2: '#FF9F1C', outsole: '#0F172A', glow: 'rgba(252,76,2,0.28)' }
+      ]
+    };
+
+    var list = palettesByBrand[bk] || palettesByBrand.generic;
+    var pIdx = h % list.length;
+    // 대표 인기 모델 시그니처 컬러 우선 매칭
+    if (bk === 'nike' && ml.indexOf('알파플라이') !== -1) pIdx = 0;
+    else if (bk === 'nike' && ml.indexOf('베이퍼플라이') !== -1) pIdx = 1;
+    else if (bk === 'asics' && ml.indexOf('슈퍼블라스트') !== -1) pIdx = 0;
+    else if (bk === 'asics' && ml.indexOf('메타스피드') !== -1) pIdx = 1;
+    else if (bk === 'adidas' && ml.indexOf('아디오스') !== -1) pIdx = 0;
+    else if (bk === 'adidas' && ml.indexOf('하이퍼부스트') !== -1) pIdx = 1;
+    else if (bk === 'on' && ml.indexOf('클라우드붐') !== -1) pIdx = 1;
+    else if (bk === 'on' && ml.indexOf('클라우드몬스터') !== -1) pIdx = 0;
+    else if (bk === 'hoka' && ml.indexOf('씨엘로') !== -1) pIdx = 1;
+    else if (bk === 'hoka' && ml.indexOf('본디') !== -1) pIdx = 2;
+
+    return {
+      brandKey: bk,
+      brandEn: brandEnMap[bk] || (brand ? brand.toUpperCase() : 'RUNNING'),
+      isCarbon: isCarbon,
+      isMax: isMax,
+      palette: list[pIdx]
+    };
+  }
+
+  function renderDetailedShoeSvg(shoeLike, forcedAccent) {
+    var spec = getShoeDesignSpec(shoeLike);
+    var p = spec.palette;
+    var bk = spec.brandKey;
+    var acc = forcedAccent || p.accent;
+    var acc2 = forcedAccent ? '#FDE047' : p.accent2;
+    var uid = 'rgsh' + (++_shoeSvgSeq);
+    var soleDepth = spec.isMax ? 7 : (spec.isCarbon ? 3 : 0);
+    var tailX = spec.isCarbon ? 12 : 22;
+
+    // 1. 브랜드별 미드솔 테크 디테일
+    var midsoleTech = '';
+    if (bk === 'nike') {
+      if (spec.isCarbon) {
+        // 카본 플레이트 창 + 전족부 듀얼 에어 줌 포드(입체 유리광택 + 내부 필라멘트)
+        midsoleTech = [
+          '<path d="M98 92 Q 134 86 164 102 L 146 109 Q 120 98 94 100 Z" fill="#111827" stroke="#475569" stroke-width="1"/>',
+          '<path d="M108 95 L 116 100 M120 93 L 128 99 M132 94 L 140 101" stroke="#64748B" stroke-width="1.2" opacity="0.7"/>',
+          '<rect x="160" y="96" width="35" height="15" rx="7.5" fill="' + acc2 + '" stroke="#1E293B" stroke-width="1.6"/>',
+          '<path d="M167 99 V 108 M174 99 V 108 M181 99 V 108 M188 99 V 108" stroke="rgba(15,23,42,0.35)" stroke-width="1.3"/>',
+          '<rect x="165" y="98.5" width="24" height="3.2" rx="1.6" fill="#FFFFFF" opacity="0.65"/>',
+          '<rect x="199" y="94" width="32" height="15" rx="7.5" fill="' + acc + '" stroke="#1E293B" stroke-width="1.6"/>',
+          '<path d="M206 97 V 106 M213 97 V 106 M220 97 V 106 M226 97 V 106" stroke="rgba(15,23,42,0.35)" stroke-width="1.3"/>',
+          '<rect x="204" y="96.5" width="21" height="3.2" rx="1.6" fill="#FFFFFF" opacity="0.6"/>'
+        ].join('');
+      } else {
+        midsoleTech = [
+          '<path d="M40 96 C 102 104, 186 104, 244 88" stroke="' + acc + '" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>',
+          '<path d="M56 104 Q 140 112 226 98" stroke="rgba(15,23,42,0.16)" stroke-width="2" stroke-dasharray="10 6"/>'
+        ].join('');
+      }
+    } else if (bk === 'adidas') {
+      // 에너지로드 하단 라인 + 각진 라이트스트라이크 프로 컷아웃
+      midsoleTech = [
+        '<path d="M36 97 L 116 105 L 154 98 L 242 84" stroke="' + acc2 + '" stroke-width="3.2" stroke-linecap="round" opacity="0.9"/>',
+        '<path d="M104 94 L 136 90 L 148 97 L 112 102 Z" fill="rgba(15,23,42,0.14)"/>',
+        '<path d="M174 92 L 218 86 L 222 93 L 178 98 Z" fill="rgba(15,23,42,0.14)"/>'
+      ].join('');
+    } else if (bk === 'asics') {
+      // 트램펄린 기하학 2단 웨이브 컷아웃 미드솔
+      midsoleTech = [
+        '<path d="M28 84 C 92 98, 182 99, 256 80 L 250 92 C 180 108, 92 108, 34 94 Z" fill="' + acc2 + '" opacity="0.92"/>',
+        '<path d="M108 87 C 160 95, 214 93, 254 80 L 250 74 C 208 84, 158 86, 108 80 Z" fill="' + acc + '"/>',
+        '<path d="M46 101 L 68 95 L 86 103 L 112 97 L 136 105 L 166 98 L 194 103 L 222 94" stroke="rgba(15,23,42,0.22)" stroke-width="2" fill="none" stroke-linejoin="round"/>'
+      ].join('');
+    } else if (bk === 'hoka') {
+      // 초고스택 메타로커 듀얼 웨이브 + 액티브 풋프레임
+      midsoleTech = [
+        '<path d="M24 88 C 86 104, 186 104, 256 84 L 248 98 C 182 114, 86 114, 32 100 Z" fill="' + acc2 + '" opacity="0.88"/>',
+        '<path d="M44 82 Q 112 96 184 90" stroke="' + acc + '" stroke-width="4" stroke-linecap="round"/>',
+        '<path d="M52 107 L 72 100 M92 109 L 112 102 M138 110 L 156 103 M184 107 L 200 100" stroke="rgba(15,23,42,0.18)" stroke-width="2.5" stroke-linecap="round"/>'
+      ].join('');
+    } else if (bk === 'nb') {
+      // 프레시폼 육각형(허니콤) 쿠션 음각 패턴
+      var hexes = '';
+      var hxList = [48, 72, 96, 120, 144, 168, 192, 214];
+      for (var hi = 0; hi < hxList.length; hi++) {
+        var hx = hxList[hi];
+        var hy = 97 + (hi % 2 === 0 ? 1 : -2);
+        hexes += '<polygon points="' + (hx - 7) + ',' + hy + ' ' + (hx - 3) + ',' + (hy - 5) + ' ' + (hx + 4) + ',' + (hy - 5) + ' ' + (hx + 8) + ',' + hy + ' ' + (hx + 4) + ',' + (hy + 5) + ' ' + (hx - 3) + ',' + (hy + 5) + '" fill="rgba(15,23,42,0.14)" stroke="' + acc2 + '" stroke-width="1" opacity="0.85"/>';
+      }
+      midsoleTech = hexes;
+    } else if (bk === 'saucony') {
+      // 스피드롤 아치 + PWRRUN PB 비즈 폼 텍스처
+      midsoleTech = [
+        '<path d="M36 92 C 96 102, 178 102, 248 84" stroke="' + acc2 + '" stroke-width="4" stroke-linecap="round"/>',
+        '<circle cx="56" cy="102" r="2.2" fill="rgba(15,23,42,0.18)"/><circle cx="68" cy="104" r="2" fill="rgba(15,23,42,0.16)"/><circle cx="82" cy="102" r="2.4" fill="rgba(15,23,42,0.18)"/><circle cx="96" cy="105" r="2" fill="rgba(15,23,42,0.16)"/><circle cx="112" cy="103" r="2.3" fill="rgba(15,23,42,0.18)"/><circle cx="128" cy="105" r="2.2" fill="rgba(15,23,42,0.16)"/><circle cx="146" cy="104" r="2.3" fill="rgba(15,23,42,0.18)"/><circle cx="164" cy="104" r="2.1" fill="rgba(15,23,42,0.16)"/><circle cx="182" cy="102" r="2.2" fill="rgba(15,23,42,0.18)"/><circle cx="202" cy="99" r="2" fill="rgba(15,23,42,0.16)"/>'
+      ].join('');
+    } else if (bk === 'on') {
+      // 클라우드텍 입체 중공 구멍 6개 + 스피드보드 플레이트 라인
+      var pods = '<path d="M32 88 C 96 95, 184 95, 250 83" stroke="' + acc + '" stroke-width="3" stroke-linecap="round"/>';
+      var pxList = [44, 75, 106, 137, 168, 199];
+      for (var pi = 0; pi < pxList.length; pi++) {
+        var px = pxList[pi];
+        var py = 96 + (pi === 2 || pi === 3 ? 2 : 0);
+        pods += '<rect x="' + px + '" y="' + py + '" width="23" height="13" rx="6.5" fill="#090D16" stroke="rgba(148,163,184,0.45)" stroke-width="1.3"/>';
+        pods += '<path d="M' + (px + 4) + ' ' + (py + 10.5) + ' H ' + (px + 19) + '" stroke="' + acc2 + '" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/>';
+      }
+      midsoleTech = pods;
+    } else if (bk === 'puma') {
+      // 나이트로 2단 + 뒤꿈치 카본 스포일러
+      midsoleTech = [
+        '<path d="M16 90 L 42 88 L 36 104 L 18 102 Z" fill="' + acc + '"/>',
+        '<path d="M44 96 C 106 106, 186 105, 246 86" stroke="' + acc + '" stroke-width="4" stroke-linecap="round"/>',
+        '<path d="M112 98 Q 164 102 214 92" stroke="' + acc2 + '" stroke-width="2" stroke-dasharray="6 5"/>'
+      ].join('');
+    } else if (bk === 'mizuno') {
+      // 시그니처 미즈노 웨이브 물결 플레이트 리본!
+      midsoleTech = [
+        '<path d="M32 95 C 58 84, 78 106, 108 94 C 138 82, 162 104, 196 92 C 218 84, 236 88, 252 82" stroke="' + acc + '" stroke-width="5.5" fill="none" stroke-linecap="round"/>',
+        '<path d="M32 95 C 58 84, 78 106, 108 94 C 138 82, 162 104, 196 92 C 218 84, 236 88, 252 82" stroke="' + acc2 + '" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.85"/>'
+      ].join('');
+    } else {
+      midsoleTech = '<path d="M38 96 C 104 106, 186 105, 246 87" stroke="' + acc + '" stroke-width="3.5" stroke-linecap="round"/>';
+    }
+
+    // 2. 브랜드별 어퍼 시그니처 사이드 그래픽
+    var upperGraphic = '';
+    if (bk === 'nike') {
+      upperGraphic = [
+        '<path d="M84 64 Q 134 79 208 65 Q 142 88 80 74 Q 72 70 84 64 Z" fill="' + acc + '"/>',
+        '<path d="M44 48 L 70 78" stroke="' + acc2 + '" stroke-width="3.5" stroke-linecap="round" opacity="0.9"/>'
+      ].join('');
+    } else if (bk === 'adidas') {
+      upperGraphic = [
+        '<path d="M110 44 L 88 88" stroke="' + acc + '" stroke-width="8.5" stroke-linecap="round"/>',
+        '<path d="M129 47 L 107 90" stroke="' + acc + '" stroke-width="8.5" stroke-linecap="round"/>',
+        '<path d="M148 50 L 126 91" stroke="' + acc + '" stroke-width="8.5" stroke-linecap="round"/>',
+        '<path d="M111 45 L 90 87" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>'
+      ].join('');
+    } else if (bk === 'asics') {
+      upperGraphic = [
+        '<path d="M92 50 Q 126 62 162 56 M102 62 Q 138 72 178 64" stroke="' + acc + '" stroke-width="4" stroke-linecap="round" fill="none"/>',
+        '<path d="M114 45 L 98 76 M136 48 L 120 78" stroke="' + acc2 + '" stroke-width="4" stroke-linecap="round"/>'
+      ].join('');
+    } else if (bk === 'hoka') {
+      upperGraphic = [
+        '<path d="M72 56 Q 132 72 204 60" stroke="' + acc + '" stroke-width="5.5" stroke-linecap="round" fill="none"/>',
+        '<path d="M82 48 Q 128 60 176 54" stroke="' + acc2 + '" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.85"/>'
+      ].join('');
+    } else if (bk === 'nb') {
+      upperGraphic = [
+        '<path d="M98 76 L 108 48 L 130 76 L 140 48" stroke="' + acc + '" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+        '<path d="M98 76 L 108 48 L 130 76 L 140 48" stroke="' + acc2 + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+      ].join('');
+    } else if (bk === 'saucony') {
+      upperGraphic = [
+        '<path d="M74 62 C 110 46, 152 74, 198 60" stroke="' + acc + '" stroke-width="5.5" stroke-linecap="round" fill="none"/>',
+        '<circle cx="114" cy="59" r="3" fill="#FFFFFF"/><circle cx="128" cy="61" r="3" fill="#FFFFFF"/><circle cx="142" cy="63" r="3" fill="#FFFFFF"/>'
+      ].join('');
+    } else if (bk === 'on') {
+      upperGraphic = [
+        '<path d="M68 58 L 178 72" stroke="' + acc + '" stroke-width="3.5" stroke-linecap="round"/>',
+        '<path d="M52 44 H 60 M56 40 V 48" stroke="#EF4444" stroke-width="2.4" stroke-linecap="round"/>',
+        '<circle cx="118" cy="61" r="7.5" stroke="' + acc2 + '" stroke-width="2.6" fill="none"/>'
+      ].join('');
+    } else if (bk === 'puma') {
+      upperGraphic = '<path d="M74 52 C 102 68, 154 78, 212 66 C 166 84, 108 78, 72 62 Z" fill="' + acc + '"/>';
+    } else if (bk === 'brooks') {
+      upperGraphic = [
+        '<path d="M96 52 L 122 63 L 94 74" stroke="' + acc + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+        '<path d="M122 54 L 148 64 L 120 75" stroke="' + acc2 + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+      ].join('');
+    } else if (bk === 'mizuno') {
+      upperGraphic = '<path d="M84 56 Q 124 44 166 64 Q 130 62 92 74 Q 116 62 84 56 Z" fill="' + acc + '"/>';
+    } else {
+      upperGraphic = '<path d="M84 58 L 186 70" stroke="' + acc + '" stroke-width="5" stroke-linecap="round"/>';
+    }
+
+    return [
+      '<svg viewBox="0 0 280 138" fill="none" xmlns="http://www.w3.org/2000/svg">',
+      '  <defs>',
+      '    <radialGradient id="' + uid + '_glow" cx="50%" cy="55%" r="50%">',
+      '      <stop offset="0%" stop-color="' + p.glow + '"/>',
+      '      <stop offset="100%" stop-color="rgba(0,0,0,0)"/>',
+      '    </radialGradient>',
+      '    <linearGradient id="' + uid + '_up" x1="30" y1="22" x2="230" y2="95" gradientUnits="userSpaceOnUse">',
+      '      <stop offset="0%" stop-color="' + p.upper1 + '"/>',
+      '      <stop offset="100%" stop-color="' + p.upper2 + '"/>',
+      '    </linearGradient>',
+      '    <linearGradient id="' + uid + '_sole" x1="20" y1="74" x2="250" y2="118" gradientUnits="userSpaceOnUse">',
+      '      <stop offset="0%" stop-color="' + p.sole1 + '"/>',
+      '      <stop offset="100%" stop-color="' + p.sole2 + '"/>',
+      '    </linearGradient>',
+      '  </defs>',
+      '  <ellipse cx="144" cy="76" rx="126" ry="54" fill="url(#' + uid + '_glow)"/>',
+      '  <ellipse cx="144" cy="126" rx="108" ry="7.5" fill="#000000" opacity="0.48"/>',
+      '  <!-- 힐 풀탭 & 텅(설포) -->',
+      '  <path d="M54 34 L 44 22 C 42 19, 47 16, 51 19 L 64 31 Z" fill="' + acc + '"/>',
+      '  <path d="M116 32 C 122 18, 134 14, 144 22 L 154 36 L 118 42 Z" fill="' + p.upper2 + '" stroke="rgba(15,23,42,0.22)" stroke-width="1.5"/>',
+      '  <!-- 메인 어퍼 실루엣 -->',
+      '  <path d="M32 82 C 42 60, 50 34, 64 28 C 76 23, 86 42, 108 43 C 122 33, 130 24, 140 28 C 166 48, 206 54, 248 64 C 260 67, 260 79, 244 84 C 186 95, 104 93, 32 82 Z" fill="url(#' + uid + '_up)" stroke="rgba(15,23,42,0.28)" stroke-width="1.8"/>',
+      '  <!-- 힐 카운터 몰딩 & 칼라 패딩 -->',
+      '  <path d="M36 80 C 44 62, 52 44, 66 42 C 74 44, 78 58, 72 84 Z" fill="rgba(15,23,42,0.10)"/>',
+      '  <path d="M58 31 C 70 43, 88 49, 110 44" stroke="' + acc + '" stroke-width="5.2" stroke-linecap="round"/>',
+      '  <!-- 엔지니어드 메쉬 통기구 디테일 -->',
+      '  <g fill="rgba(15,23,42,0.18)">',
+      '    <circle cx="176" cy="58" r="1.4"/><circle cx="185" cy="60" r="1.4"/><circle cx="194" cy="62" r="1.4"/><circle cx="203" cy="64" r="1.4"/>',
+      '    <circle cx="180" cy="65" r="1.4"/><circle cx="189" cy="67" r="1.4"/><circle cx="198" cy="68" r="1.4"/><circle cx="207" cy="70" r="1.4"/>',
+      '    <circle cx="218" cy="68" r="1.3"/><circle cx="226" cy="70" r="1.3"/><circle cx="234" cy="71" r="1.3"/>',
+      '  </g>',
+      '  <!-- 토캡 보강 오버레이 -->',
+      '  <path d="M214 60 C 232 62, 246 65, 254 71 C 254 78, 244 82, 224 84 C 228 74, 224 65, 214 60 Z" fill="rgba(15,23,42,0.09)"/>',
+      '  <!-- 신발끈 & 아일릿 -->',
+      '  <path d="M134 30 L 188 55" stroke="rgba(15,23,42,0.22)" stroke-width="5" stroke-linecap="round"/>',
+      '  <g stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round">',
+      '    <path d="M138 30 L 146 37"/><path d="M148 35 L 156 42"/><path d="M158 40 L 166 47"/><path d="M168 45 L 176 52"/><path d="M178 49 L 186 56"/>',
+      '  </g>',
+      '  <g stroke="' + acc + '" stroke-width="1.4" stroke-linecap="round">',
+      '    <path d="M140 31 L 147 36"/><path d="M150 36 L 157 41"/><path d="M160 41 L 167 46"/><path d="M170 46 L 177 51"/>',
+      '  </g>',
+      '  <!-- 브랜드 시그니처 어퍼 그래픽 -->',
+      upperGraphic,
+      '  <!-- 입체 고스택 미드솔 -->',
+      '  <path d="M' + tailX + ' 82 C 62 92, 166 96, 258 74 C 263 92, 246 ' + (112 + soleDepth) + ', 206 ' + (114 + soleDepth) + ' L 44 ' + (114 + soleDepth) + ' C 20 ' + (114 + soleDepth) + ', 10 96, ' + tailX + ' 82 Z" fill="url(#' + uid + '_sole)" stroke="rgba(15,23,42,0.22)" stroke-width="1.5"/>',
+      '  <!-- 미드솔 상단 빛 반사 하이라이트 -->',
+      '  <path d="M30 85 C 94 95, 182 95, 250 78" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.6"/>',
+      '  <!-- 브랜드별 미드솔 테크 디테일 -->',
+      midsoleTech,
+      '  <!-- 아웃솔 고무 트레드 -->',
+      '  <path d="M40 ' + (113 + soleDepth) + ' Q 130 ' + (117 + soleDepth) + ' 216 ' + (111 + soleDepth) + ' Q 244 ' + (105 + soleDepth) + ' 256 ' + (88 + Math.round(soleDepth * 0.4)) + '" stroke="' + p.outsole + '" stroke-width="4.5" stroke-linecap="round" fill="none"/>',
+      '</svg>'
+    ].join('');
+  }
+
+  function compressShoePhotoFile(file, callback) {
+    if (!file || typeof callback !== 'function') return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var maxW = 540;
+          var maxH = 380;
+          var ratio = Math.min(1, maxW / img.width, maxH / img.height);
+          var tw = Math.max(120, Math.round(img.width * ratio));
+          var th = Math.max(90, Math.round(img.height * ratio));
+          var cv = document.createElement('canvas');
+          cv.width = tw;
+          cv.height = th;
+          var cx = cv.getContext('2d');
+          cx.drawImage(img, 0, 0, tw, th);
+          var dataUrl = cv.toDataURL('image/jpeg', 0.78);
+          callback(dataUrl, img);
+        } catch (_) {
+          callback(reader.result, img);
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   function getWeightAdjustment() {
     var R = rg();
     var w = Number(R && R.state && R.state.profile ? R.state.profile.weight : 0);
@@ -591,6 +944,41 @@
       '.rg-sh-seg-btn{border:none;background:transparent;padding:9px 10px;border-radius:10px;font-size:13px;font-weight:700;color:var(--rg-muted,#6B7280);cursor:pointer;transition:all .15s ease;}',
       '.rg-sh-seg-btn.active{background:var(--rg-surface,#ffffff);color:var(--rg-orange,#FC4C02);box-shadow:0 2px 8px rgba(0,0,0,0.06);}',
       '.rg-sh-list{display:flex;flex-direction:column;gap:12px;}',
+      '.rg-sh-closet-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px var(--rg-page-x,16px) 22px;background:var(--rg-surface,transparent);}',
+      '.rg-sh-showcase{position:relative;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(158deg,#0F172A 0%,#1E293B 100%);border:1.5px solid rgba(255,255,255,0.12);border-radius:20px;padding:11px;color:#FFFFFF;overflow:hidden;box-shadow:0 8px 20px rgba(15,23,42,0.16);}',
+      '.rg-sh-showcase.is-default{border-color:rgba(252,76,2,0.75);box-shadow:0 8px 22px rgba(252,76,2,0.2);}',
+      '.rg-sh-showcase.is-retired{background:linear-gradient(158deg,#211708 0%,#0F172A 100%);border-color:rgba(250,204,21,0.75);}',
+      '.rg-sh-sc-top{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:6px;}',
+      '.rg-sh-sc-pill{font-size:9.5px;font-weight:800;padding:2.5px 6px;border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:72%;}',
+      '.rg-sh-sc-pill.def{background:#FC4C02;color:#FFFFFF;}',
+      '.rg-sh-sc-pill.ret{background:#FACC15;color:#111827;}',
+      '.rg-sh-sc-pill.cat{background:rgba(255,255,255,0.12);color:rgba(255,255,255,0.9);}',
+      '.rg-sh-sc-pct{font-size:12px;font-weight:900;font-variant-numeric:tabular-nums;}',
+      '.rg-sh-sc-stage{position:relative;width:100%;height:88px;border-radius:13px;background:rgba(2,6,23,0.52);border:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:8px;cursor:pointer;}',
+      '.rg-sh-sc-stage img.rg-sh-photo{width:100%;height:100%;object-fit:cover;display:block;}',
+      '.rg-sh-sc-stage svg{width:94%;height:94%;display:block;}',
+      '.rg-sh-sc-brand{font-size:9.5px;font-weight:800;letter-spacing:0.06em;color:rgba(255,255,255,0.55);text-transform:uppercase;line-height:1.1;}',
+      '.rg-sh-sc-model{font-size:13px;font-weight:900;color:#FFFFFF;line-height:1.25;margin:2px 0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:32px;}',
+      '.rg-sh-sc-km{display:flex;align-items:baseline;justify-content:space-between;gap:4px;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;margin-bottom:5px;}',
+      '.rg-sh-sc-km-cur{color:#FFFFFF;font-size:13px;font-weight:900;}',
+      '.rg-sh-sc-km-max{color:rgba(255,255,255,0.55);font-size:10px;font-weight:700;}',
+      '.rg-sh-sc-bar{width:100%;height:6px;border-radius:999px;background:rgba(255,255,255,0.14);overflow:hidden;margin-bottom:6px;}',
+      '.rg-sh-sc-bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#FC4C02,#FF9F1C);}',
+      '.rg-sh-sc-bar-fill.warn{background:linear-gradient(90deg,#F59E0B,#FDE047);}',
+      '.rg-sh-sc-bar-fill.danger{background:linear-gradient(90deg,#EF4444,#F97316);}',
+      '.rg-sh-sc-meta{font-size:10px;color:rgba(255,255,255,0.62);font-weight:600;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+      '.rg-sh-sc-btns{display:grid;grid-template-columns:1.25fr 1fr;gap:5px;}',
+      '.rg-sh-sc-btn{border:none;border-radius:9px;padding:7px 4px;font-size:11px;font-weight:800;cursor:pointer;text-align:center;white-space:nowrap;}',
+      '.rg-sh-sc-btn.share{background:#FC4C02;color:#FFFFFF;}',
+      '.rg-sh-sc-btn.share.ret{background:#D97706;color:#FFFFFF;}',
+      '.rg-sh-sc-btn.manage{background:rgba(255,255,255,0.12);color:#FFFFFF;}',
+      '.rg-sh-thumb-box{width:76px;height:52px;border-radius:11px;background:linear-gradient(145deg,#0F172A,#1E293B);border:1px solid rgba(15,23,42,0.12);display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;}',
+      '.rg-sh-thumb-box svg{width:92%;height:92%;display:block;}',
+      '.rg-sh-thumb-box img{width:100%;height:100%;object-fit:cover;display:block;}',
+      '.rg-sh-preview-hero{background:linear-gradient(155deg,#0F172A,#1E293B);border-radius:16px;padding:12px;color:#FFFFFF;display:flex;flex-direction:column;gap:8px;}',
+      '.rg-sh-preview-hero-stage{width:100%;height:112px;border-radius:12px;background:rgba(2,6,23,0.48);border:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;overflow:hidden;}',
+      '.rg-sh-preview-hero-stage svg{width:84%;height:92%;display:block;}',
+      '.rg-sh-preview-hero-stage img{width:100%;height:100%;object-fit:cover;display:block;}',
       '.rg-sh-card{background:var(--rg-surface,#ffffff);border:1px solid var(--rg-border-soft,rgba(15,23,42,0.08));border-radius:18px;padding:15px;box-shadow:var(--rg-shadow-sm,0 4px 14px rgba(15,23,42,0.04));}',
       '.rg-sh-card.is-default{border-color:rgba(252,76,2,0.45);box-shadow:0 6px 20px rgba(252,76,2,0.09);}',
       '.rg-sh-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;}',
@@ -754,80 +1142,61 @@
       return (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0);
     });
 
-    var out = ['<div class="rg-sh-list">'];
+    var out = ['<div class="rg-sh-closet-grid">'];
     for (var i = 0; i < sorted.length; i++) {
       var s = sorted[i];
       var life = getEffectiveLife(s);
-      var baseLife = getBaseLife(s);
       var cur = round1(s.currentMileage);
       var rem = round1(Math.max(0, life - cur));
       var pct = life > 0 ? Math.round((cur / life) * 100) : 0;
       var barPct = Math.min(100, Math.max(0, pct));
-      var statusTone = pct >= 100 ? 'danger' : (pct >= 85 ? 'warn' : '');
+      var isRetired = pct >= 100;
+      var statusTone = isRetired ? 'danger' : (pct >= 85 ? 'warn' : '');
       var linked = getLinkedWorkouts(s.id);
-      var expanded = !!uiState.expandedShoeIds[s.id];
+      var spec = getShoeDesignSpec(s);
 
-      out.push('<div class="rg-sh-card ' + (s.isDefault ? 'is-default' : '') + '">');
-      out.push('  <div class="rg-sh-card-top">');
-      out.push('    <div style="min-width:0;flex:1;">');
-      out.push('      <div class="rg-sh-badges">');
-      if (s.isDefault) out.push('<span class="rg-sh-badge rg-sh-badge-default">주력화</span>');
-      out.push('        <span class="rg-sh-badge rg-sh-badge-brand">' + esc(s.brand || '브랜드') + '</span>');
-      out.push('        <span class="rg-sh-badge rg-sh-badge-cat">' + esc(s.category || '데일리') + '</span>');
-      if (s.releaseTag === '2026 NEW') out.push('<span class="rg-sh-badge rg-sh-badge-new">2026 NEW</span>');
-      if (pct >= 100) {
-        out.push('<span class="rg-sh-badge rg-sh-badge-danger">교체 권장</span>');
-      } else if (pct >= 85) {
-        out.push('<span class="rg-sh-badge rg-sh-badge-warn">교체 임박</span>');
-      }
-      out.push('      </div>');
-      out.push('      <h4 class="rg-sh-model">' + esc(s.model || '러닝화') + '</h4>');
-      if (s.nickname) out.push('<div class="rg-sh-nick">' + esc(s.nickname) + '</div>');
-      out.push('    </div>');
-      out.push('    <div style="text-align:right;flex-shrink:0;">');
-      out.push('      <div style="font-size:16px;font-weight:900;color:' + (pct >= 100 ? '#EF4444' : (pct >= 85 ? '#D97706' : '#FC4C02')) + ';">' + pct + '%</div>');
-      out.push('    </div>');
-      out.push('  </div>');
-
-      out.push('  <div class="rg-sh-km-row">');
-      out.push('    <div><span class="rg-sh-km-big">' + cur.toFixed(1) + '</span><span class="rg-sh-km-unit">/ ' + life + ' km</span></div>');
-      out.push('    <div class="rg-sh-km-rem">' + (pct >= 100 ? '<strong style="color:#EF4444;">수명 초과 +' + round1(cur - life).toFixed(1) + 'km</strong>' : '잔여 <strong>' + rem.toFixed(1) + ' km</strong>') + '</div>');
-      out.push('  </div>');
-
-      out.push('  <div class="rg-sh-bar-bg"><div class="rg-sh-bar-fill ' + statusTone + '" style="width:' + barPct + '%;"></div></div>');
-
-      out.push('  <div class="rg-sh-life-meta">');
-      out.push('    <span>착용 ' + linked.length + '회 · ' + (s.customLife ? '수명 ' + life + 'km' : '권장 ' + life + 'km') + '</span>');
-      out.push('    <div class="rg-sh-meta-btns">');
-      out.push('      <button type="button" class="rg-sh-share-pill ' + (pct >= 100 ? 'retire' : '') + '" data-sh-action="open-share-card" data-shoe-id="' + esc(s.id) + '">' + (pct >= 100 ? '🏅 은퇴 카드' : '📸 자랑 카드') + '</button>');
-      out.push('      <button type="button" class="st-inline-action" data-sh-action="toggle-history" data-shoe-id="' + esc(s.id) + '">' + (expanded ? '관리 접기' : '관리 · 기록') + '</button>');
-      out.push('    </div>');
-      out.push('  </div>');
-
-      if (expanded) {
-        out.push('  <div class="rg-sh-actions" style="margin-top:8px;">');
-        out.push('    <button type="button" class="rg-sh-btn rg-sh-btn-ghost" data-sh-action="set-default" data-shoe-id="' + esc(s.id) + '">' + (s.isDefault ? '주력화 지정됨' : '주력화 지정') + '</button>');
-        out.push('    <button type="button" class="rg-sh-btn rg-sh-btn-ghost" data-sh-action="adjust-mileage" data-shoe-id="' + esc(s.id) + '">거리 보정</button>');
-        out.push('    <button type="button" class="rg-sh-btn rg-sh-btn-danger" data-sh-action="delete-shoe" data-shoe-id="' + esc(s.id) + '">삭제</button>');
-        out.push('  </div>');
-        out.push('  <div class="rg-sh-history">');
-        if (!linked.length) {
-          out.push('    <div style="font-size:12px;color:var(--rg-muted);text-align:center;padding:6px 0;">연동된 러닝 기록이 없어요.</div>');
-        } else {
-          for (var k = 0; k < linked.length; k++) {
-            var w = linked[k];
-            out.push('    <div class="rg-sh-hist-row">');
-            out.push('      <div style="min-width:0;">');
-            out.push('        <div class="rg-sh-hist-title">' + esc(getWorkoutTitle(w)) + ' · ' + getWorkoutDist(w).toFixed(2) + ' km</div>');
-            out.push('        <div class="rg-sh-hist-sub">' + esc(getWorkoutDate(w) || '-') + ' · ' + esc(getWorkoutPace(w)) + '</div>');
-            out.push('      </div>');
-            out.push('      <button type="button" class="rg-sh-btn rg-sh-btn-ghost" style="flex:none;padding:5px 9px;font-size:11px;" data-sh-action="pick-workout-shoe" data-workout-id="' + esc(w.id) + '">변경</button>');
-            out.push('    </div>');
-          }
-        }
-        out.push('  </div>');
+      var bestPaceSec = 0;
+      for (var li = 0; li < linked.length; li++) {
+        var lp = parsePaceSecForShoe(linked[li]);
+        if (lp > 0 && (!bestPaceSec || lp < bestPaceSec)) bestPaceSec = lp;
       }
 
+      var topPillHtml = isRetired
+        ? '<span class="rg-sh-sc-pill ret">🏅 은퇴 달성</span>'
+        : s.isDefault
+          ? '<span class="rg-sh-sc-pill def">★ 주력화</span>'
+          : '<span class="rg-sh-sc-pill cat">' + esc(s.category || '데일리') + '</span>';
+
+      var visualHtml = s.photoDataUrl
+        ? '<img class="rg-sh-photo" src="' + esc(s.photoDataUrl) + '" alt="' + esc(s.model) + '">'
+        : renderDetailedShoeSvg(s, isRetired ? '#FACC15' : '');
+
+      out.push('<div class="rg-sh-showcase ' + (isRetired ? 'is-retired' : (s.isDefault ? 'is-default' : '')) + '">');
+      out.push('  <div>');
+      out.push('    <div class="rg-sh-sc-top">');
+      out.push('      ' + topPillHtml);
+      out.push('      <span class="rg-sh-sc-pct" style="color:' + (isRetired ? '#FACC15' : (pct >= 85 ? '#FBBF24' : '#FF7A3D')) + ';">' + pct + '%</span>');
+      out.push('    </div>');
+
+      out.push('    <div class="rg-sh-sc-stage" data-sh-action="open-share-card" data-shoe-id="' + esc(s.id) + '" title="눌러서 자랑 카드 저장·공유">');
+      out.push('      ' + visualHtml);
+      out.push('    </div>');
+
+      out.push('    <div class="rg-sh-sc-brand">' + esc(spec.brandEn) + '</div>');
+      out.push('    <div class="rg-sh-sc-model">' + esc(s.model || '러닝화') + '</div>');
+      out.push('  </div>');
+
+      out.push('  <div>');
+      out.push('    <div class="rg-sh-sc-km">');
+      out.push('      <span class="rg-sh-sc-km-cur">' + cur.toFixed(1) + '<span class="rg-sh-sc-km-max"> / ' + life + 'k</span></span>');
+      out.push('    </div>');
+      out.push('    <div class="rg-sh-sc-bar"><div class="rg-sh-sc-bar-fill ' + statusTone + '" style="width:' + barPct + '%;"></div></div>');
+      out.push('    <div class="rg-sh-sc-meta">' + linked.length + '회 · ' + (bestPaceSec ? '최고 ' + formatPaceQuote(bestPaceSec) : (isRetired ? '수명 완료' : '잔여 ' + rem.toFixed(0) + 'km')) + '</div>');
+      out.push('    <div class="rg-sh-sc-btns">');
+      out.push('      <button type="button" class="rg-sh-sc-btn share ' + (isRetired ? 'ret' : '') + '" data-sh-action="open-share-card" data-shoe-id="' + esc(s.id) + '">' + (isRetired ? '🏅 은퇴' : '📸 공유') + '</button>');
+      out.push('      <button type="button" class="rg-sh-sc-btn manage" data-sh-action="open-manage" data-shoe-id="' + esc(s.id) + '">관리</button>');
+      out.push('    </div>');
+      out.push('  </div>');
       out.push('</div>');
     }
     out.push('</div>');
@@ -907,6 +1276,7 @@
       var item = filtered[i];
       var adjLife = getCatalogEffectiveLife(item);
       out.push('<div class="rg-sh-cat-card">');
+      out.push('  <div class="rg-sh-thumb-box">' + renderDetailedShoeSvg(item) + '</div>');
       out.push('  <div style="min-width:0;flex:1;">');
       out.push('    <div class="rg-sh-badges">');
       out.push('      <span class="rg-sh-badge rg-sh-badge-brand">' + esc(item.brand) + '</span>');
@@ -914,7 +1284,7 @@
       if (isNonCarbonDaily(item)) out.push('<span class="rg-sh-badge rg-sh-badge-noncarbon">노카본·데일리</span>');
       if (item.releaseTag === '2026 NEW') out.push('<span class="rg-sh-badge rg-sh-badge-new">2026 NEW</span>');
       out.push('    </div>');
-      out.push('    <div style="font-size:14.5px;font-weight:800;color:var(--text,#111827);">' + esc(item.model) + '</div>');
+      out.push('    <div style="font-size:14px;font-weight:800;color:var(--text,#111827);">' + esc(item.model) + '</div>');
       out.push('    <div class="rg-sh-cat-note">' + esc(item.note) + ' · 권장 ' + adjLife + 'km' + (weightAdj.factor !== 1 ? ' (' + weightAdj.badge + ')' : '') + '</div>');
       out.push('  </div>');
       out.push('  <button type="button" class="rg-sh-btn rg-sh-btn-primary" style="padding:8px 11px;font-size:12px;flex-shrink:0;" data-sh-action="quick-add-catalog" data-cat-id="' + esc(item.id) + '">+ 담기</button>');
@@ -999,6 +1369,8 @@
         openAdjustMileageModal(shoeId);
       } else if (action === 'open-share-card') {
         openShoeShareCardModal(shoeId);
+      } else if (action === 'open-manage') {
+        openShoeManageModal(shoeId);
       } else if (action === 'toggle-history') {
         uiState.expandedShoeIds[shoeId] = !uiState.expandedShoeIds[shoeId];
         render();
@@ -1025,6 +1397,125 @@
     emitShoeUpdated({ action: 'default', shoe: target });
     render();
     if (target) toast('★ ' + target.model + '을(를) 기본 신발로 지정했어요.');
+  }
+
+  // ---------- 신발 상세 · 관리 모달 (내 사진 등록 · 주력화 · 보정 · 기록 보기) ----------
+  function openShoeManageModal(shoeId) {
+    var R = rg();
+    var shoe = findShoeById(shoeId);
+    if (!R || typeof R.openModal !== 'function' || !shoe) return;
+
+    normalizeAndRecalculateShoes();
+    var life = getEffectiveLife(shoe);
+    var cur = round1(shoe.currentMileage);
+    var rem = round1(Math.max(0, life - cur));
+    var pct = life > 0 ? Math.round((cur / life) * 100) : 0;
+    var linked = getLinkedWorkouts(shoe.id);
+    var spec = getShoeDesignSpec(shoe);
+
+    var visualHtml = shoe.photoDataUrl
+      ? '<img src="' + esc(shoe.photoDataUrl) + '" alt="' + esc(shoe.model) + '">'
+      : renderDetailedShoeSvg(shoe, pct >= 100 ? '#FACC15' : '');
+
+    var html = [
+      '<div class="rg-sh-modal">',
+      '  <div class="rg-sh-modal-hdr" style="justify-content:space-between;">',
+      '    <div style="min-width:0;">',
+      '      <h3 class="rg-sh-modal-title">' + esc(shoe.brand + ' ' + shoe.model) + '</h3>',
+      '      <div class="rg-sh-modal-sub">' + esc(shoe.category || '데일리') + (shoe.nickname ? ' · ' + esc(shoe.nickname) : '') + ' · ' + cur.toFixed(1) + ' / ' + life + ' km (' + pct + '%)</div>',
+      '    </div>',
+      '    <button type="button" class="rg-sh-btn rg-sh-btn-ghost" style="padding:6px 10px;" id="rg-sh-mg-close">닫기</button>',
+      '  </div>',
+      '  <div class="rg-sh-preview-hero">',
+      '    <div class="rg-sh-preview-hero-stage" id="rg-sh-mg-stage">' + visualHtml + '</div>',
+      '    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">',
+      '      <span style="color:rgba(255,255,255,0.72);font-weight:700;">' + esc(spec.brandEn) + ' · 착용 ' + linked.length + '회</span>',
+      '      <span style="color:' + (pct >= 100 ? '#FACC15' : '#34D399') + ';font-weight:800;">' + (pct >= 100 ? '수명 도달 (은퇴 추천)' : '잔여 ' + rem.toFixed(1) + ' km') + '</span>',
+      '    </div>',
+      '  </div>',
+      '  <div style="display:flex;gap:6px;">',
+      '    <label class="rg-sh-btn rg-sh-btn-secondary" style="flex:1;padding:9px 10px;font-size:12px;cursor:pointer;">',
+      '      📷 ' + (shoe.photoDataUrl ? '내 신발 사진 변경' : '내 실제 신발 사진 등록'),
+      '      <input type="file" id="rg-sh-mg-photo" accept="image/*" style="display:none;">',
+      '    </label>',
+      shoe.photoDataUrl ? '    <button type="button" class="rg-sh-btn rg-sh-btn-ghost" id="rg-sh-mg-photo-del" style="padding:9px 10px;">기본 디자인</button>' : '',
+      '  </div>',
+      '  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">',
+      '    <button type="button" class="rg-sh-btn rg-sh-btn-primary" id="rg-sh-mg-share">' + (pct >= 100 ? '🏅 은퇴 카드 저장·공유' : '📸 자랑 카드 저장·공유') + '</button>',
+      '    <button type="button" class="rg-sh-btn rg-sh-btn-secondary" id="rg-sh-mg-default">' + (shoe.isDefault ? '★ 주력화 지정됨' : '주력화 지정') + '</button>',
+      '    <button type="button" class="rg-sh-btn rg-sh-btn-secondary" id="rg-sh-mg-adjust">거리 · 수명 보정</button>',
+      '    <button type="button" class="rg-sh-btn rg-sh-btn-danger" id="rg-sh-mg-delete">신발 삭제</button>',
+      '  </div>',
+      '  <div class="rg-sh-history" style="margin-top:2px;max-height:190px;overflow-y:auto;">',
+      '    <div style="font-size:12px;font-weight:800;color:var(--rg-muted,#6B7280);margin-bottom:2px;">연동된 러닝 기록 (' + linked.length + '건)</div>'
+    ];
+
+    if (!linked.length) {
+      html.push('    <div style="font-size:12px;color:var(--rg-muted);text-align:center;padding:8px 0;">아직 이 신발로 연동된 러닝 기록이 없어요.</div>');
+    } else {
+      for (var k = 0; k < linked.length; k++) {
+        var w = linked[k];
+        html.push('    <div class="rg-sh-hist-row">');
+        html.push('      <div style="min-width:0;">');
+        html.push('        <div class="rg-sh-hist-title">' + esc(getWorkoutTitle(w)) + ' · ' + getWorkoutDist(w).toFixed(2) + ' km</div>');
+        html.push('        <div class="rg-sh-hist-sub">' + esc(getWorkoutDate(w) || '-') + ' · ' + esc(getWorkoutPace(w)) + '</div>');
+        html.push('      </div>');
+        html.push('      <button type="button" class="rg-sh-btn rg-sh-btn-ghost" style="flex:none;padding:5px 9px;font-size:11px;" data-mg-pick-w="' + esc(w.id) + '">변경</button>');
+        html.push('    </div>');
+      }
+    }
+    html.push('  </div>');
+    html.push('</div>');
+
+    R.openModal(html.join(''));
+
+    var closeBtn = document.getElementById('rg-sh-mg-close');
+    if (closeBtn) closeBtn.onclick = function () { R.closeModal(); };
+
+    var photoInput = document.getElementById('rg-sh-mg-photo');
+    if (photoInput) {
+      photoInput.onchange = function (e) {
+        var f = e.target.files && e.target.files[0];
+        if (!f) return;
+        compressShoePhotoFile(f, function (dataUrl) {
+          shoe.photoDataUrl = dataUrl;
+          if (typeof R.save === 'function') R.save();
+          render();
+          openShoeManageModal(shoe.id);
+          toast('📷 내 신발 사진이 신발장에 저장됐어요!');
+        });
+      };
+    }
+
+    var photoDel = document.getElementById('rg-sh-mg-photo-del');
+    if (photoDel) {
+      photoDel.onclick = function () {
+        delete shoe.photoDataUrl;
+        if (typeof R.save === 'function') R.save();
+        render();
+        openShoeManageModal(shoe.id);
+        toast('브랜드 시그니처 디자인으로 돌아왔어요.');
+      };
+    }
+
+    var shareBtn = document.getElementById('rg-sh-mg-share');
+    if (shareBtn) shareBtn.onclick = function () { openShoeShareCardModal(shoe.id); };
+
+    var defBtn = document.getElementById('rg-sh-mg-default');
+    if (defBtn) defBtn.onclick = function () { setDefaultShoe(shoe.id); openShoeManageModal(shoe.id); };
+
+    var adjBtn = document.getElementById('rg-sh-mg-adjust');
+    if (adjBtn) adjBtn.onclick = function () { openAdjustMileageModal(shoe.id); };
+
+    var delBtn = document.getElementById('rg-sh-mg-delete');
+    if (delBtn) delBtn.onclick = function () { openDeleteShoeModal(shoe.id); };
+
+    document.querySelectorAll('[data-mg-pick-w]').forEach(function (btn) {
+      btn.onclick = function () {
+        var w = findWorkoutById(btn.getAttribute('data-mg-pick-w'));
+        if (w) openPostWorkoutShoeModal(w, { isChangeMode: true });
+      };
+    });
   }
 
   function openAdjustMileageModal(shoeId) {
@@ -1318,8 +1809,23 @@
     var cardState = {
       mode: pct >= 100 ? 'retire' : 'spec', // 'spec' | 'retire'
       theme: pct >= 100 ? 'gold' : 'dark',  // 'dark' | 'gold' | 'light'
-      photoImg: null
+      photoImg: null,
+      svgImgNormal: null,
+      svgImgRetire: null
     };
+
+    function preloadShoeSvgToImg(forcedAccent, cb) {
+      try {
+        var svgStr = renderDetailedShoeSvg(shoe, forcedAccent);
+        var dataUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
+        var im = new Image();
+        im.onload = function () { cb(im); };
+        im.onerror = function () { cb(null); };
+        im.src = dataUri;
+      } catch (_) {
+        cb(null);
+      }
+    }
 
     var html = [
       '<div class="rg-sh-modal">',
@@ -1342,10 +1848,10 @@
       '  </div>',
       '  <div style="display:flex;align-items:center;gap:6px;">',
       '    <label class="rg-sh-btn rg-sh-btn-secondary" style="flex:1;padding:9px 10px;font-size:12px;cursor:pointer;">',
-      '      📷 내 신발 사진 넣기 (선택)',
+      '      📷 ' + (shoe.photoDataUrl ? '내 신발 사진 변경' : '내 신발 사진 넣기 (신발장에도 저장)'),
       '      <input type="file" id="rg-sh-card-photo" accept="image/*" style="display:none;">',
       '    </label>',
-      '    <button type="button" class="rg-sh-btn rg-sh-btn-ghost" id="rg-sh-card-photo-clear" style="display:none;padding:9px 10px;">사진 제거</button>',
+      '    <button type="button" class="rg-sh-btn rg-sh-btn-ghost" id="rg-sh-card-photo-clear" style="display:' + (shoe.photoDataUrl ? 'inline-flex' : 'none') + ';padding:9px 10px;">기본 디자인</button>',
       '  </div>',
       '  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">',
       '    <button type="button" class="rg-sh-btn rg-sh-btn-primary" id="rg-sh-card-save">PNG 저장하기</button>',
@@ -1473,7 +1979,14 @@
         ctx.fillStyle = scrim;
         ctx.fillRect(stageX, stageY, stageW, stageH);
       } else {
-        drawVectorShoeArt(ctx, W / 2, stageY + stageH / 2 + 10, 1.85, pal.accent, isLight);
+        var svgImg = isRetire ? cardState.svgImgRetire : cardState.svgImgNormal;
+        if (svgImg && svgImg.width > 0) {
+          var targetW = stageW * 0.86;
+          var targetH = targetW * (138 / 280);
+          ctx.drawImage(svgImg, stageX + (stageW - targetW) / 2, stageY + (stageH - targetH) / 2, targetW, targetH);
+        } else {
+          drawVectorShoeArt(ctx, W / 2, stageY + stageH / 2 + 10, 1.85, pal.accent, isLight);
+        }
       }
       ctx.restore();
 
@@ -1582,6 +2095,20 @@
     }
 
     drawShoeCardCanvas();
+    preloadShoeSvgToImg('', function (im) {
+      if (im) { cardState.svgImgNormal = im; drawShoeCardCanvas(); }
+    });
+    preloadShoeSvgToImg('#FACC15', function (im) {
+      if (im) { cardState.svgImgRetire = im; drawShoeCardCanvas(); }
+    });
+    if (shoe.photoDataUrl) {
+      var savedImg = new Image();
+      savedImg.onload = function () {
+        cardState.photoImg = savedImg;
+        drawShoeCardCanvas();
+      };
+      savedImg.src = shoe.photoDataUrl;
+    }
 
     var closeBtn = document.getElementById('rg-sh-card-close');
     if (closeBtn) closeBtn.onclick = function () { R.closeModal(); };
@@ -1612,26 +2139,27 @@
       photoInput.onchange = function (e) {
         var file = e.target.files && e.target.files[0];
         if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function () {
-          var img = new Image();
-          img.onload = function () {
-            cardState.photoImg = img;
-            if (photoClear) photoClear.style.display = 'inline-flex';
-            drawShoeCardCanvas();
-            toast('📷 내 신발 사진이 카드에 적용됐어요!');
-          };
-          img.src = reader.result;
-        };
-        reader.readAsDataURL(file);
+        compressShoePhotoFile(file, function (dataUrl, img) {
+          shoe.photoDataUrl = dataUrl;
+          cardState.photoImg = img;
+          if (typeof R.save === 'function') R.save();
+          render();
+          if (photoClear) photoClear.style.display = 'inline-flex';
+          drawShoeCardCanvas();
+          toast('📷 내 신발 사진이 카드와 신발장에 저장됐어요!');
+        });
       };
     }
     if (photoClear) {
       photoClear.onclick = function () {
+        delete shoe.photoDataUrl;
         cardState.photoImg = null;
         if (photoInput) photoInput.value = '';
+        if (typeof R.save === 'function') R.save();
+        render();
         photoClear.style.display = 'none';
         drawShoeCardCanvas();
+        toast('브랜드 시그니처 디자인으로 돌아왔어요.');
       };
     }
 
@@ -1706,6 +2234,7 @@
     var modalBrand = selectedItem ? selectedItem.brand : '전체';
     var modalQuery = '';
     var weightAdj = getWeightAdjustment();
+    var draftPhotoDataUrl = '';
 
     function buildModalListHtml() {
       var filtered = catalog.filter(function (item) {
@@ -1721,11 +2250,12 @@
         var it = filtered[i];
         var active = selectedItem && selectedItem.id === it.id;
         listHtml.push('    <button type="button" class="rg-sh-catalog-opt ' + (active ? 'selected' : '') + '" data-m-cat-id="' + esc(it.id) + '">');
-        listHtml.push('      <div style="min-width:0;">');
+        listHtml.push('      <div class="rg-sh-thumb-box" style="width:62px;height:42px;">' + renderDetailedShoeSvg(it) + '</div>');
+        listHtml.push('      <div style="min-width:0;flex:1;">');
         listHtml.push('        <div style="font-size:13px;font-weight:800;color:var(--text,#111827);">' + esc(it.brand + ' ' + it.model) + (it.releaseTag === '2026 NEW' ? ' <span style="color:#FC4C02;font-size:10px;">NEW</span>' : '') + '</div>');
         listHtml.push('        <div style="font-size:11px;color:var(--text-muted,#64748B);">' + esc(it.category) + ' · 권장 ' + getCatalogEffectiveLife(it) + 'km</div>');
         listHtml.push('      </div>');
-        listHtml.push('      <span style="font-size:12px;font-weight:800;color:' + (active ? '#FC4C02' : 'var(--text-muted,#94A3B8)') + ';">' + (active ? '선택됨' : '선택') + '</span>');
+        listHtml.push('      <span style="font-size:11.5px;font-weight:800;color:' + (active ? '#FC4C02' : 'var(--text-muted,#94A3B8)') + ';flex-shrink:0;">' + (active ? '선택됨' : '선택') + '</span>');
         listHtml.push('    </button>');
       }
       return listHtml.join('');
@@ -1733,6 +2263,12 @@
 
     function renderModalBody() {
       var defaultAdjusted = selectedItem ? getCatalogEffectiveLife(selectedItem) : Math.round(650 * weightAdj.factor);
+      var previewTarget = isCustom
+        ? { brand: '나이키', model: '내 러닝화', category: '데일리' }
+        : (selectedItem || { brand: '나이키', model: '러닝화', category: '데일리' });
+      var previewVisual = draftPhotoDataUrl
+        ? '<img src="' + esc(draftPhotoDataUrl) + '" alt="내 신발">'
+        : renderDetailedShoeSvg(previewTarget);
 
       var html = [];
       html.push('<div class="rg-sh-modal">');
@@ -1747,6 +2283,15 @@
       html.push('  <div class="rg-sh-seg">');
       html.push('    <button type="button" class="rg-sh-seg-btn ' + (!isCustom ? 'active' : '') + '" id="rg-sh-mode-cat">카탈로그 선택</button>');
       html.push('    <button type="button" class="rg-sh-seg-btn ' + (isCustom ? 'active' : '') + '" id="rg-sh-mode-custom">직접 입력</button>');
+      html.push('  </div>');
+
+      // 실시간 선택 신발 디자인 미리보기 박스
+      html.push('  <div class="rg-sh-preview-hero">');
+      html.push('    <div class="rg-sh-preview-hero-stage" id="rg-sh-add-preview-stage">' + previewVisual + '</div>');
+      html.push('    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">');
+      html.push('      <span style="font-weight:800;color:#FFFFFF;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" id="rg-sh-add-preview-label">' + (!isCustom && selectedItem ? esc(selectedItem.brand + ' ' + selectedItem.model) : '직접 입력 러닝화') + '</span>');
+      html.push('      <label style="color:#FF8A00;font-weight:800;cursor:pointer;flex-shrink:0;">📷 ' + (draftPhotoDataUrl ? '사진 변경' : '내 사진') + '<input type="file" id="rg-sh-add-photo" accept="image/*" style="display:none;"></label>');
+      html.push('    </div>');
       html.push('  </div>');
 
       if (!isCustom) {
@@ -1835,6 +2380,39 @@
         };
       }
 
+      var addPhotoEl = document.getElementById('rg-sh-add-photo');
+      if (addPhotoEl) {
+        addPhotoEl.onchange = function (e) {
+          var f = e.target.files && e.target.files[0];
+          if (!f) return;
+          compressShoePhotoFile(f, function (dataUrl) {
+            draftPhotoDataUrl = dataUrl;
+            var stg = document.getElementById('rg-sh-add-preview-stage');
+            if (stg) stg.innerHTML = '<img src="' + esc(dataUrl) + '" alt="내 신발">';
+            toast('📷 내 신발 사진이 적용됐어요!');
+          });
+        };
+      }
+
+      if (isCustom) {
+        var cBrand = document.getElementById('rg-sh-c-brand');
+        var cModel = document.getElementById('rg-sh-c-model');
+        var cCat = document.getElementById('rg-sh-c-cat');
+        var syncCustomPreview = function () {
+          if (draftPhotoDataUrl) return;
+          var stg = document.getElementById('rg-sh-add-preview-stage');
+          var lbl = document.getElementById('rg-sh-add-preview-label');
+          var bVal = cBrand ? cBrand.value.trim() : '';
+          var mVal = cModel ? cModel.value.trim() : '';
+          var catVal = cCat ? cCat.value : '데일리';
+          if (stg) stg.innerHTML = renderDetailedShoeSvg({ brand: bVal, model: mVal, category: catVal });
+          if (lbl) lbl.textContent = (bVal || mVal) ? (bVal + ' ' + mVal).trim() : '직접 입력 러닝화';
+        };
+        if (cBrand) cBrand.addEventListener('input', syncCustomPreview);
+        if (cModel) cModel.addEventListener('input', syncCustomPreview);
+        if (cCat) cCat.addEventListener('change', syncCustomPreview);
+      }
+
       var cancelBtn = document.getElementById('rg-sh-add-cancel');
       if (cancelBtn) cancelBtn.onclick = function () { R.closeModal(); };
 
@@ -1890,6 +2468,7 @@
             isDefault: makeDefault || shoes.length === 0,
             addedAt: new Date().toISOString()
           };
+          if (draftPhotoDataUrl) newShoe.photoDataUrl = draftPhotoDataUrl;
           newShoe.maxMileage = getEffectiveLife(newShoe);
 
           shoes.unshift(newShoe);
@@ -1961,7 +2540,8 @@
 
         html.push('    <button type="button" class="rg-sh-pick-item ' + (s.isDefault || isCurrent ? 'is-default' : '') + '" data-pick-shoe-id="' + esc(s.id) + '">');
         html.push('      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">');
-        html.push('        <div style="min-width:0;">');
+        html.push('        <div class="rg-sh-thumb-box" style="width:62px;height:42px;">' + (s.photoDataUrl ? '<img src="' + esc(s.photoDataUrl) + '" alt="' + esc(s.model) + '">' : renderDetailedShoeSvg(s)) + '</div>');
+        html.push('        <div style="min-width:0;flex:1;">');
         html.push('          <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:3px;">');
         if (isCurrent) html.push('<span class="rg-sh-badge rg-sh-badge-default">현재 연결됨</span>');
         else if (s.isDefault) html.push('<span class="rg-sh-badge rg-sh-badge-default">주력화</span>');
