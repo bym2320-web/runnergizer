@@ -926,16 +926,38 @@
         const col = frameIdx % sp.cols;
         const row = Math.floor(frameIdx / sp.cols);
 
-        // 16:9 중앙 크롭(1.16:1) 비율에 맞춰 원근감 달리기 & 피니시가 시원하게 보이도록 1.18배 보정
-        const renderH = drawH * 1.18;
-        const renderW = drawW * 1.18;
+        // 16:9 중앙 크롭 비율 보정 + 멀리서 작게 달려오는 원근감(3D 깊이감) 3종 균형 맞춤!
+        const isWideSiuuu = anim === 'siuuu';
+        const baseScaleMul = isWideSiuuu ? 1.38 : 1.16;
+        const startDepth = isWideSiuuu ? 0.68 : 0.38;
+        let depthScale = 1.0;
+        let depthOffsetY = 0;
+        let depthAlpha = 1.0;
+        if (!freezeForDrag) {
+          const localT = ((tSec % cycle) + cycle) % cycle;
+          // 0초 ~ 2.25초: 저 멀리 어둠 속에서 점점 크게 달려옴!
+          const approachDur = 2.25;
+          if (localT < approachDur) {
+            const u = clamp(localT / approachDur, 0, 1);
+            const persp = Math.pow(u, 1.35);
+            depthScale = startDepth + (1.0 - startDepth) * persp;
+            depthOffsetY = -drawH * (isWideSiuuu ? 0.12 : 0.22) * (1 - persp);
+            depthAlpha = u < 0.14 ? clamp(u / 0.14, 0.18, 1) : 1.0;
+          }
+        }
+
+        const renderH = drawH * baseScaleMul * depthScale;
+        const renderW = drawW * baseScaleMul * depthScale;
         const rx = cx - renderW / 2;
-        const ry = cy - renderH / 2;
+        const ry = cy + depthOffsetY - renderH / 2;
 
         ctx.save();
+        if (depthAlpha < 0.99) {
+          ctx.globalAlpha = depthAlpha;
+        }
         if (opts.shadowColor && opts.shadowBlur > 0) {
           ctx.shadowColor = opts.shadowColor;
-          ctx.shadowBlur = opts.shadowBlur;
+          ctx.shadowBlur = opts.shadowBlur * depthScale;
         }
         ctx.drawImage(
           atlasEntry.img,
