@@ -568,9 +568,9 @@
   }
 
   const CELEBRATION_ATLAS_SPEC = {
-    siuuu: { src: 'assets/mascots/anim_siuuu.png', cols: 10, rows: 6, frames: 60, playDur: 4.0, holdDur: 1.2 },
-    slide: { src: 'assets/mascots/anim_slide.png', cols: 10, rows: 6, frames: 60, playDur: 4.0, holdDur: 1.2 },
-    bounce: { src: 'assets/mascots/anim_snap.png', cols: 10, rows: 6, frames: 60, playDur: 4.0, holdDur: 1.2 }
+    siuuu: { src: 'assets/mascots/anim_siuuu.png', cols: 10, rows: 6, frames: 60, startFrame: 6, playDur: 3.6, holdDur: 1.3 },
+    slide: { src: 'assets/mascots/anim_slide.png', cols: 10, rows: 6, frames: 60, startFrame: 7, playDur: 3.55, holdDur: 1.35 },
+    bounce: { src: 'assets/mascots/anim_snap.png', cols: 10, rows: 6, frames: 60, startFrame: 6, playDur: 3.6, holdDur: 1.3 }
   };
 
   function loadCelebrationAtlas(animKey, onLoaded) {
@@ -913,12 +913,14 @@
       const atlasEntry = loadCelebrationAtlas(anim, onLoad);
       if (atlasEntry && atlasEntry.ready && atlasEntry.img && atlasEntry.img.naturalWidth > 0) {
         const sp = atlasEntry.spec;
-        const cycle = sp.playDur + sp.holdDur; // 4.0초 3D 애니메이션 + 1.2초 피니시 포즈 유지
+        const startF = sp.startFrame || 0;
+        const activeCount = Math.max(1, sp.frames - startF);
+        const cycle = sp.playDur + sp.holdDur; // 초반 정지 컷 제거 후 약 3.6초 자연 질주+세레머니 + 1.3초 피니시 유지
+        const localT = ((tSec % cycle) + cycle) % cycle;
         let frameIdx = sp.frames - 1;
         if (!freezeForDrag) {
-          const localT = ((tSec % cycle) + cycle) % cycle;
           frameIdx = localT < sp.playDur
-            ? Math.min(sp.frames - 1, Math.floor((localT / sp.playDur) * sp.frames))
+            ? Math.min(sp.frames - 1, startF + Math.floor((localT / sp.playDur) * activeCount))
             : sp.frames - 1;
         }
         const cellW = atlasEntry.img.naturalWidth / sp.cols;
@@ -926,23 +928,26 @@
         const col = frameIdx % sp.cols;
         const row = Math.floor(frameIdx / sp.cols);
 
-        // 16:9 중앙 크롭 비율 보정 + 멀리서 작게 달려오는 원근감(3D 깊이감) 3종 균형 맞춤!
+        // 16:9 중앙 크롭 비율 보정 + 멀리서 이미 달리는 상태로 자연스럽게 등장·루프 페이드!
         const isWideSiuuu = anim === 'siuuu';
         const baseScaleMul = isWideSiuuu ? 1.38 : 1.16;
-        const startDepth = isWideSiuuu ? 0.68 : 0.38;
+        const startDepth = isWideSiuuu ? 0.68 : 0.40;
         let depthScale = 1.0;
         let depthOffsetY = 0;
         let depthAlpha = 1.0;
         if (!freezeForDrag) {
-          const localT = ((tSec % cycle) + cycle) % cycle;
-          // 0초 ~ 2.25초: 저 멀리 어둠 속에서 점점 크게 달려옴!
-          const approachDur = 2.25;
+          const approachDur = 1.95;
           if (localT < approachDur) {
             const u = clamp(localT / approachDur, 0, 1);
-            const persp = Math.pow(u, 1.35);
+            const persp = Math.pow(u, 1.3);
             depthScale = startDepth + (1.0 - startDepth) * persp;
-            depthOffsetY = -drawH * (isWideSiuuu ? 0.12 : 0.22) * (1 - persp);
-            depthAlpha = u < 0.14 ? clamp(u / 0.14, 0.18, 1) : 1.0;
+            depthOffsetY = -drawH * (isWideSiuuu ? 0.12 : 0.20) * (1 - persp);
+          }
+          // 시작 시 부드럽게 페이드인(0.32초), 루프 끝날 때 부드럽게 페이드아웃(0.28초)
+          if (localT < 0.32) {
+            depthAlpha = easeOutCubic(localT / 0.32);
+          } else if (localT > cycle - 0.28) {
+            depthAlpha = clamp((cycle - localT) / 0.28, 0, 1);
           }
         }
 
@@ -3489,7 +3494,8 @@
       ui.cardMascot.dragging = false;
     }
 
-    const durationSec = 5.2; // 4.0초 3D 세레머니 + 1.2초 피니시 포즈 유지!
+    const spec = CELEBRATION_ATLAS_SPEC[ui.mascotAnim];
+    const durationSec = spec ? (spec.playDur + spec.holdDur - 0.30) : 4.6; // 페이드아웃 직전 피니시 포즈로 깔끔하게 끝남!
     const fps = 20;
     const totalFrames = Math.round(durationSec * fps);
     const filename = `kkulrun-card-anim-${formatDateDot(w.date).replace(/\./g, '')}.mp4`;
