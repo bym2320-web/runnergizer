@@ -55,7 +55,7 @@
     cardAnimRafId: null,
     cardAnimStartTs: 0,
     cardAnimLastDrawTs: 0,
-    cardAnimTimeSec: 1.55,
+    cardAnimTimeSec: 0,
     cardIsRecording: false,
     cardRecordElapsed: 0,
     cardNativeSessionId: '',
@@ -95,6 +95,7 @@
     openCommentPostIds: new Set(),
     // Caches
     mascotCache: new Map(),
+    atlasCache: new Map(),
     tileCache: new Map(),
     fallbackMapCache: new Map(),
     initialized: false,
@@ -566,6 +567,54 @@
     return `assets/mascots/${key}.png`;
   }
 
+  const CELEBRATION_ATLAS_SPEC = {
+    siuuu: { src: 'assets/mascots/anim_siuuu.png', cols: 10, rows: 6, frames: 60, playDur: 4.0, holdDur: 1.2 },
+    slide: { src: 'assets/mascots/anim_slide.png', cols: 10, rows: 6, frames: 60, playDur: 4.0, holdDur: 1.2 },
+    bounce: { src: 'assets/mascots/anim_snap.png', cols: 10, rows: 6, frames: 60, playDur: 4.0, holdDur: 1.2 }
+  };
+
+  function loadCelebrationAtlas(animKey, onLoaded) {
+    const spec = CELEBRATION_ATLAS_SPEC[animKey];
+    if (!spec) return null;
+    const cached = ui.atlasCache.get(animKey);
+    if (cached) {
+      if (cached.ready) return cached;
+      if (!cached.failed && onLoaded) cached.callbacks.push(onLoaded);
+      return null;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const entry = { img, spec, ready: false, failed: false, callbacks: onLoaded ? [onLoaded] : [] };
+    ui.atlasCache.set(animKey, entry);
+    img.onload = () => {
+      entry.ready = true;
+      const cbs = entry.callbacks.splice(0);
+      cbs.forEach((cb) => {
+        try { cb(entry); } catch (e) {}
+      });
+    };
+    img.onerror = () => {
+      entry.failed = true;
+      entry.callbacks.length = 0;
+    };
+    img.src = spec.src;
+    return null;
+  }
+
+  function ensureCelebrationAtlasLoaded(animKey) {
+    return new Promise((resolve) => {
+      const spec = CELEBRATION_ATLAS_SPEC[animKey];
+      if (!spec) { resolve(null); return; }
+      const existing = loadCelebrationAtlas(animKey, (entry) => resolve(entry));
+      if (existing && existing.ready) {
+        resolve(existing);
+        return;
+      }
+      // 4초 타임아웃 폴백
+      setTimeout(() => resolve(ui.atlasCache.get(animKey) || null), 4000);
+    });
+  }
+
   function loadMascotImage(key, onLoaded) {
     const src = getMascotPath(key);
     const cached = ui.mascotCache.get(src);
@@ -852,297 +901,87 @@
     const baseH = opts.baseH || 300;
     const scale = clamp(Number(opts.scale) || 1, 0.45, 1.75);
     const drawH = baseH * scale;
-    const drawW = drawH; // all mascot assets are 1:1 square
+    const drawW = drawH;
     const boundsW = opts.boundsW || CARD_W;
     const boundsH = opts.boundsH || CARD_H;
     const cx = clamp(opts.cx, drawW * 0.25, boundsW - drawW * 0.25);
     const cy = clamp(opts.cy, drawH * 0.25, boundsH - drawH * 0.25);
-    const footY = cy + drawH * 0.48;
-
-    const imgSns = loadMascotImage('sns', onLoad);
-    const imgRun = anim === 'siuuu' || anim === 'slide' ? loadMascotImage('run', onLoad) : null;
-    const imgSiuuu = anim === 'siuuu' ? loadMascotImage('siuuu', onLoad) : null;
-    const imgSlide = anim === 'slide' ? loadMascotImage('slide', onLoad) : null;
-
-    let activeImg = imgSns;
-    let offX = 0;
-    let offY = 0;
-    let sx = 1;
-    let sy = 1;
-    let rot = 0;
-    let shadowScale = 1;
-    let shadowAlpha = 0.34;
-    let preFx = null;
-    let postFx = null;
-
     const freezeForDrag = Boolean(opts.freezeForDrag);
 
-    if (!freezeForDrag && anim === 'siuuu') {
-      // 호날두 호우(SIUUU) 세레머니 — 2.6초 루프
-      const cycle = 2.6;
-      const p = ((tSec % cycle) + cycle) % cycle / cycle;
-
-      if (p < 0.22) {
-        // 1) 도움닫기 질주
-        const u = p / 0.22;
-        activeImg = imgRun || imgSns;
-        offX = -drawW * 0.24 * (1 - u);
-        offY = -Math.abs(Math.sin(u * Math.PI * 2)) * drawH * 0.08;
-        rot = 0.09;
-        shadowScale = 0.92;
-        preFx = () => {
-          ctx.save();
-          for (let i = 0; i < 3; i++) {
-            const puffT = (u * 3 + i * 0.33) % 1;
-            ctx.globalAlpha = (1 - puffT) * 0.45;
-            ctx.fillStyle = '#FFE4C4';
-            ctx.beginPath();
-            ctx.arc(cx + offX - drawW * (0.22 + puffT * 0.2), footY - 8 - puffT * 18, (8 + puffT * 12) * scale, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
-        };
-      } else if (p < 0.50) {
-        // 2) 공중 도약 + 180도 턴 회전!
-        const u = (p - 0.22) / 0.28;
-        const arc = Math.sin(u * Math.PI);
-        offY = -arc * drawH * 0.38;
-        shadowScale = 1 - 0.55 * arc;
-        shadowAlpha = 0.34 * (1 - 0.55 * arc);
-        sy = 1 + 0.09 * arc;
-        if (u < 0.5) {
-          activeImg = imgRun || imgSns;
-          sx = Math.max(0.08, Math.cos(u * Math.PI));
-          rot = 0.06 * (1 - u * 2);
-        } else {
-          activeImg = imgSiuuu || imgSns;
-          sx = Math.max(0.08, Math.sin((u - 0.5) * Math.PI));
-          rot = -0.05 * (1 - (u - 0.5) * 2);
+    // 1) 진짜 3D 세레머니 영상(60프레임 투명 아틀라스) 우선 재생!
+    if (anim !== 'none' && CELEBRATION_ATLAS_SPEC[anim]) {
+      const atlasEntry = loadCelebrationAtlas(anim, onLoad);
+      if (atlasEntry && atlasEntry.ready && atlasEntry.img && atlasEntry.img.naturalWidth > 0) {
+        const sp = atlasEntry.spec;
+        const cycle = sp.playDur + sp.holdDur; // 4.0초 3D 애니메이션 + 1.2초 피니시 포즈 유지
+        let frameIdx = sp.frames - 1;
+        if (!freezeForDrag) {
+          const localT = ((tSec % cycle) + cycle) % cycle;
+          frameIdx = localT < sp.playDur
+            ? Math.min(sp.frames - 1, Math.floor((localT / sp.playDur) * sp.frames))
+            : sp.frames - 1;
         }
-        postFx = () => {
-          // 공중 회전 바람 궤적
-          ctx.save();
-          ctx.strokeStyle = 'rgba(255, 196, 86, 0.72)';
-          ctx.lineWidth = Math.max(3, 5 * scale);
-          ctx.lineCap = 'round';
-          ctx.globalAlpha = arc * 0.85;
-          ctx.beginPath();
-          ctx.ellipse(cx, cy + offY, drawW * 0.48, drawH * 0.14, -0.15, Math.PI * 0.1, Math.PI * 0.9);
-          ctx.stroke();
-          drawFourPointStar(ctx, cx + drawW * 0.36, cy + offY - drawH * 0.26, 16 * scale, '#FFD166', arc);
-          ctx.restore();
-        };
-      } else if (p < 0.65) {
-        // 3) 호우!! 착지 임팩트 & 충격파 폭발!
-        const u = (p - 0.50) / 0.15;
-        const squash = Math.sin(u * Math.PI);
-        activeImg = imgSiuuu || imgSns;
-        sx = 1 + 0.20 * squash;
-        sy = 1 - 0.16 * squash;
-        shadowScale = 1 + 0.22 * squash;
-        preFx = () => {
-          // 바닥 충격파 링 + 방사형 임팩트 라인
-          ctx.save();
-          const ringR = drawW * (0.28 + easeOutCubic(u) * 0.42);
-          ctx.strokeStyle = '#FF9F43';
-          ctx.lineWidth = Math.max(3, 7 * (1 - u) * scale);
-          ctx.globalAlpha = (1 - u) * 0.9;
-          ctx.beginPath();
-          ctx.ellipse(cx, footY - 4, ringR, ringR * 0.26, 0, 0, Math.PI * 2);
-          ctx.stroke();
+        const cellW = atlasEntry.img.naturalWidth / sp.cols;
+        const cellH = atlasEntry.img.naturalHeight / sp.rows;
+        const col = frameIdx % sp.cols;
+        const row = Math.floor(frameIdx / sp.cols);
 
-          ctx.strokeStyle = '#FFD166';
-          ctx.lineWidth = Math.max(2.5, 4.5 * scale);
-          ctx.lineCap = 'round';
-          ctx.globalAlpha = (1 - u) * 0.85;
-          for (let i = 0; i < 8; i++) {
-            const ang = (i / 8) * Math.PI * 2 + 0.2;
-            const r1 = drawW * (0.34 + u * 0.12);
-            const r2 = drawW * (0.48 + u * 0.22);
-            ctx.beginPath();
-            ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1 * 0.9);
-            ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2 * 0.9);
-            ctx.stroke();
-          }
-          ctx.restore();
-        };
-        postFx = () => {
-          const badgeScale = easeOutBack(clamp(u * 1.4, 0, 1)) * (drawH / 340);
-          drawCelebrationBadge(ctx, '호우!!', cx, cy - drawH * 0.56 - u * 10, badgeScale, 1, '#FC4C02');
-        };
-      } else {
-        // 4) 승리 호우 포즈 유지 + 오라 펄스
-        const u = (p - 0.65) / 0.35;
-        activeImg = imgSiuuu || imgSns;
-        const breathe = Math.sin(u * Math.PI * 3);
-        sx = 1 - breathe * 0.02;
-        sy = 1 + breathe * 0.028;
-        if (u > 0.82) {
-          // 다음 도약 전 살짝 웅크림
-          const prep = (u - 0.82) / 0.18;
-          sy -= prep * 0.08;
-          sx += prep * 0.07;
+        // 16:9 중앙 크롭(1.16:1) 비율에 맞춰 원근감 달리기 & 피니시가 시원하게 보이도록 1.18배 보정
+        const renderH = drawH * 1.18;
+        const renderW = drawW * 1.18;
+        const rx = cx - renderW / 2;
+        const ry = cy - renderH / 2;
+
+        ctx.save();
+        if (opts.shadowColor && opts.shadowBlur > 0) {
+          ctx.shadowColor = opts.shadowColor;
+          ctx.shadowBlur = opts.shadowBlur;
         }
-        postFx = () => {
-          const badgeAlpha = u < 0.65 ? 1 : clamp(1 - (u - 0.65) / 0.2, 0, 1);
-          const badgeScale = (drawH / 340) * (1 + breathe * 0.04);
-          drawCelebrationBadge(ctx, '호우!!', cx, cy - drawH * 0.58 - u * 12, badgeScale, badgeAlpha, '#FC4C02');
-          drawFourPointStar(ctx, cx - drawW * 0.38, cy - drawH * 0.32, 13 * scale, '#FFD166', Math.abs(Math.sin(u * Math.PI * 4)));
-          drawFourPointStar(ctx, cx + drawW * 0.40, cy - drawH * 0.18, 10 * scale, '#FFFFFF', Math.abs(Math.cos(u * Math.PI * 4)));
-        };
+        ctx.drawImage(
+          atlasEntry.img,
+          col * cellW,
+          row * cellH,
+          cellW,
+          cellH,
+          rx,
+          ry,
+          renderW,
+          renderH
+        );
+        ctx.restore();
+
+        return { x: cx - drawW / 2, y: cy - drawH / 2, w: drawW, h: drawH };
       }
-    } else if (!freezeForDrag && anim === 'slide') {
-      // 무릎 슬라이딩 세레머니 — 2.6초 루프
-      const cycle = 2.6;
-      const p = ((tSec % cycle) + cycle) % cycle / cycle;
-
-      if (p < 0.25) {
-        // 1) 전력 질주 진입
-        const u = p / 0.25;
-        activeImg = imgRun || imgSns;
-        offX = -drawW * 0.34 + u * drawW * 0.18;
-        offY = -Math.abs(Math.sin(u * Math.PI * 2.5)) * drawH * 0.09;
-        rot = 0.12;
-        shadowScale = 0.92;
-        preFx = () => {
-          ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-          ctx.lineWidth = Math.max(2, 3.5 * scale);
-          ctx.lineCap = 'round';
-          for (let i = 0; i < 3; i++) {
-            const ly = cy - drawH * 0.16 + i * drawH * 0.16;
-            const lx = cx + offX - drawW * (0.34 + i * 0.05);
-            ctx.beginPath();
-            ctx.moveTo(lx, ly);
-            ctx.lineTo(lx - drawW * 0.22, ly);
-            ctx.stroke();
-          }
-          ctx.restore();
-        };
-      } else if (p < 0.72) {
-        // 2) 고속 무릎 슬라이딩!
-        const u = (p - 0.25) / 0.47;
-        const glide = easeOutCubic(u);
-        activeImg = imgSlide || imgSns;
-        offX = -drawW * 0.16 + glide * drawW * 0.28;
-        offY = drawH * 0.05;
-        rot = -0.08 * (1 - glide * 0.6);
-        const dropSquash = u < 0.18 ? Math.sin((u / 0.18) * Math.PI) : 0;
-        sx = 1 + 0.13 * dropSquash;
-        sy = 1 - 0.11 * dropSquash;
-        shadowScale = 1.15;
-
-        preFx = () => {
-          // 슬라이딩 마찰 궤적 & 잔디·불꽃 스파크!
-          ctx.save();
-          const startX = cx - drawW * 0.26;
-          const curKneeX = cx + offX - drawW * 0.05;
-          const skidGrad = ctx.createLinearGradient(startX, footY, curKneeX, footY);
-          skidGrad.addColorStop(0, 'rgba(52, 211, 153, 0)');
-          skidGrad.addColorStop(0.55, 'rgba(52, 211, 153, 0.65)');
-          skidGrad.addColorStop(1, 'rgba(255, 138, 61, 0.92)');
-          ctx.strokeStyle = skidGrad;
-          ctx.lineCap = 'round';
-          ctx.lineWidth = Math.max(4, 7 * scale);
-          ctx.beginPath();
-          ctx.moveTo(startX, footY - 4);
-          ctx.lineTo(curKneeX, footY - 4);
-          ctx.stroke();
-
-          ctx.lineWidth = Math.max(3, 5 * scale);
-          ctx.beginPath();
-          ctx.moveTo(startX + 10, footY + 5);
-          ctx.lineTo(curKneeX - 6, footY + 5);
-          ctx.stroke();
-
-          // 뒤로 튀는 스파크/잔디 입자
-          const intensity = 1 - glide * 0.65;
-          for (let i = 0; i < 6; i++) {
-            const pt = (u * 3.2 + i * 0.17) % 1;
-            const px = curKneeX - drawW * (0.06 + pt * 0.34);
-            const py = footY - 4 - Math.sin(pt * Math.PI) * drawH * (0.14 + (i % 3) * 0.05);
-            ctx.globalAlpha = (1 - pt) * intensity * 0.9;
-            ctx.fillStyle = i % 2 === 0 ? '#6EE7B7' : '#FFD166';
-            ctx.beginPath();
-            ctx.arc(px, py, (4.5 + (i % 2) * 2.5) * scale, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
-        };
-      } else {
-        // 3) 슬라이딩 피니시 환호!
-        const u = (p - 0.72) / 0.28;
-        activeImg = imgSlide || imgSns;
-        offX = drawW * 0.12;
-        offY = drawH * 0.05 - Math.abs(Math.sin(u * Math.PI * 2)) * drawH * 0.03;
-        const pump = Math.sin(u * Math.PI * 3);
-        sx = 1 - pump * 0.025;
-        sy = 1 + pump * 0.035;
-        rot = pump * 0.03;
-        shadowScale = 1.1;
-        postFx = () => {
-          const badgeAlpha = u < 0.78 ? 1 : clamp(1 - (u - 0.78) / 0.22, 0, 1);
-          const badgeScale = easeOutBack(clamp(u * 3.5, 0, 1)) * (drawH / 340);
-          drawCelebrationBadge(ctx, 'SLIDE!!', cx + offX, cy - drawH * 0.54 - u * 10, badgeScale, badgeAlpha, '#10B981');
-          drawFourPointStar(ctx, cx + offX - drawW * 0.34, cy - drawH * 0.26, 13 * scale, '#6EE7B7', Math.abs(Math.sin(u * Math.PI * 4)));
-          drawFourPointStar(ctx, cx + offX + drawW * 0.38, cy - drawH * 0.30, 12 * scale, '#FFD166', Math.abs(Math.cos(u * Math.PI * 4)));
-        };
-      }
-    } else if (!freezeForDrag && anim === 'bounce') {
-      // 통통 찰칵 생동감 애니메이션 — 2.0초 루프
-      const cycle = 2.0;
-      const p = ((tSec % cycle) + cycle) % cycle / cycle;
-      activeImg = imgSns;
-      const hop = Math.abs(Math.sin(p * Math.PI * 2));
-      offY = -hop * drawH * 0.11;
-      rot = Math.sin(p * Math.PI * 2) * 0.055;
-      const land = Math.pow(1 - hop, 4);
-      sx = 1 + land * 0.07;
-      sy = 1 - land * 0.06;
-      shadowScale = 1 - hop * 0.24;
-      postFx = () => {
-        const flashPhase = (p * 2) % 1;
-        if (flashPhase < 0.25) {
-          const fAlpha = Math.sin((flashPhase / 0.25) * Math.PI);
-          drawFourPointStar(ctx, cx + drawW * 0.26, cy + offY - drawH * 0.24, 18 * scale, '#FFFBEB', fAlpha);
-          drawFourPointStar(ctx, cx - drawW * 0.28, cy + offY - drawH * 0.12, 11 * scale, '#FFD166', fAlpha * 0.85);
-        }
-      };
-    } else {
-      // 정지 (또는 드래그 편집 중)
-      activeImg = anim === 'siuuu' ? (imgSiuuu || imgSns) : anim === 'slide' ? (imgSlide || imgSns) : imgSns;
     }
+
+    // 2) 정지 모드('none') 또는 3D 아틀라스 로딩 중(첫 0.1초) 깔끔한 정지 스티커 폴백
+    const fallbackKey = anim === 'siuuu' ? 'siuuu' : anim === 'slide' ? 'slide' : 'sns';
+    const activeImg = loadMascotImage(fallbackKey, onLoad) || loadMascotImage('sns', onLoad);
+    const x = cx - drawW / 2;
+    const y = cy - drawH / 2;
 
     if (opts.withFloorShadow) {
       ctx.save();
-      ctx.fillStyle = `rgba(0,0,0,${shadowAlpha.toFixed(3)})`;
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
       ctx.beginPath();
-      ctx.ellipse(cx + offX, footY, drawW * 0.27 * shadowScale, Math.max(7, drawH * 0.032) * shadowScale, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, y + drawH - 4, drawW * 0.27, Math.max(7, drawH * 0.032), 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    if (preFx) preFx();
-
     if (activeImg) {
       ctx.save();
-      // 바닥(발/무릎) 기준 변환으로 착지 스쿼시가 자연스럽게 붙어 보이게 처리
-      ctx.translate(cx + offX, footY + offY);
-      if (rot) ctx.rotate(rot);
-      ctx.scale(sx, sy);
       if (opts.shadowColor && opts.shadowBlur > 0) {
         ctx.shadowColor = opts.shadowColor;
         ctx.shadowBlur = opts.shadowBlur;
       }
-      ctx.drawImage(activeImg, -drawW / 2, -drawH * 0.98, drawW, drawH);
+      ctx.drawImage(activeImg, x, y, drawW, drawH);
       ctx.restore();
     } else {
-      drawFallbackMascotVector(ctx, cx + offX, cy + offY, drawH * 0.78);
+      drawFallbackMascotVector(ctx, cx, cy, drawH * 0.78);
     }
 
-    if (postFx) postFx();
-
-    return { x: cx - drawW / 2, y: cy - drawH / 2, w: drawW, h: drawH };
+    return { x, y, w: drawW, h: drawH };
   }
 
   function drawCardMascotSticker(ctx, mascotImg, defaultCx, defaultCy, baseH, shadowColor, shadowBlur, withFloorShadow) {
@@ -2893,7 +2732,7 @@
     if (ui.showReelMascot) {
       const animT = (ui.isPlaying || ui.isRecording)
         ? ui.reelAnimTimeSec
-        : (ui.progress > 0.05 ? ui.progress * 10.4 : 1.75);
+        : (ui.progress >= 0.70 ? 4.2 : ui.progress * 5.2);
       drawAnimatedMascotSticker(ctx, {
         cx: lay.mascotCx,
         cy: lay.mascotCy,
@@ -3333,6 +3172,9 @@
     const totalSecLabel = Math.round(animSec + holdSec);
 
     stopReelAnimation();
+    if (ui.showReelMascot && ui.mascotAnim && ui.mascotAnim !== 'none') {
+      await ensureCelebrationAtlasLoaded(ui.mascotAnim);
+    }
     reelBgCacheKey = '';
     ui.reelAnimTimeSec = 0;
     renderReelFrame(0);
@@ -3625,12 +3467,15 @@
       ui.cardMascot.dragging = false;
     }
 
-    const durationSec = ui.mascotAnim === 'bounce' ? 4.0 : 5.2; // 2 seamless loops!
+    const durationSec = 5.2; // 4.0초 3D 세레머니 + 1.2초 피니시 포즈 유지!
     const fps = 20;
     const totalFrames = Math.round(durationSec * fps);
     const filename = `kkulrun-card-anim-${formatDateDot(w.date).replace(/\./g, '')}.mp4`;
 
     stopCardAnimation();
+    if (ui.mascotAnim && ui.mascotAnim !== 'none') {
+      await ensureCelebrationAtlasLoaded(ui.mascotAnim);
+    }
     ui.recordingTarget = 'card';
     ui.cardIsRecording = true;
     ui.cardRecordElapsed = 0;
@@ -5834,12 +5679,16 @@
     ui.eventsBound = true;
     ui.initialized = true;
 
-    // Preload mascot celebration images for crisp first-paint & seamless animation
+    // Preload mascot celebration images & active 3D celebration atlas
     ['sns', 'run', 'siuuu', 'slide'].forEach((k) => {
       loadMascotImage(k, () => {
         if (ui.subMode === 'card') renderCardCanvas();
         else if (ui.subMode === 'reel' && !ui.isPlaying) renderReelFrame(ui.progress);
       });
+    });
+    loadCelebrationAtlas(ui.mascotAnim || 'siuuu', () => {
+      if (ui.subMode === 'card') renderCardCanvas();
+      else if (ui.subMode === 'reel' && !ui.isPlaying) renderReelFrame(ui.progress);
     });
 
     const onDataRefresh = (e) => {
