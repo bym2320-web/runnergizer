@@ -47,17 +47,32 @@
       scale: 1.0,
       dx: 0,
       dy: 0,
+      editMode: false,
       dragging: false,
       rect: null
     },
+    mascotAnim: 'siuuu', // 'siuuu' | 'slide' | 'bounce' | 'none'
+    cardAnimRafId: null,
+    cardAnimStartTs: 0,
+    cardAnimLastDrawTs: 0,
+    cardAnimTimeSec: 1.55,
+    cardIsRecording: false,
+    cardRecordElapsed: 0,
+    cardNativeSessionId: '',
+    cardHasNativeVideo: false,
+    cardLastRecordedBlob: null,
+    cardLastRecordedFilename: '',
+    recordingTarget: 'reel', // 'reel' | 'card'
     // Reel studio options
     mapMode: 'satellite', // 'satellite' | 'dark'
     reelTheme: 'pace', // 'pace' (삼성헬스/영상 스타일 페이스 컬러) | 'energy' (꿀런 오렌지)
+    instaSafeArea: true, // 인스타 스토리/릴스 상·하단 가림 방지 안전 여백
     speed: 1, // 0.75 | 1 | 1.5 | 2
     progress: 0.72, // 0..1 preview position
     showStatsEditor: false,
     showElevationGraph: true,
-    showReelMascot: false,
+    showReelMascot: true,
+    reelAnimTimeSec: 1.55,
     isPlaying: false,
     isRecording: false,
     recordElapsed: 0,
@@ -785,56 +800,410 @@
     return items;
   }
 
-  function drawCardMascotSticker(ctx, mascotImg, defaultCx, defaultCy, baseH, shadowColor, shadowBlur, withFloorShadow) {
-    const tf = ui.cardMascot || { scale: 1, dx: 0, dy: 0, dragging: false };
-    const scale = Math.max(0.45, Math.min(1.75, Number(tf.scale) || 1));
-    const aspect = mascotImg ? (mascotImg.width / Math.max(1, mascotImg.height)) : 1;
-    const drawH = baseH * scale;
-    const drawW = drawH * aspect;
-    const cx = Math.max(drawW * 0.25, Math.min(CARD_W - drawW * 0.25, defaultCx + (Number(tf.dx) || 0)));
-    const cy = Math.max(drawH * 0.25, Math.min(CARD_H - drawH * 0.25, defaultCy + (Number(tf.dy) || 0)));
-    const x = cx - drawW / 2;
-    const y = cy - drawH / 2;
+  function drawFourPointStar(ctx, x, y, r, color, alpha) {
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const ang = (i * Math.PI) / 4;
+      const rad = i % 2 === 0 ? r : r * 0.28;
+      const px = x + Math.cos(ang) * rad;
+      const py = y + Math.sin(ang) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
 
-    if (ui.cardMascot) {
-      ui.cardMascot.rect = { x, y, w: drawW, h: drawH };
+  function drawCelebrationBadge(ctx, text, cx, y, scale, alpha, accentColor) {
+    if (alpha <= 0.02 || scale <= 0.05) return;
+    ctx.save();
+    ctx.translate(cx, y);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    const fontSize = Math.max(18, Math.round(scale >= 1 ? 30 : 30));
+    ctx.font = `900 ${fontSize}px "Montserrat", "Pretendard", sans-serif`;
+    const tw = ctx.measureText(text).width;
+    const bw = tw + 34;
+    const bh = 46;
+    roundRectPath(ctx, -bw / 2, -bh / 2, bw, bh, 23);
+    ctx.fillStyle = accentColor || '#FC4C02';
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 14;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, 1);
+    ctx.restore();
+  }
+
+  function drawAnimatedMascotSticker(ctx, opts) {
+    const anim = opts.anim || 'none';
+    const tSec = Number.isFinite(opts.timeSec) ? opts.timeSec : 0;
+    const onLoad = opts.onImageLoad || null;
+    const baseH = opts.baseH || 300;
+    const scale = clamp(Number(opts.scale) || 1, 0.45, 1.75);
+    const drawH = baseH * scale;
+    const drawW = drawH; // all mascot assets are 1:1 square
+    const boundsW = opts.boundsW || CARD_W;
+    const boundsH = opts.boundsH || CARD_H;
+    const cx = clamp(opts.cx, drawW * 0.25, boundsW - drawW * 0.25);
+    const cy = clamp(opts.cy, drawH * 0.25, boundsH - drawH * 0.25);
+    const footY = cy + drawH * 0.48;
+
+    const imgSns = loadMascotImage('sns', onLoad);
+    const imgRun = anim === 'siuuu' || anim === 'slide' ? loadMascotImage('run', onLoad) : null;
+    const imgSiuuu = anim === 'siuuu' ? loadMascotImage('siuuu', onLoad) : null;
+    const imgSlide = anim === 'slide' ? loadMascotImage('slide', onLoad) : null;
+
+    let activeImg = imgSns;
+    let offX = 0;
+    let offY = 0;
+    let sx = 1;
+    let sy = 1;
+    let rot = 0;
+    let shadowScale = 1;
+    let shadowAlpha = 0.34;
+    let preFx = null;
+    let postFx = null;
+
+    const freezeForDrag = Boolean(opts.freezeForDrag);
+
+    if (!freezeForDrag && anim === 'siuuu') {
+      // 호날두 호우(SIUUU) 세레머니 — 2.6초 루프
+      const cycle = 2.6;
+      const p = ((tSec % cycle) + cycle) % cycle / cycle;
+
+      if (p < 0.22) {
+        // 1) 도움닫기 질주
+        const u = p / 0.22;
+        activeImg = imgRun || imgSns;
+        offX = -drawW * 0.24 * (1 - u);
+        offY = -Math.abs(Math.sin(u * Math.PI * 2)) * drawH * 0.08;
+        rot = 0.09;
+        shadowScale = 0.92;
+        preFx = () => {
+          ctx.save();
+          for (let i = 0; i < 3; i++) {
+            const puffT = (u * 3 + i * 0.33) % 1;
+            ctx.globalAlpha = (1 - puffT) * 0.45;
+            ctx.fillStyle = '#FFE4C4';
+            ctx.beginPath();
+            ctx.arc(cx + offX - drawW * (0.22 + puffT * 0.2), footY - 8 - puffT * 18, (8 + puffT * 12) * scale, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        };
+      } else if (p < 0.50) {
+        // 2) 공중 도약 + 180도 턴 회전!
+        const u = (p - 0.22) / 0.28;
+        const arc = Math.sin(u * Math.PI);
+        offY = -arc * drawH * 0.38;
+        shadowScale = 1 - 0.55 * arc;
+        shadowAlpha = 0.34 * (1 - 0.55 * arc);
+        sy = 1 + 0.09 * arc;
+        if (u < 0.5) {
+          activeImg = imgRun || imgSns;
+          sx = Math.max(0.08, Math.cos(u * Math.PI));
+          rot = 0.06 * (1 - u * 2);
+        } else {
+          activeImg = imgSiuuu || imgSns;
+          sx = Math.max(0.08, Math.sin((u - 0.5) * Math.PI));
+          rot = -0.05 * (1 - (u - 0.5) * 2);
+        }
+        postFx = () => {
+          // 공중 회전 바람 궤적
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 196, 86, 0.72)';
+          ctx.lineWidth = Math.max(3, 5 * scale);
+          ctx.lineCap = 'round';
+          ctx.globalAlpha = arc * 0.85;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + offY, drawW * 0.48, drawH * 0.14, -0.15, Math.PI * 0.1, Math.PI * 0.9);
+          ctx.stroke();
+          drawFourPointStar(ctx, cx + drawW * 0.36, cy + offY - drawH * 0.26, 16 * scale, '#FFD166', arc);
+          ctx.restore();
+        };
+      } else if (p < 0.65) {
+        // 3) 호우!! 착지 임팩트 & 충격파 폭발!
+        const u = (p - 0.50) / 0.15;
+        const squash = Math.sin(u * Math.PI);
+        activeImg = imgSiuuu || imgSns;
+        sx = 1 + 0.20 * squash;
+        sy = 1 - 0.16 * squash;
+        shadowScale = 1 + 0.22 * squash;
+        preFx = () => {
+          // 바닥 충격파 링 + 방사형 임팩트 라인
+          ctx.save();
+          const ringR = drawW * (0.28 + easeOutCubic(u) * 0.42);
+          ctx.strokeStyle = '#FF9F43';
+          ctx.lineWidth = Math.max(3, 7 * (1 - u) * scale);
+          ctx.globalAlpha = (1 - u) * 0.9;
+          ctx.beginPath();
+          ctx.ellipse(cx, footY - 4, ringR, ringR * 0.26, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#FFD166';
+          ctx.lineWidth = Math.max(2.5, 4.5 * scale);
+          ctx.lineCap = 'round';
+          ctx.globalAlpha = (1 - u) * 0.85;
+          for (let i = 0; i < 8; i++) {
+            const ang = (i / 8) * Math.PI * 2 + 0.2;
+            const r1 = drawW * (0.34 + u * 0.12);
+            const r2 = drawW * (0.48 + u * 0.22);
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1 * 0.9);
+            ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2 * 0.9);
+            ctx.stroke();
+          }
+          ctx.restore();
+        };
+        postFx = () => {
+          const badgeScale = easeOutBack(clamp(u * 1.4, 0, 1)) * (drawH / 340);
+          drawCelebrationBadge(ctx, '호우!!', cx, cy - drawH * 0.56 - u * 10, badgeScale, 1, '#FC4C02');
+        };
+      } else {
+        // 4) 승리 호우 포즈 유지 + 오라 펄스
+        const u = (p - 0.65) / 0.35;
+        activeImg = imgSiuuu || imgSns;
+        const breathe = Math.sin(u * Math.PI * 3);
+        sx = 1 - breathe * 0.02;
+        sy = 1 + breathe * 0.028;
+        if (u > 0.82) {
+          // 다음 도약 전 살짝 웅크림
+          const prep = (u - 0.82) / 0.18;
+          sy -= prep * 0.08;
+          sx += prep * 0.07;
+        }
+        postFx = () => {
+          const badgeAlpha = u < 0.65 ? 1 : clamp(1 - (u - 0.65) / 0.2, 0, 1);
+          const badgeScale = (drawH / 340) * (1 + breathe * 0.04);
+          drawCelebrationBadge(ctx, '호우!!', cx, cy - drawH * 0.58 - u * 12, badgeScale, badgeAlpha, '#FC4C02');
+          drawFourPointStar(ctx, cx - drawW * 0.38, cy - drawH * 0.32, 13 * scale, '#FFD166', Math.abs(Math.sin(u * Math.PI * 4)));
+          drawFourPointStar(ctx, cx + drawW * 0.40, cy - drawH * 0.18, 10 * scale, '#FFFFFF', Math.abs(Math.cos(u * Math.PI * 4)));
+        };
+      }
+    } else if (!freezeForDrag && anim === 'slide') {
+      // 무릎 슬라이딩 세레머니 — 2.6초 루프
+      const cycle = 2.6;
+      const p = ((tSec % cycle) + cycle) % cycle / cycle;
+
+      if (p < 0.25) {
+        // 1) 전력 질주 진입
+        const u = p / 0.25;
+        activeImg = imgRun || imgSns;
+        offX = -drawW * 0.34 + u * drawW * 0.18;
+        offY = -Math.abs(Math.sin(u * Math.PI * 2.5)) * drawH * 0.09;
+        rot = 0.12;
+        shadowScale = 0.92;
+        preFx = () => {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.lineWidth = Math.max(2, 3.5 * scale);
+          ctx.lineCap = 'round';
+          for (let i = 0; i < 3; i++) {
+            const ly = cy - drawH * 0.16 + i * drawH * 0.16;
+            const lx = cx + offX - drawW * (0.34 + i * 0.05);
+            ctx.beginPath();
+            ctx.moveTo(lx, ly);
+            ctx.lineTo(lx - drawW * 0.22, ly);
+            ctx.stroke();
+          }
+          ctx.restore();
+        };
+      } else if (p < 0.72) {
+        // 2) 고속 무릎 슬라이딩!
+        const u = (p - 0.25) / 0.47;
+        const glide = easeOutCubic(u);
+        activeImg = imgSlide || imgSns;
+        offX = -drawW * 0.16 + glide * drawW * 0.28;
+        offY = drawH * 0.05;
+        rot = -0.08 * (1 - glide * 0.6);
+        const dropSquash = u < 0.18 ? Math.sin((u / 0.18) * Math.PI) : 0;
+        sx = 1 + 0.13 * dropSquash;
+        sy = 1 - 0.11 * dropSquash;
+        shadowScale = 1.15;
+
+        preFx = () => {
+          // 슬라이딩 마찰 궤적 & 잔디·불꽃 스파크!
+          ctx.save();
+          const startX = cx - drawW * 0.26;
+          const curKneeX = cx + offX - drawW * 0.05;
+          const skidGrad = ctx.createLinearGradient(startX, footY, curKneeX, footY);
+          skidGrad.addColorStop(0, 'rgba(52, 211, 153, 0)');
+          skidGrad.addColorStop(0.55, 'rgba(52, 211, 153, 0.65)');
+          skidGrad.addColorStop(1, 'rgba(255, 138, 61, 0.92)');
+          ctx.strokeStyle = skidGrad;
+          ctx.lineCap = 'round';
+          ctx.lineWidth = Math.max(4, 7 * scale);
+          ctx.beginPath();
+          ctx.moveTo(startX, footY - 4);
+          ctx.lineTo(curKneeX, footY - 4);
+          ctx.stroke();
+
+          ctx.lineWidth = Math.max(3, 5 * scale);
+          ctx.beginPath();
+          ctx.moveTo(startX + 10, footY + 5);
+          ctx.lineTo(curKneeX - 6, footY + 5);
+          ctx.stroke();
+
+          // 뒤로 튀는 스파크/잔디 입자
+          const intensity = 1 - glide * 0.65;
+          for (let i = 0; i < 6; i++) {
+            const pt = (u * 3.2 + i * 0.17) % 1;
+            const px = curKneeX - drawW * (0.06 + pt * 0.34);
+            const py = footY - 4 - Math.sin(pt * Math.PI) * drawH * (0.14 + (i % 3) * 0.05);
+            ctx.globalAlpha = (1 - pt) * intensity * 0.9;
+            ctx.fillStyle = i % 2 === 0 ? '#6EE7B7' : '#FFD166';
+            ctx.beginPath();
+            ctx.arc(px, py, (4.5 + (i % 2) * 2.5) * scale, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        };
+      } else {
+        // 3) 슬라이딩 피니시 환호!
+        const u = (p - 0.72) / 0.28;
+        activeImg = imgSlide || imgSns;
+        offX = drawW * 0.12;
+        offY = drawH * 0.05 - Math.abs(Math.sin(u * Math.PI * 2)) * drawH * 0.03;
+        const pump = Math.sin(u * Math.PI * 3);
+        sx = 1 - pump * 0.025;
+        sy = 1 + pump * 0.035;
+        rot = pump * 0.03;
+        shadowScale = 1.1;
+        postFx = () => {
+          const badgeAlpha = u < 0.78 ? 1 : clamp(1 - (u - 0.78) / 0.22, 0, 1);
+          const badgeScale = easeOutBack(clamp(u * 3.5, 0, 1)) * (drawH / 340);
+          drawCelebrationBadge(ctx, 'SLIDE!!', cx + offX, cy - drawH * 0.54 - u * 10, badgeScale, badgeAlpha, '#10B981');
+          drawFourPointStar(ctx, cx + offX - drawW * 0.34, cy - drawH * 0.26, 13 * scale, '#6EE7B7', Math.abs(Math.sin(u * Math.PI * 4)));
+          drawFourPointStar(ctx, cx + offX + drawW * 0.38, cy - drawH * 0.30, 12 * scale, '#FFD166', Math.abs(Math.cos(u * Math.PI * 4)));
+        };
+      }
+    } else if (!freezeForDrag && anim === 'bounce') {
+      // 통통 찰칵 생동감 애니메이션 — 2.0초 루프
+      const cycle = 2.0;
+      const p = ((tSec % cycle) + cycle) % cycle / cycle;
+      activeImg = imgSns;
+      const hop = Math.abs(Math.sin(p * Math.PI * 2));
+      offY = -hop * drawH * 0.11;
+      rot = Math.sin(p * Math.PI * 2) * 0.055;
+      const land = Math.pow(1 - hop, 4);
+      sx = 1 + land * 0.07;
+      sy = 1 - land * 0.06;
+      shadowScale = 1 - hop * 0.24;
+      postFx = () => {
+        const flashPhase = (p * 2) % 1;
+        if (flashPhase < 0.25) {
+          const fAlpha = Math.sin((flashPhase / 0.25) * Math.PI);
+          drawFourPointStar(ctx, cx + drawW * 0.26, cy + offY - drawH * 0.24, 18 * scale, '#FFFBEB', fAlpha);
+          drawFourPointStar(ctx, cx - drawW * 0.28, cy + offY - drawH * 0.12, 11 * scale, '#FFD166', fAlpha * 0.85);
+        }
+      };
+    } else {
+      // 정지 (또는 드래그 편집 중)
+      activeImg = anim === 'siuuu' ? (imgSiuuu || imgSns) : anim === 'slide' ? (imgSlide || imgSns) : imgSns;
     }
 
-    if (withFloorShadow) {
+    if (opts.withFloorShadow) {
       ctx.save();
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fillStyle = `rgba(0,0,0,${shadowAlpha.toFixed(3)})`;
       ctx.beginPath();
-      ctx.ellipse(cx, y + drawH - 4, drawW * 0.27, Math.max(8, drawH * 0.032), 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + offX, footY, drawW * 0.27 * shadowScale, Math.max(7, drawH * 0.032) * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    if (mascotImg) {
+    if (preFx) preFx();
+
+    if (activeImg) {
       ctx.save();
-      if (shadowColor && shadowBlur > 0) {
-        ctx.shadowColor = shadowColor;
-        ctx.shadowBlur = shadowBlur;
+      // 바닥(발/무릎) 기준 변환으로 착지 스쿼시가 자연스럽게 붙어 보이게 처리
+      ctx.translate(cx + offX, footY + offY);
+      if (rot) ctx.rotate(rot);
+      ctx.scale(sx, sy);
+      if (opts.shadowColor && opts.shadowBlur > 0) {
+        ctx.shadowColor = opts.shadowColor;
+        ctx.shadowBlur = opts.shadowBlur;
       }
-      ctx.drawImage(mascotImg, x, y, drawW, drawH);
+      ctx.drawImage(activeImg, -drawW / 2, -drawH * 0.98, drawW, drawH);
       ctx.restore();
     } else {
-      drawFallbackMascotVector(ctx, cx, cy, drawH * 0.78);
+      drawFallbackMascotVector(ctx, cx + offX, cy + offY, drawH * 0.78);
     }
 
-    if (tf.dragging) {
+    if (postFx) postFx();
+
+    return { x: cx - drawW / 2, y: cy - drawH / 2, w: drawW, h: drawH };
+  }
+
+  function drawCardMascotSticker(ctx, mascotImg, defaultCx, defaultCy, baseH, shadowColor, shadowBlur, withFloorShadow) {
+    const tf = ui.cardMascot || { scale: 1, dx: 0, dy: 0, editMode: false, dragging: false };
+    const rect = drawAnimatedMascotSticker(ctx, {
+      cx: defaultCx + (Number(tf.dx) || 0),
+      cy: defaultCy + (Number(tf.dy) || 0),
+      baseH,
+      scale: Number(tf.scale) || 1,
+      anim: ui.mascotAnim || 'none',
+      timeSec: ui.cardAnimTimeSec,
+      shadowColor,
+      shadowBlur,
+      withFloorShadow,
+      boundsW: CARD_W,
+      boundsH: CARD_H,
+      freezeForDrag: Boolean(tf.dragging),
+      onImageLoad: () => {
+        if (ui.subMode === 'card' && !ui.cardIsRecording) renderCardCanvas();
+      }
+    });
+
+    if (ui.cardMascot) {
+      ui.cardMascot.rect = rect;
+    }
+
+    // 편집 모드(버튼 눌렀을 때만)일 때 점선 프레임 표시 (저장/녹화 시 숨김)
+    if (tf.editMode && !ui.cardIsRecording) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(252, 76, 2, 0.85)';
-      ctx.lineWidth = 4;
-      ctx.setLineDash([12, 8]);
-      drawRoundedRect(ctx, x - 10, y - 10, drawW + 20, drawH + 20, 26);
+      ctx.strokeStyle = tf.dragging ? '#FFD166' : 'rgba(252, 76, 2, 0.92)';
+      ctx.lineWidth = tf.dragging ? 5 : 4;
+      ctx.setLineDash([14, 10]);
+      roundRectPath(ctx, rect.x - 10, rect.y - 10, rect.w + 20, rect.h + 20, 26);
       ctx.stroke();
+      ctx.setLineDash([]);
+      // 4 corners handle dots
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#FC4C02';
+      ctx.lineWidth = 3;
+      const corners = [
+        [rect.x - 10, rect.y - 10],
+        [rect.x + rect.w + 10, rect.y - 10],
+        [rect.x - 10, rect.y + rect.h + 10],
+        [rect.x + rect.w + 10, rect.y + rect.h + 10]
+      ];
+      corners.forEach(([hx, hy]) => {
+        ctx.beginPath();
+        ctx.arc(hx, hy, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
       ctx.restore();
     }
   }
 
-  function renderCardCanvas() {
+  function renderCardCanvas(customTimeSec) {
     const canvas = document.getElementById('rg-sns-card-canvas');
     if (!canvas) return;
+    if (Number.isFinite(customTimeSec)) {
+      ui.cardAnimTimeSec = customTimeSec;
+    }
     const ctx = canvas.getContext('2d');
     const workout = getSelectedWorkout();
     if (!workout) return;
@@ -852,6 +1221,43 @@
     } else {
       drawTemplateMinimal(ctx, workout, goal, mascotImg);
     }
+  }
+
+  function stopCardAnimation() {
+    if (ui.cardAnimRafId) {
+      cancelAnimationFrame(ui.cardAnimRafId);
+      ui.cardAnimRafId = null;
+    }
+  }
+
+  function startCardAnimation() {
+    stopCardAnimation();
+    const RG = getRG();
+    const isOnSns = !RG || !RG.state || RG.state.activeTab === 'sns';
+    if (!isOnSns || ui.subMode !== 'card' || !ui.toggles.mascot || ui.mascotAnim === 'none' || ui.cardIsRecording) {
+      return;
+    }
+    const canvas = document.getElementById('rg-sns-card-canvas');
+    if (!canvas) return;
+
+    ui.cardAnimStartTs = performance.now() - (ui.cardAnimTimeSec || 0) * 1000;
+    ui.cardAnimLastDrawTs = 0;
+
+    const tick = (now) => {
+      const RGNow = getRG();
+      const stillOnSns = !RGNow || !RGNow.state || RGNow.state.activeTab === 'sns';
+      if (!stillOnSns || ui.subMode !== 'card' || !ui.toggles.mascot || ui.mascotAnim === 'none' || ui.cardIsRecording) {
+        ui.cardAnimRafId = null;
+        return;
+      }
+      if (!document.hidden && now - ui.cardAnimLastDrawTs >= 32) {
+        ui.cardAnimLastDrawTs = now;
+        ui.cardAnimTimeSec = (now - ui.cardAnimStartTs) / 1000;
+        renderCardCanvas();
+      }
+      ui.cardAnimRafId = requestAnimationFrame(tick);
+    };
+    ui.cardAnimRafId = requestAnimationFrame(tick);
   }
 
   // Template 1: 마스코트 찰칵 (Reference image faithful design)
@@ -1573,6 +1979,66 @@
   // ---------------------------------------------------------------------------
   // MODE 2: SATELLITE COURSE REEL ENGINE (720 x 1280)
   // ---------------------------------------------------------------------------
+  function getReelLayout() {
+    if (ui.instaSafeArea) {
+      // 인스타 스토리/릴스 상단(프로필·음악바 ~150px) & 하단(댓글안내·버튼 ~175px) 안전 여백 확보
+      return {
+        safe: true,
+        topVigH: 430,
+        botVigStart: 676,
+        dateY: 168,
+        splitLabelY: 206,
+        splitBaseY: 326,
+        splitMaxBarH: 86,
+        splitTickOffset: 16,
+        routeTargetH: 336,
+        routeCenterY: 534,
+        paceLegendY: 704,
+        distBaselineY: 816,
+        distFontSize: 116,
+        distUnitFontSize: 36,
+        eventY: 854,
+        metricsValY: 910,
+        metricsLblY: 938,
+        metricsValFontSize: 30,
+        graphLegY: 978,
+        graphY: 1002,
+        graphH: 74,
+        watermarkY: 1098,
+        mascotCx: REEL_W - 112,
+        mascotCy: 758,
+        mascotH: 148
+      };
+    }
+    return {
+      safe: false,
+      topVigH: 390,
+      botVigStart: 770,
+      dateY: 54,
+      splitLabelY: 106,
+      splitBaseY: 278,
+      splitMaxBarH: 114,
+      splitTickOffset: 18,
+      routeTargetH: 440,
+      routeCenterY: 588,
+      paceLegendY: 796,
+      distBaselineY: 926,
+      distFontSize: 132,
+      distUnitFontSize: 40,
+      eventY: 968,
+      metricsValY: 1036,
+      metricsLblY: 1068,
+      metricsValFontSize: 32,
+      graphLegY: 1118,
+      graphY: 1146,
+      graphH: 86,
+      watermarkY: 1252,
+      mascotCx: REEL_W - 108,
+      mascotCy: 846,
+      mascotH: 148
+    };
+  }
+
   function latLngToWorldPx(lat, lng, zoom) {
     const scale = 256 * Math.pow(2, zoom);
     const x = ((lng + 180) / 360) * scale;
@@ -1597,8 +2063,9 @@
     const centerLng = (minLng + maxLng) / 2;
 
     // Viewport window for route sits cleanly between top split bars and bottom metrics
+    const lay = getReelLayout();
     const targetW = REEL_W * 0.68;
-    const targetH = 440;
+    const targetH = lay.routeTargetH;
     let zoom = 15;
     for (let z = 17; z >= 10; z--) {
       const p1 = latLngToWorldPx(maxLat, minLng, z);
@@ -1614,7 +2081,7 @@
 
     const centerWorld = latLngToWorldPx(centerLat, centerLng, zoom);
     const screenCenterX = REEL_W / 2;
-    const screenCenterY = 588;
+    const screenCenterY = lay.routeCenterY;
 
     const screenPts = [];
     let cumKm = 0;
@@ -1904,34 +2371,35 @@
   let reelBgCacheCanvas = null;
 
   function drawCachedMapBackground(ctx, proj, mode, workoutId) {
-    const key = `${workoutId}|${mode}|${proj.zoom}|${Math.round(proj.centerWorld.x)}|${Math.round(proj.centerWorld.y)}|${ui.tileStatus}`;
+    const lay = getReelLayout();
+    const key = `${workoutId}|${mode}|${proj.zoom}|${Math.round(proj.centerWorld.x)}|${Math.round(proj.centerWorld.y)}|${ui.tileStatus}|${lay.safe ? 'safe' : 'full'}`;
     if (!reelBgCacheCanvas) {
       reelBgCacheCanvas = document.createElement('canvas');
       reelBgCacheCanvas.width = REEL_W;
       reelBgCacheCanvas.height = REEL_H;
     }
     // 녹화 중에는 이미 완성된 배경 캐시를 그대로 재사용해 프레임 드랍 0!
-    if (ui.isRecording && reelBgCacheKey) {
+    if (ui.isRecording && reelBgCacheKey === key) {
       ctx.drawImage(reelBgCacheCanvas, 0, 0);
       return;
     }
     const bgCtx = reelBgCacheCanvas.getContext('2d');
     drawMapTiles(bgCtx, proj, mode);
 
-    const topVig = bgCtx.createLinearGradient(0, 0, 0, 390);
+    const topVig = bgCtx.createLinearGradient(0, 0, 0, lay.topVigH);
     topVig.addColorStop(0, 'rgba(6, 10, 18, 0.94)');
-    topVig.addColorStop(0.68, 'rgba(6, 10, 18, 0.72)');
+    topVig.addColorStop(0.72, 'rgba(6, 10, 18, 0.72)');
     topVig.addColorStop(1, 'rgba(6, 10, 18, 0)');
     bgCtx.fillStyle = topVig;
-    bgCtx.fillRect(0, 0, REEL_W, 390);
+    bgCtx.fillRect(0, 0, REEL_W, lay.topVigH);
 
-    const botVig = bgCtx.createLinearGradient(0, 770, 0, REEL_H);
+    const botVig = bgCtx.createLinearGradient(0, lay.botVigStart, 0, REEL_H);
     botVig.addColorStop(0, 'rgba(6, 10, 18, 0)');
-    botVig.addColorStop(0.26, 'rgba(6, 10, 18, 0.76)');
-    botVig.addColorStop(0.55, 'rgba(6, 10, 18, 0.94)');
+    botVig.addColorStop(0.22, 'rgba(6, 10, 18, 0.76)');
+    botVig.addColorStop(0.48, 'rgba(6, 10, 18, 0.94)');
     botVig.addColorStop(1, 'rgba(5, 8, 16, 0.98)');
     bgCtx.fillStyle = botVig;
-    bgCtx.fillRect(0, 770, REEL_W, REEL_H - 770);
+    bgCtx.fillRect(0, lay.botVigStart, REEL_W, REEL_H - lay.botVigStart);
 
     reelBgCacheKey = key;
     ctx.drawImage(reelBgCacheCanvas, 0, 0);
@@ -1981,16 +2449,17 @@
     }
 
     // 4. Top Header: Date & Weather
+    const lay = getReelLayout();
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.92)';
     ctx.font = '600 22px "Pretendard", sans-serif';
-    ctx.fillText(formatDateKoreanLong(w.date, w.timeLabel), 42, 54);
+    ctx.fillText(formatDateKoreanLong(w.date, w.timeLabel), 42, lay.dateY);
 
     if (w.weather) {
       ctx.textAlign = 'right';
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
-      ctx.fillText(w.weather, REEL_W - 42, 54);
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+      ctx.fillText(w.weather, REEL_W - 42, lay.dateY);
     }
 
     // 5. Top 1km Split Pace Bar Chart
@@ -2002,11 +2471,12 @@
   }
 
   function drawReelSplitBars(ctx, splits, currentDist, totalDist) {
+    const lay = getReelLayout();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.92)';
     ctx.font = '600 20px "Pretendard", sans-serif';
-    ctx.fillText('구간 페이스/km', 42, 106);
+    ctx.fillText('구간 페이스/km', 42, lay.splitLabelY);
 
     if (!splits || splits.length === 0) return;
     // 풀마라톤(42km+)까지 전 구간 표시 (15km 제한 해제!)
@@ -2030,8 +2500,8 @@
 
     const chartX = 42;
     const chartW = REEL_W - 84;
-    const baseY = 278;
-    const maxBarH = 114;
+    const baseY = lay.splitBaseY;
+    const maxBarH = lay.splitMaxBarH;
     const gap = count > 30 ? 3 : count > 18 ? 5 : count > 10 ? 8 : 12;
     const barW = Math.max(6, Math.min(44, (chartW - gap * (count - 1)) / count));
     const tickStep = count > 24 ? 10 : 5;
@@ -2242,8 +2712,9 @@
 
     // 5. Pace color mini legend (느림 -> 빠름)
     if (ui.reelTheme === 'pace') {
+      const lay = getReelLayout();
       const lx = REEL_W - 216;
-      const ly = 796;
+      const ly = lay.paceLegendY;
       roundRectPath(ctx, lx, ly, 174, 30, 15);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
       ctx.fill();
@@ -2334,6 +2805,7 @@
   }
 
   function drawReelBottomOverlay(ctx, w, goal, p, currentDist) {
+    const lay = getReelLayout();
     // 1. Huge italic count-up distance (reference video centerpiece)
     ctx.save();
     ctx.textAlign = 'left';
@@ -2341,14 +2813,14 @@
     ctx.shadowColor = 'rgba(0,0,0,0.6)';
     ctx.shadowBlur = 18;
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'italic 900 132px "Montserrat", "Pretendard", sans-serif';
+    ctx.font = `italic 900 ${lay.distFontSize}px "Montserrat", "Pretendard", sans-serif`;
     const distStr = currentDist.toFixed(2);
-    ctx.fillText(distStr, 40, 926);
+    ctx.fillText(distStr, 40, lay.distBaselineY);
     const dw = ctx.measureText(distStr).width;
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-    ctx.font = 'italic 700 40px "Montserrat", sans-serif';
-    ctx.fillText('km', 40 + dw + 14, 922);
+    ctx.font = `italic 700 ${lay.distUnitFontSize}px "Montserrat", sans-serif`;
+    ctx.fillText('km', 40 + dw + 14, lay.distBaselineY - 4);
     ctx.restore();
 
     // 2. Event/Run Name + NEXT Goal D-Day line (사용자 직접 입력 우선, .gpx 파일명 제거!)
@@ -2373,23 +2845,23 @@
     ctx.font = `800 ${fontSize}px "Pretendard", "Montserrat", sans-serif`;
     const leftFitted = hasGoalDday ? fitTextToWidth(ctx, leftText, maxLineW * 0.56) : fitTextToWidth(ctx, leftText, maxLineW);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(leftFitted, 44, 968);
+    ctx.fillText(leftFitted, 44, lay.eventY);
     let curX = 44 + ctx.measureText(leftFitted).width;
 
     if (hasGoalDday) {
       ctx.font = `700 ${Math.max(15, fontSize - 2)}px "Montserrat", "Pretendard", sans-serif`;
       ctx.fillStyle = 'rgba(148, 163, 184, 0.92)';
-      ctx.fillText(midText, curX, 968);
+      ctx.fillText(midText, curX, lay.eventY);
       curX += ctx.measureText(midText).width;
 
       ctx.font = `800 ${fontSize}px "Pretendard", "Montserrat", sans-serif`;
       ctx.fillStyle = '#FF7A26';
       const rightFitted = fitTextToWidth(ctx, rightText, Math.max(80, 44 + maxLineW - curX));
-      ctx.fillText(rightFitted, curX, 968);
+      ctx.fillText(rightFitted, curX, lay.eventY);
     }
 
     // 3. 4 Key Metrics Row (Pace / Time / HR / Calories)
-    const rowY = 1036;
+    const rowY = lay.metricsValY;
     const stats = [
       { v: formatPace(w.avgPaceSec), u: '', l: '페이스 /km' },
       { v: formatDuration(w.durationSec), u: '', l: '시간' },
@@ -2401,7 +2873,7 @@
       const sx = 44 + i * colW;
       ctx.textAlign = 'left';
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 32px "Montserrat", "Pretendard", sans-serif';
+      ctx.font = `800 ${lay.metricsValFontSize}px "Montserrat", "Pretendard", sans-serif`;
       ctx.fillText(st.v, sx, rowY);
       if (st.u) {
         const vw = ctx.measureText(st.v).width;
@@ -2409,36 +2881,43 @@
         ctx.font = '600 18px "Pretendard", sans-serif';
         ctx.fillText(st.u, sx + vw, rowY + 4);
       }
-      ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
-      ctx.font = '600 18px "Pretendard", sans-serif';
-      ctx.fillText(st.l, sx, rowY + 32);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.88)';
+      ctx.font = '600 17px "Pretendard", sans-serif';
+      ctx.fillText(st.l, sx, lay.metricsLblY);
     });
 
     // 4. Synced Triple Telemetry Graph (Elevation + Pace + Heart Rate)
     drawReelDualGraph(ctx, w, p);
 
-    // 5. Optional 찰칵 Mascot Sticker on Reel
+    // 5. Optional Animated Celebration Mascot Sticker on Reel
     if (ui.showReelMascot) {
-      const mImg = loadMascotImage('sns', () => {
-        if (ui.subMode === 'reel' && !ui.isPlaying) renderReelFrame(ui.progress);
+      const animT = (ui.isPlaying || ui.isRecording)
+        ? ui.reelAnimTimeSec
+        : (ui.progress > 0.05 ? ui.progress * 10.4 : 1.75);
+      drawAnimatedMascotSticker(ctx, {
+        cx: lay.mascotCx,
+        cy: lay.mascotCy,
+        baseH: lay.mascotH,
+        scale: 1,
+        anim: ui.mascotAnim,
+        timeSec: animT,
+        shadowColor: 'rgba(0,0,0,0.55)',
+        shadowBlur: 18,
+        withFloorShadow: true,
+        boundsW: REEL_W,
+        boundsH: REEL_H,
+        onImageLoad: () => {
+          if (ui.subMode === 'reel' && !ui.isPlaying) renderReelFrame(ui.progress);
+        }
       });
-      if (mImg) {
-        const aspect = mImg.width / Math.max(1, mImg.height);
-        const drawH = 148;
-        const drawW = drawH * aspect;
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.55)';
-        ctx.shadowBlur = 18;
-        ctx.drawImage(mImg, REEL_W - 34 - drawW, 772, drawW, drawH);
-        ctx.restore();
-      }
     }
 
     // 6. Subtle KKULRUN Watermark
     ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(255, 138, 61, 0.92)';
     ctx.font = '800 18px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText('KKULRUN · 꿀런', REEL_W - 42, 1252);
+    ctx.fillText('KKULRUN · 꿀런', REEL_W - 42, lay.watermarkY);
   }
 
   function buildElevationSeries(w, N) {
@@ -2507,11 +2986,13 @@
   }
 
   function drawReelDualGraph(ctx, w, p) {
+    const lay = getReelLayout();
     const splits = Array.isArray(w && w.splits) ? w.splits : [];
     const gx = 44;
-    const gy = 1146;
+    const gy = lay.graphY;
     const gw = REEL_W - 88;
-    const gh = 86;
+    const gh = lay.graphH;
+    const legY = lay.graphLegY;
 
     // Build series directly from real splits & GPS elevation (no fake sine noise)
     const N = 36;
@@ -2548,38 +3029,38 @@
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(gx, 1118);
-    ctx.lineTo(gx + 18, 1118);
+    ctx.moveTo(gx, legY);
+    ctx.lineTo(gx + 18, legY);
     ctx.stroke();
 
     ctx.fillStyle = 'rgba(241, 245, 249, 0.94)';
-    ctx.fillText(`페이스 ${formatPace(livePace)}`, gx + 25, 1118);
+    ctx.fillText(`페이스 ${formatPace(livePace)}`, gx + 25, legY);
 
     // 2) Coral-Red line legend (HR)
     const hrLegX = showEle ? gx + 206 : gx + 245;
     ctx.strokeStyle = '#FF5252';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(hrLegX, 1118);
-    ctx.lineTo(hrLegX + 18, 1118);
+    ctx.moveTo(hrLegX, legY);
+    ctx.lineTo(hrLegX + 18, legY);
     ctx.stroke();
 
     ctx.fillStyle = 'rgba(255, 130, 130, 0.96)';
-    ctx.fillText(`심박 ${liveHr > 0 ? liveHr + ' bpm' : '-'}`, hrLegX + 25, 1118);
+    ctx.fillText(`심박 ${liveHr > 0 ? liveHr + ' bpm' : '-'}`, hrLegX + 25, legY);
 
     // 3) Emerald mountain legend (Elevation Gain)
     if (showEle) {
       const eleLegX = gx + 422;
       ctx.fillStyle = '#34D399';
       ctx.beginPath();
-      ctx.moveTo(eleLegX + 9, 1111);
-      ctx.lineTo(eleLegX + 18, 1124);
-      ctx.lineTo(eleLegX, 1124);
+      ctx.moveTo(eleLegX + 9, legY - 7);
+      ctx.lineTo(eleLegX + 18, legY + 6);
+      ctx.lineTo(eleLegX, legY + 6);
       ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = '#6EE7B7';
-      ctx.fillText(`상승고도 +${liveGain}m`, eleLegX + 25, 1118);
+      ctx.fillText(`상승고도 +${liveGain}m`, eleLegX + 25, legY);
     }
 
     // Baseline grid
@@ -2725,11 +3206,13 @@
           if (!finaleStartTs) finaleStartTs = now;
           ui.finaleHoldMs = now - finaleStartTs;
           if (ui.finaleHoldMs >= 1600) {
+            ui.reelAnimTimeSec = elapsedWall / 1000;
             renderReelFrame(1);
             finishRecording();
             return;
           }
         } else {
+          ui.reelAnimTimeSec = elapsedWall / 1000;
           renderReelFrame(1);
           ui.isPlaying = false;
           syncReelControlsUI();
@@ -2737,6 +3220,7 @@
         }
       }
 
+      ui.reelAnimTimeSec = elapsedWall / 1000;
       if (ui.isRecording) {
         ui.recordElapsed = elapsedWall / 1000;
       }
@@ -2796,6 +3280,21 @@
   window.onRunnergizerReelVideoSaved = function (payloadJson) {
     try {
       const data = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
+      if (ui.recordingTarget === 'card') {
+        ui.cardIsRecording = false;
+        ui.cardNativeSessionId = '';
+        if (data && data.ok) {
+          ui.cardHasNativeVideo = true;
+          ui.cardLastRecordedFilename = data.fileName || 'kkulrun-card.mp4';
+          syncCardVideoControlsUI();
+          toast(`움직이는 기록 카드 MP4(${data.durationSec || 5}초) 저장 완료! 인스타·카톡에 바로 올릴 수 있어요`);
+        } else {
+          syncCardVideoControlsUI();
+          toast((data && data.error) || '카드 MP4 동영상 저장에 실패했어요.');
+        }
+        startCardAnimation();
+        return;
+      }
       ui.isRecording = false;
       ui.isPlaying = false;
       ui.nativeReelSessionId = '';
@@ -2812,7 +3311,10 @@
       ui.isRecording = false;
       ui.isPlaying = false;
       ui.nativeReelSessionId = '';
+      ui.cardIsRecording = false;
+      ui.cardNativeSessionId = '';
       syncReelControlsUI();
+      syncCardVideoControlsUI();
     }
   };
 
@@ -2832,11 +3334,13 @@
 
     stopReelAnimation();
     reelBgCacheKey = '';
+    ui.reelAnimTimeSec = 0;
     renderReelFrame(0);
 
     const sessionId = nat.beginReelVideo(REEL_W, REEL_H, fps);
     if (!sessionId) return false;
 
+    ui.recordingTarget = 'reel';
     ui.isRecording = true;
     ui.isPlaying = true;
     ui.nativeReelSessionId = sessionId;
@@ -2854,6 +3358,7 @@
         const p = f < animFrames ? (f / Math.max(1, animFrames - 1)) : 1;
         ui.progress = p;
         ui.recordElapsed = f / fps;
+        ui.reelAnimTimeSec = f / fps;
         renderReelFrame(p);
         syncReelScrubberUI();
 
@@ -2924,6 +3429,7 @@
         : { videoBitsPerSecond: 2200000 };
       const recorder = new MediaRecorder(stream, options);
 
+      ui.recordingTarget = 'reel';
       ui.recordedChunks = [];
       ui.recorder = recorder;
       ui.isRecording = true;
@@ -3094,10 +3600,197 @@
     }, 1000);
   }
 
+  function syncCardVideoControlsUI() {
+    const btn = document.getElementById('rg-sns-save-card-video');
+    const shareBtn = document.getElementById('rg-sns-share-card-video');
+    if (btn) {
+      btn.textContent = ui.cardIsRecording
+        ? `움직이는 카드 영상 생성 중… (${Math.min(5, Math.floor(ui.cardRecordElapsed))}초/5초)`
+        : '움직이는 카드 영상 저장 (MP4)';
+      btn.disabled = ui.cardIsRecording;
+    }
+    if (shareBtn) {
+      shareBtn.style.display = (ui.cardLastRecordedBlob || ui.cardHasNativeVideo) ? 'inline-flex' : 'none';
+    }
+  }
+
+  async function startCardVideoRecording() {
+    const canvas = document.getElementById('rg-sns-card-canvas');
+    const w = getSelectedWorkout();
+    if (!canvas || !w) return;
+    if (ui.cardIsRecording) return;
+
+    if (ui.cardMascot && (ui.cardMascot.editMode || ui.cardMascot.dragging)) {
+      ui.cardMascot.editMode = false;
+      ui.cardMascot.dragging = false;
+    }
+
+    const durationSec = ui.mascotAnim === 'bounce' ? 4.0 : 5.2; // 2 seamless loops!
+    const fps = 20;
+    const totalFrames = Math.round(durationSec * fps);
+    const filename = `kkulrun-card-anim-${formatDateDot(w.date).replace(/\./g, '')}.mp4`;
+
+    stopCardAnimation();
+    ui.recordingTarget = 'card';
+    ui.cardIsRecording = true;
+    ui.cardRecordElapsed = 0;
+    ui.cardHasNativeVideo = false;
+    syncCardVideoControlsUI();
+
+    // 1) 안드로이드 APK 네이티브 H.264 MP4 인코더 (768x960 = 정확한 4:5 & 16배수)
+    const nat = window.RunnergizerNative;
+    if (
+      nat &&
+      typeof nat.beginReelVideo === 'function' &&
+      typeof nat.encodeReelFrame === 'function' &&
+      typeof nat.finishReelVideo === 'function'
+    ) {
+      const encW = 768;
+      const encH = 960;
+      const sessionId = nat.beginReelVideo(encW, encH, fps);
+      if (sessionId) {
+        ui.cardNativeSessionId = sessionId;
+        const off = document.createElement('canvas');
+        off.width = encW;
+        off.height = encH;
+        const octx = off.getContext('2d');
+        toast('움직이는 기록 카드 MP4(5초) 생성 중... 잠시만 기다려 주세요!');
+        try {
+          for (let f = 0; f < totalFrames; f++) {
+            if (!ui.cardIsRecording || ui.cardNativeSessionId !== sessionId) {
+              nat.cancelReelVideo(sessionId);
+              return;
+            }
+            const tSec = f / fps;
+            ui.cardRecordElapsed = tSec;
+            renderCardCanvas(tSec);
+            octx.clearRect(0, 0, encW, encH);
+            octx.drawImage(canvas, 0, 0, encW, encH);
+            const jpegUrl = off.toDataURL('image/jpeg', 0.88);
+            const pureB64 = jpegUrl.includes(',') ? jpegUrl.slice(jpegUrl.indexOf(',') + 1) : jpegUrl;
+            const ok = nat.encodeReelFrame(sessionId, pureB64);
+            if (!ok) {
+              nat.cancelReelVideo(sessionId);
+              ui.cardIsRecording = false;
+              ui.cardNativeSessionId = '';
+              syncCardVideoControlsUI();
+              toast('카드 영상 인코딩 중 오류가 발생했어요.');
+              startCardAnimation();
+              return;
+            }
+            if (f % 10 === 0) syncCardVideoControlsUI();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
+          toast('움직이는 카드 MP4 갤러리 저장 중...');
+          nat.finishReelVideo(sessionId, filename);
+          return;
+        } catch (_) {
+          try { nat.cancelReelVideo(sessionId); } catch (__) {}
+          ui.cardIsRecording = false;
+          ui.cardNativeSessionId = '';
+          syncCardVideoControlsUI();
+          toast('카드 영상 생성 중 오류가 발생했어요.');
+          startCardAnimation();
+          return;
+        }
+      }
+    }
+
+    // 2) 웹 브라우저 MediaRecorder 폴백
+    if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+      ui.cardIsRecording = false;
+      syncCardVideoControlsUI();
+      toast('이 환경에서는 영상 녹화를 지원하지 않아 PNG 이미지로 저장합니다.');
+      exportCardPng('download');
+      startCardAnimation();
+      return;
+    }
+
+    try {
+      const selectedMime = detectSupportedVideoMime();
+      const stream = canvas.captureStream(24);
+      const options = selectedMime
+        ? { mimeType: selectedMime, videoBitsPerSecond: 2600000 }
+        : { videoBitsPerSecond: 2600000 };
+      const recorder = new MediaRecorder(stream, options);
+      const chunks = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+      recorder.onstop = () => {
+        const mime = selectedMime || (chunks[0] && chunks[0].type) || 'video/webm';
+        const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+        const blob = new Blob(chunks, { type: mime });
+        const outName = filename.replace(/\.mp4$/, `.${ext}`);
+        ui.cardLastRecordedBlob = blob;
+        ui.cardLastRecordedFilename = outName;
+        ui.cardIsRecording = false;
+        syncCardVideoControlsUI();
+        if (blob.size > 0) {
+          triggerDownload(blob, outName);
+          toast(`움직이는 카드 영상(${ext.toUpperCase()}) 저장 완료!`);
+        } else {
+          toast('영상 데이터가 비어 있어 PNG로 저장합니다.');
+          exportCardPng('download');
+        }
+        startCardAnimation();
+      };
+      recorder.start();
+      toast('움직이는 카드 영상(5초) 녹화 중...');
+      const startTs = performance.now();
+      const stepRec = (now) => {
+        const elapsed = (now - startTs) / 1000;
+        ui.cardRecordElapsed = elapsed;
+        renderCardCanvas(elapsed);
+        syncCardVideoControlsUI();
+        if (elapsed < durationSec) {
+          requestAnimationFrame(stepRec);
+        } else {
+          try { recorder.stop(); } catch (_) { ui.cardIsRecording = false; syncCardVideoControlsUI(); }
+        }
+      };
+      requestAnimationFrame(stepRec);
+    } catch (_) {
+      ui.cardIsRecording = false;
+      syncCardVideoControlsUI();
+      toast('영상 녹화 미지원 환경이라 PNG 이미지로 저장합니다.');
+      exportCardPng('download');
+      startCardAnimation();
+    }
+  }
+
+  async function shareCardVideo() {
+    const w = getSelectedWorkout();
+    if (!w) return;
+    const caption = `${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}/km 완주!\n${ui.comment} #꿀런 #KKULRUN #오운완`;
+    if (ui.cardHasNativeVideo && window.RunnergizerNative && typeof window.RunnergizerNative.shareLastReelVideo === 'function') {
+      window.RunnergizerNative.shareLastReelVideo(caption);
+      return;
+    }
+    if (!ui.cardLastRecordedBlob) {
+      toast('먼저 움직이는 카드 영상을 저장해 주세요!');
+      return;
+    }
+    const mime = ui.cardLastRecordedBlob.type || 'video/mp4';
+    const file = new File([ui.cardLastRecordedBlob], ui.cardLastRecordedFilename || 'kkulrun-card.mp4', { type: mime });
+    if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ title: '꿀런(KKULRUN) 움직이는 기록 카드', text: caption, files: [file] });
+        toast('움직이는 카드 공유 완료!');
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    triggerDownload(ui.cardLastRecordedBlob, ui.cardLastRecordedFilename || 'kkulrun-card.mp4');
+    toast('카드 영상을 저장했어요! 인스타 스토리·릴스에서 불러오세요');
+  }
+
   function exportCardPng(mode) {
     const canvas = document.getElementById('rg-sns-card-canvas');
     if (!canvas) return;
-    if (ui.cardMascot && ui.cardMascot.dragging) {
+    if (ui.cardMascot && (ui.cardMascot.editMode || ui.cardMascot.dragging)) {
+      ui.cardMascot.editMode = false;
       ui.cardMascot.dragging = false;
       renderCardCanvas();
     }
@@ -3580,6 +4273,69 @@
         color: #FFFFFF;
         border-color: #111827;
       }
+      .rg-sns-mascot-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        flex-wrap: wrap;
+        padding: 8px 10px;
+        border-radius: 14px;
+        background: var(--rg-surface-2, #F3F4F6);
+        border: 1px solid var(--rg-border, #E5E7EB);
+      }
+      .rg-sns-anim-group {
+        display: inline-flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .rg-sns-edit-mode-btn {
+        border: 1.5px solid var(--rg-border, rgba(148,163,184,0.35));
+        background: var(--rg-surface, #FFFFFF);
+        color: var(--rg-ink, #111827);
+        border-radius: 10px;
+        padding: 6px 10px;
+        font-size: 11.5px;
+        font-weight: 800;
+        cursor: pointer;
+        transition: all .15s ease;
+        white-space: nowrap;
+      }
+      .rg-sns-edit-mode-btn.active {
+        background: #FC4C02;
+        border-color: #FC4C02;
+        color: #FFFFFF;
+        box-shadow: 0 4px 12px rgba(252, 76, 2, 0.28);
+      }
+      .rg-sns-edit-hint {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: rgba(252, 76, 2, 0.08);
+        border: 1.5px solid rgba(252, 76, 2, 0.42);
+      }
+      .rg-sns-edit-hint-txt {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #FC4C02;
+      }
+      .rg-sns-stage-edit-pill {
+        position: absolute;
+        bottom: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+        background: rgba(252, 76, 2, 0.92);
+        color: #FFFFFF;
+        pointer-events: none;
+        white-space: nowrap;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+      }
       .rg-sns-toggles {
         display: flex;
         flex-wrap: wrap;
@@ -3880,11 +4636,53 @@
       { key: 'mascot', label: '캐릭터' }
     ];
 
+    const animOptions = [
+      { id: 'siuuu', label: '호우' },
+      { id: 'slide', label: '슬라이딩' },
+      { id: 'bounce', label: '찰칵' },
+      { id: 'none', label: '정지' }
+    ];
+    const isEditingMascot = Boolean(ui.toggles.mascot && ui.cardMascot.editMode);
+
     return `
       <div class="rg-sns-panel">
         <div class="rg-sns-stage card-ratio">
-          <canvas id="rg-sns-card-canvas" width="${CARD_W}" height="${CARD_H}" style="cursor:${ui.toggles.mascot ? 'grab' : 'default'};touch-action:${ui.toggles.mascot ? 'none' : 'auto'};user-select:none;-webkit-user-select:none;"></canvas>
+          <canvas id="rg-sns-card-canvas" width="${CARD_W}" height="${CARD_H}" style="cursor:${isEditingMascot ? 'grab' : 'default'};touch-action:${isEditingMascot ? 'none' : 'pan-y'};user-select:none;-webkit-user-select:none;"></canvas>
+          ${isEditingMascot ? `<div class="rg-sns-stage-edit-pill">캐릭터 드래그 이동 · 두 손가락 크기 조절 중</div>` : ''}
         </div>
+
+        ${
+          ui.toggles.mascot
+            ? `
+          <div class="rg-sns-mascot-bar">
+            <div class="rg-sns-anim-group" role="group" aria-label="마스코트 움직임 선택">
+              ${animOptions
+                .map(
+                  (a) =>
+                    `<button type="button" class="rg-sns-mini-btn ${ui.mascotAnim === a.id ? 'active' : ''}" data-mascot-anim="${a.id}">${a.label}</button>`
+                )
+                .join('')}
+            </div>
+            <button type="button" id="rg-sns-mascot-edit-toggle" class="rg-sns-edit-mode-btn ${isEditingMascot ? 'active' : ''}">
+              ${isEditingMascot ? '✓ 조절 완료' : '캐릭터 위치·크기 조절'}
+            </button>
+          </div>
+          ${
+            isEditingMascot
+              ? `
+            <div class="rg-sns-edit-hint" id="rg-sns-mascot-ctrl">
+              <div class="rg-sns-edit-hint-txt">카드 위 캐릭터를 드래그해 이동하거나 아래에서 크기를 조절하세요. (완료 후 다시 화면 스크롤 가능)</div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-size:12px;font-weight:700;color:var(--rg-ink);white-space:nowrap;">크기</span>
+                <input id="rg-sns-mascot-scale" type="range" min="45" max="170" step="5" value="${Math.round((ui.cardMascot.scale || 1) * 100)}" style="flex:1;accent-color:#FC4C02;min-width:80px;" />
+                <span id="rg-sns-mascot-scale-val" style="font-size:11.5px;font-weight:700;color:var(--rg-primary);min-width:36px;text-align:right;">${Math.round((ui.cardMascot.scale || 1) * 100)}%</span>
+                <button type="button" id="rg-sns-mascot-reset" class="rg-sns-mini-btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">초기화</button>
+              </div>
+            </div>`
+              : ''
+          }`
+            : ''
+        }
 
         <div class="rg-sns-tpl-grid">
           ${tpls
@@ -3922,27 +4720,27 @@
         }
 
         <div class="rg-sns-actions">
-          <button type="button" id="rg-sns-save-png" class="rg-sns-btn rg-sns-btn-primary">이미지 저장하기</button>
-          <button type="button" id="rg-sns-share-png" class="rg-sns-btn rg-sns-btn-outline">공유하기</button>
+          <button type="button" id="rg-sns-save-png" class="rg-sns-btn rg-sns-btn-outline">이미지 저장 (PNG)</button>
+          <button type="button" id="rg-sns-share-png" class="rg-sns-btn rg-sns-btn-outline">이미지 공유</button>
+          ${
+            ui.toggles.mascot && ui.mascotAnim !== 'none'
+              ? `
+            <button type="button" id="rg-sns-save-card-video" class="rg-sns-btn rg-sns-btn-primary" style="grid-column:1/-1;" ${ui.cardIsRecording ? 'disabled' : ''}>
+              ${ui.cardIsRecording ? '움직이는 카드 영상 생성 중…' : '움직이는 카드 영상 저장 (MP4)'}
+            </button>
+            <button type="button" id="rg-sns-share-card-video" class="rg-sns-btn rg-sns-btn-dark" style="grid-column:1/-1;display:${ui.cardLastRecordedBlob || ui.cardHasNativeVideo ? 'inline-flex' : 'none'};">
+              움직이는 카드 공유하기
+            </button>`
+              : ''
+          }
         </div>
 
         <details class="st-accordion">
           <summary class="st-accordion-summary">
-            <span>카드 꾸미기 (항목 · 한줄 문구 · 캐릭터 크기)</span>
+            <span>카드 꾸미기 (표시 항목 · 한줄 문구)</span>
             <svg class="st-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
           </summary>
           <div class="st-accordion-body">
-            ${
-              ui.toggles.mascot
-                ? `
-              <div id="rg-sns-mascot-ctrl" style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--rg-surface-2);border:1px solid var(--rg-border);">
-                <span style="font-size:12px;font-weight:700;color:var(--rg-ink);white-space:nowrap;">캐릭터 크기</span>
-                <input id="rg-sns-mascot-scale" type="range" min="45" max="170" step="5" value="${Math.round((ui.cardMascot.scale || 1) * 100)}" style="flex:1;accent-color:#FC4C02;min-width:80px;" />
-                <span id="rg-sns-mascot-scale-val" style="font-size:11.5px;font-weight:700;color:var(--rg-primary);min-width:36px;text-align:right;">${Math.round((ui.cardMascot.scale || 1) * 100)}%</span>
-                <button type="button" id="rg-sns-mascot-reset" class="rg-sns-mini-btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">초기화</button>
-              </div>`
-                : ''
-            }
             <div class="rg-sns-toggles">
               ${toggleList
                 .map(
@@ -4082,8 +4880,9 @@
               </div>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <button type="button" id="rg-sns-reel-ele-toggle" class="rg-sns-mini-btn ${ui.showElevationGraph ? 'active' : ''}">고도 그래프</button>
-              <button type="button" id="rg-sns-reel-mascot-toggle" class="rg-sns-mini-btn ${ui.showReelMascot ? 'active' : ''}">캐릭터 스티커</button>
+              <button type="button" id="rg-sns-reel-safe-toggle" class="rg-sns-mini-btn ${ui.instaSafeArea ? 'active' : ''}">${ui.instaSafeArea ? '✓ ' : ''}인스타 안전 여백</button>
+              <button type="button" id="rg-sns-reel-ele-toggle" class="rg-sns-mini-btn ${ui.showElevationGraph ? 'active' : ''}">${ui.showElevationGraph ? '✓ ' : ''}고도 그래프</button>
+              <button type="button" id="rg-sns-reel-mascot-toggle" class="rg-sns-mini-btn ${ui.showReelMascot ? 'active' : ''}">${ui.showReelMascot ? '✓ ' : ''}캐릭터 스티커</button>
               ${
                 w.routeNeedsConsent && w.hcSessionId
                   ? `<button type="button" id="rg-sns-reel-consent" class="rg-sns-mini-btn active" data-hc-id="${escapeHtml(w.hcSessionId)}">GPS 불러오기</button>`
@@ -4097,6 +4896,27 @@
                   : ''
               }
             </div>
+            ${
+              ui.showReelMascot
+                ? `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:6px 8px;border-radius:10px;background:var(--rg-surface-2,#F3F4F6);">
+                <span style="font-size:11.5px;font-weight:700;color:var(--rg-muted,#64748B);">캐릭터 세레머니</span>
+                <div class="rg-sns-anim-group">
+                  ${[
+                    { id: 'siuuu', label: '호우' },
+                    { id: 'slide', label: '슬라이딩' },
+                    { id: 'bounce', label: '찰칵' },
+                    { id: 'none', label: '정지' }
+                  ]
+                    .map(
+                      (a) =>
+                        `<button type="button" class="rg-sns-mini-btn ${ui.mascotAnim === a.id ? 'active' : ''}" data-reel-anim="${a.id}">${a.label}</button>`
+                    )
+                    .join('')}
+                </div>
+              </div>`
+                : ''
+            }
             <div class="rg-sns-label-box">
               <input id="rg-sns-reel-custom-label" class="rg-sns-input" type="text" maxlength="32"
                 placeholder="영상 제목 문구 입력 (예: 2026 서울마라톤)"
@@ -4229,6 +5049,9 @@
     if (ui.subMode !== 'reel') {
       stopReelAnimation();
     }
+    if (ui.subMode !== 'card') {
+      stopCardAnimation();
+    }
 
     const workouts = getWorkouts();
     if (!workouts.length) {
@@ -4359,6 +5182,7 @@
 
     if (ui.subMode === 'card') {
       renderCardCanvas();
+      startCardAnimation();
     } else if (ui.subMode === 'reel') {
       renderReelFrame(ui.progress);
       syncReelControlsUI();
@@ -4475,6 +5299,8 @@
         if (next && next !== ui.subMode) {
           if (ui.isRecording) finishRecording();
           stopReelAnimation();
+          stopCardAnimation();
+          ui.cardMascot.editMode = false;
           ui.subMode = next;
           render();
         }
@@ -4489,9 +5315,35 @@
           ui.cardMascot.dx = 0;
           ui.cardMascot.dy = 0;
           ui.cardMascot.scale = 1.0;
+          ui.cardMascot.editMode = false;
           render();
         });
       });
+
+      // Mascot celebration animation mode buttons
+      slot.querySelectorAll('[data-mascot-anim]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextAnim = btn.getAttribute('data-mascot-anim') || 'none';
+          ui.mascotAnim = nextAnim;
+          ui.cardAnimTimeSec = 0;
+          render();
+        });
+      });
+
+      // Mascot edit mode button (only unlock dragging/pinching when user explicitly clicks this button!)
+      const editToggleBtn = slot.querySelector('#rg-sns-mascot-edit-toggle');
+      if (editToggleBtn) {
+        editToggleBtn.addEventListener('click', () => {
+          ui.cardMascot.editMode = !ui.cardMascot.editMode;
+          ui.cardMascot.dragging = false;
+          render();
+          if (ui.cardMascot.editMode) {
+            toast('캐릭터 위치·크기 조절 모드 ON! 완료 후 버튼을 다시 눌러주세요');
+          } else {
+            toast('캐릭터 위치 고정 완료! 이제 편하게 스크롤할 수 있어요');
+          }
+        });
+      }
 
       slot.querySelectorAll('[data-scrim]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -4561,7 +5413,7 @@
         });
       }
 
-      // Mascot direct drag & 2-finger pinch on card canvas (touch-action:none + Pointer Capture -> zero page scroll!)
+      // Mascot direct drag & 2-finger pinch ONLY when editMode is ON (normal state lets page scroll freely!)
       const cardCanvas = slot.querySelector('#rg-sns-card-canvas');
       if (cardCanvas) {
         const toCanvasPt = (clientX, clientY) => {
@@ -4577,7 +5429,7 @@
         let pinchOrigin = null;
 
         cardCanvas.addEventListener('pointerdown', (e) => {
-          if (!ui.toggles.mascot) return;
+          if (!ui.toggles.mascot || !ui.cardMascot.editMode) return;
           e.preventDefault();
           try { cardCanvas.setPointerCapture(e.pointerId); } catch (_) {}
           const pt = toCanvasPt(e.clientX, e.clientY);
@@ -4606,7 +5458,7 @@
         });
 
         cardCanvas.addEventListener('pointermove', (e) => {
-          if (!activePointers.has(e.pointerId)) return;
+          if (!ui.cardMascot.editMode || !activePointers.has(e.pointerId)) return;
           e.preventDefault();
           const pt = toCanvasPt(e.clientX, e.clientY);
           activePointers.set(e.pointerId, pt);
@@ -4634,16 +5486,16 @@
           if (activePointers.size === 0 && ui.cardMascot.dragging) {
             ui.cardMascot.dragging = false;
             dragOrigin = null;
-            cardCanvas.style.cursor = 'grab';
+            cardCanvas.style.cursor = ui.cardMascot.editMode ? 'grab' : 'default';
             renderCardCanvas();
           }
         };
         cardCanvas.addEventListener('pointerup', endPointer);
         cardCanvas.addEventListener('pointercancel', endPointer);
 
-        // Fallback preventDefault on touchmove for older Android WebViews
+        // Fallback preventDefault on touchmove ONLY while editMode is active
         cardCanvas.addEventListener('touchmove', (e) => {
-          if (ui.toggles.mascot) e.preventDefault();
+          if (ui.toggles.mascot && ui.cardMascot.editMode) e.preventDefault();
         }, { passive: false });
       }
 
@@ -4669,6 +5521,12 @@
       const shareBtn = slot.querySelector('#rg-sns-share-png');
       if (shareBtn) shareBtn.addEventListener('click', () => exportCardPng('share'));
 
+      const saveCardVideoBtn = slot.querySelector('#rg-sns-save-card-video');
+      if (saveCardVideoBtn) saveCardVideoBtn.addEventListener('click', () => startCardVideoRecording());
+
+      const shareCardVideoBtn = slot.querySelector('#rg-sns-share-card-video');
+      if (shareCardVideoBtn) shareCardVideoBtn.addEventListener('click', () => shareCardVideo());
+
       const postCrewBtn = slot.querySelector('#rg-sns-post-crew');
       if (postCrewBtn) postCrewBtn.addEventListener('click', () => publishWorkoutToFeed(ui.comment));
     }
@@ -4692,12 +5550,24 @@
         });
       });
 
+      const safeToggleBtn = slot.querySelector('#rg-sns-reel-safe-toggle');
+      if (safeToggleBtn) {
+        safeToggleBtn.addEventListener('click', () => {
+          ui.instaSafeArea = !ui.instaSafeArea;
+          reelBgCacheKey = '';
+          safeToggleBtn.classList.toggle('active', ui.instaSafeArea);
+          safeToggleBtn.textContent = (ui.instaSafeArea ? '✓ ' : '') + '인스타 안전 여백';
+          renderReelFrame(ui.progress);
+          toast(ui.instaSafeArea ? '인스타 스토리 안전 여백 ON (상·하단 가림 방지)' : '전체 화면 여백 모드로 전환했어요');
+        });
+      }
+
       const eleToggleBtn = slot.querySelector('#rg-sns-reel-ele-toggle');
       if (eleToggleBtn) {
         eleToggleBtn.addEventListener('click', () => {
           ui.showElevationGraph = !ui.showElevationGraph;
           eleToggleBtn.classList.toggle('active', ui.showElevationGraph);
-          eleToggleBtn.textContent = (ui.showElevationGraph ? '✓ ' : '') + '▲ 상승고도 그래프';
+          eleToggleBtn.textContent = (ui.showElevationGraph ? '✓ ' : '') + '고도 그래프';
           renderReelFrame(ui.progress);
         });
       }
@@ -4706,11 +5576,18 @@
       if (mascotToggleBtn) {
         mascotToggleBtn.addEventListener('click', () => {
           ui.showReelMascot = !ui.showReelMascot;
-          mascotToggleBtn.classList.toggle('active', ui.showReelMascot);
-          mascotToggleBtn.textContent = (ui.showReelMascot ? '✓ ' : '') + '찰칵 스티커';
-          renderReelFrame(ui.progress);
+          render();
         });
       }
+
+      slot.querySelectorAll('[data-reel-anim]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ui.mascotAnim = btn.getAttribute('data-reel-anim') || 'none';
+          ui.reelAnimTimeSec = 1.55;
+          slot.querySelectorAll('[data-reel-anim]').forEach((b) => b.classList.toggle('active', b === btn));
+          renderReelFrame(ui.progress);
+        });
+      });
 
       // 한글 입력(IME) 조합 깨짐 방지를 위해 render() 호출 없이 캔버스와 저장소만 즉시 갱신!
       const customLabelInput = slot.querySelector('#rg-sns-reel-custom-label');
@@ -4957,9 +5834,12 @@
     ui.eventsBound = true;
     ui.initialized = true;
 
-    // Preload mascot image for crisp first-paint on Card Studio
-    loadMascotImage('sns', () => {
-      if (ui.subMode === 'card') renderCardCanvas();
+    // Preload mascot celebration images for crisp first-paint & seamless animation
+    ['sns', 'run', 'siuuu', 'slide'].forEach((k) => {
+      loadMascotImage(k, () => {
+        if (ui.subMode === 'card') renderCardCanvas();
+        else if (ui.subMode === 'reel' && !ui.isPlaying) renderReelFrame(ui.progress);
+      });
     });
 
     const onDataRefresh = (e) => {
@@ -4994,6 +5874,8 @@
       if (tab !== 'sns') {
         if (ui.isRecording) finishRecording();
         stopReelAnimation();
+        stopCardAnimation();
+        ui.cardMascot.editMode = false;
       } else {
         ui.subMode = 'card';
         render();
