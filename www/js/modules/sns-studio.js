@@ -28,8 +28,11 @@
 
   // Internal UI & animation state
   const ui = {
-    subMode: 'card', // 'card' | 'reel'
+    subMode: 'card', // 'card' | 'reel' | 'receipt'
     selectedWorkoutIdx: 0,
+    // Receipt studio options
+    receiptPaper: 'white', // 'white' | 'cream' | 'dark'
+    receiptFood: 'gukbap', // 'gukbap' | 'chicken' | 'coffee'
     // Card studio options
     template: 'mascot', // 'mascot' | 'photo' | 'poster' | 'minimal'
     comment: '오늘도 꿀런 완료! 찰칵',
@@ -3719,6 +3722,424 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Mode 3: Run Receipt Canvas Renderer & Export (1080x1350)
+  // ---------------------------------------------------------------------------
+  function formatReceiptFoodText(kcal) {
+    const k = Math.max(10, Number(kcal) || 0);
+    if (ui.receiptFood === 'chicken') return `치킨 ${(k / 265).toFixed(1)}조각`;
+    if (ui.receiptFood === 'coffee') return `아아 ${Math.max(1, Math.round(k / 10))}잔`;
+    return `국밥 ${(k / 700).toFixed(1)}그릇`;
+  }
+
+  function pickReceiptSplits(splits, maxRows) {
+    const list = Array.isArray(splits) ? splits.filter(Boolean) : [];
+    if (list.length <= maxRows) return list;
+    const picked = [];
+    const step = (list.length - 1) / (maxRows - 1);
+    const seen = new Set();
+    for (let i = 0; i < maxRows; i++) {
+      const idx = Math.min(list.length - 1, Math.round(i * step));
+      if (!seen.has(idx)) {
+        seen.add(idx);
+        picked.push(list[idx]);
+      }
+    }
+    return picked;
+  }
+
+  function drawReceiptJaggedPaper(ctx, x, y, w, h, toothW, toothH, fillColor) {
+    const teeth = Math.max(8, Math.floor(w / toothW));
+    const step = w / teeth;
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.24)';
+    ctx.shadowBlur = 46;
+    ctx.shadowOffsetY = 20;
+    ctx.beginPath();
+    ctx.moveTo(x, y + toothH);
+    for (let i = 0; i < teeth; i++) {
+      const x1 = x + i * step + step * 0.5;
+      const x2 = x + (i + 1) * step;
+      ctx.lineTo(x1, y);
+      ctx.lineTo(x2, y + toothH);
+    }
+    ctx.lineTo(x + w, y + h - toothH);
+    for (let i = teeth - 1; i >= 0; i--) {
+      const x1 = x + i * step + step * 0.5;
+      const x2 = x + i * step;
+      ctx.lineTo(x1, y + h);
+      ctx.lineTo(x2, y + h - toothH);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function renderReceiptCanvas() {
+    const canvas = document.getElementById('rg-sns-receipt-canvas');
+    if (!canvas) return;
+    const w = getSelectedWorkout();
+    if (!w) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const W = CARD_W;
+    const H = CARD_H;
+    const themes = {
+      white: {
+        stageTop: '#ECEEF3',
+        stageBot: '#D8DDE6',
+        paper: '#FFFFFF',
+        ink: '#111827',
+        sub: '#6B7280',
+        line: '#D1D5DB',
+        accent: '#FC4C02',
+        softBg: 'rgba(252,76,2,0.08)'
+      },
+      cream: {
+        stageTop: '#E9DFCF',
+        stageBot: '#D5C7B2',
+        paper: '#FDF7EA',
+        ink: '#292524',
+        sub: '#78716C',
+        line: '#D6CFC2',
+        accent: '#C43800',
+        softBg: 'rgba(196,56,0,0.08)'
+      },
+      dark: {
+        stageTop: '#060A12',
+        stageBot: '#151E30',
+        paper: '#111827',
+        ink: '#F9FAFB',
+        sub: '#9CA3AF',
+        line: '#374151',
+        accent: '#FF6E30',
+        softBg: 'rgba(255,110,48,0.14)'
+      }
+    };
+    const t = themes[ui.receiptPaper] || themes.white;
+
+    // 1. Studio backdrop
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, t.stageTop);
+    bgGrad.addColorStop(1, t.stageBot);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle ambient glow
+    const glow = ctx.createRadialGradient(W * 0.2, H * 0.12, 20, W * 0.2, H * 0.12, 540);
+    glow.addColorStop(0, 'rgba(252, 76, 2, 0.14)');
+    glow.addColorStop(1, 'rgba(252, 76, 2, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Jagged receipt paper
+    const px = 110;
+    const py = 56;
+    const pw = W - 220;
+    const ph = H - 112;
+    drawReceiptJaggedPaper(ctx, px, py, pw, ph, 26, 16, t.paper);
+
+    const padX = 64;
+    const leftX = px + padX;
+    const rightX = px + pw - padX;
+    const innerW = pw - padX * 2;
+    const monoFont = '"JetBrains Mono", "SFMono-Regular", Consolas, "Pretendard", monospace';
+    const sansFont = '"Montserrat", "Pretendard", "Noto Sans KR", sans-serif';
+
+    const drawDash = (yPos) => {
+      ctx.save();
+      ctx.strokeStyle = t.line;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([10, 9]);
+      ctx.beginPath();
+      ctx.moveTo(leftX, yPos);
+      ctx.lineTo(rightX, yPos);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // 3. Store Header
+    let cy = py + 84;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = t.accent;
+    ctx.font = `900 40px ${sansFont}`;
+    ctx.fillText('⚡ KKULRUN STORE', W / 2, cy);
+
+    cy += 42;
+    ctx.fillStyle = t.sub;
+    ctx.font = `700 24px ${monoFont}`;
+    ctx.fillText(`${formatDateDot(w.date)} · ${w.timeLabel || w.timeOfDay}`, W / 2, cy);
+
+    cy += 42;
+    ctx.fillStyle = t.ink;
+    ctx.font = `800 28px ${sansFont}`;
+    const safeTitle = String(w.title || '오늘의 꿀런').slice(0, 24);
+    ctx.fillText(safeTitle, W / 2, cy);
+
+    // Tilted "땀값 완납 ✓" Stamp
+    ctx.save();
+    ctx.translate(rightX - 92, py + 156);
+    ctx.rotate(-0.2);
+    roundRectPath(ctx, -104, -30, 208, 60, 14);
+    ctx.fillStyle = t.softBg;
+    ctx.fill();
+    ctx.strokeStyle = t.accent;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = t.accent;
+    ctx.font = `900 27px ${sansFont}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('땀값 완납 ✓', 0, 2);
+    ctx.restore();
+    ctx.textBaseline = 'alphabetic';
+
+    cy += 34;
+    drawDash(cy);
+
+    // 4. Itemized 1km Splits
+    cy += 42;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = t.sub;
+    ctx.font = `800 22px ${monoFont}`;
+    ctx.fillText('ITEM (구간 기록)', leftX, cy);
+    ctx.textAlign = 'right';
+    ctx.fillText('PACE / KM', rightX, cy);
+
+    const splits = pickReceiptSplits(w.splits, 6);
+    cy += 18;
+    splits.forEach((sp) => {
+      cy += 44;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = t.ink;
+      ctx.font = `700 26px ${monoFont}`;
+      const kmLbl = `${String(sp.km).padStart(2, '0')}KM SPLIT`;
+      ctx.fillText(kmLbl, leftX, cy);
+
+      // dotted leader
+      ctx.save();
+      ctx.strokeStyle = t.line;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 8]);
+      ctx.beginPath();
+      ctx.moveTo(leftX + 200, cy - 8);
+      ctx.lineTo(rightX - 150, cy - 8);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = t.ink;
+      ctx.font = `800 27px ${monoFont}`;
+      ctx.fillText(formatPace(sp.paceSec), rightX, cy);
+    });
+
+    cy += 32;
+    drawDash(cy);
+
+    // 5. Runner Detail Rows
+    const detailRows = [
+      {
+        label: '심박 / 케이던스',
+        val: `${w.avgHr ? w.avgHr + ' bpm' : '-'} · ${w.cadence ? w.cadence + ' spm' : '-'}`,
+        highlight: false
+      },
+      {
+        label: '착용 러닝화',
+        val: `${String(w.shoeName || '미지정').slice(0, 16)} (+${w.distance.toFixed(1)}k)`,
+        highlight: false
+      },
+      {
+        label: '소모 칼로리',
+        val: `${w.calories} kcal (${formatReceiptFoodText(w.calories)})`,
+        highlight: true
+      }
+    ];
+    if (w.elevationGain > 0) {
+      detailRows.push({
+        label: '누적 상승고도',
+        val: `+${w.elevationGain} m`,
+        highlight: false
+      });
+    }
+
+    detailRows.forEach((row) => {
+      cy += 46;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = t.sub;
+      ctx.font = `700 24px ${sansFont}`;
+      ctx.fillText(row.label, leftX, cy);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = row.highlight ? t.accent : t.ink;
+      ctx.font = `800 25px ${sansFont}`;
+      ctx.fillText(row.val, rightX, cy);
+    });
+
+    cy += 34;
+    drawDash(cy);
+
+    // 6. Total Distance + Mini GPS Route + AI Score
+    const totalTopY = cy + 44;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = t.sub;
+    ctx.font = `800 22px ${monoFont}`;
+    ctx.fillText('TOTAL DISTANCE', leftX, totalTopY);
+
+    ctx.fillStyle = t.ink;
+    ctx.font = `900 84px ${sansFont}`;
+    ctx.fillText(`${w.distance.toFixed(2)}`, leftX, totalTopY + 86);
+    const numW = ctx.measureText(`${w.distance.toFixed(2)}`).width;
+    ctx.font = `800 34px ${sansFont}`;
+    ctx.fillStyle = t.sub;
+    ctx.fillText('KM', leftX + numW + 12, totalTopY + 82);
+
+    ctx.fillStyle = t.accent;
+    ctx.font = `800 28px ${monoFont}`;
+    ctx.fillText(`AVG ${formatPace(w.avgPaceSec)} · ${formatDuration(w.durationSec)}`, leftX, totalTopY + 132);
+
+    // Mini GPS route on right
+    const mapBoxW = 240;
+    const mapBoxH = 114;
+    const mapBoxX = rightX - mapBoxW;
+    const mapBoxY = totalTopY - 8;
+    const pts = (w.gpsTrack && w.gpsTrack.length >= 2) ? w.gpsTrack : synthesizeTrack(w.distance || 7, ui.selectedWorkoutIdx);
+    let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+    pts.forEach((p) => {
+      if (p.lat < minLat) minLat = p.lat;
+      if (p.lat > maxLat) maxLat = p.lat;
+      if (p.lng < minLng) minLng = p.lng;
+      if (p.lng > maxLng) maxLng = p.lng;
+    });
+    const latSpan = Math.max(0.0004, maxLat - minLat);
+    const lngSpan = Math.max(0.0004, maxLng - minLng);
+
+    ctx.save();
+    roundRectPath(ctx, mapBoxX, mapBoxY, mapBoxW, mapBoxH, 18);
+    ctx.fillStyle = t.softBg;
+    ctx.fill();
+
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      const rx = mapBoxX + 24 + ((p.lng - minLng) / lngSpan) * (mapBoxW - 48);
+      const ry = mapBoxY + 20 + ((maxLat - p.lat) / latSpan) * (mapBoxH - 40);
+      if (idx === 0) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    });
+    ctx.strokeStyle = t.accent;
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    const p0 = pts[0];
+    const pLast = pts[pts.length - 1];
+    const sx = mapBoxX + 24 + ((p0.lng - minLng) / lngSpan) * (mapBoxW - 48);
+    const sy = mapBoxY + 20 + ((maxLat - p0.lat) / latSpan) * (mapBoxH - 40);
+    const ex = mapBoxX + 24 + ((pLast.lng - minLng) / lngSpan) * (mapBoxW - 48);
+    const ey = mapBoxY + 20 + ((maxLat - pLast.lat) / latSpan) * (mapBoxH - 40);
+    ctx.fillStyle = t.accent;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = t.paper;
+    ctx.strokeStyle = t.accent;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = t.ink;
+    ctx.font = `900 25px ${monoFont}`;
+    ctx.fillText(`AI SCORE ${w.aiScore}점`, rightX, mapBoxY + mapBoxH + 34);
+
+    // 7. Barcode + Footer
+    const barDashY = py + ph - 178;
+    drawDash(barDashY);
+
+    const barTop = barDashY + 24;
+    const barH = 72;
+    const seedStr = `${w.id || 'kr'}${w.distance.toFixed(2)}${w.avgPaceSec}${w.aiScore}`;
+    let bx = leftX;
+    let seedIdx = 0;
+    ctx.fillStyle = t.ink;
+    while (bx < rightX - 6) {
+      const code = seedStr.charCodeAt(seedIdx % seedStr.length) + seedIdx * 17;
+      const bw = [3, 5, 8, 4, 10, 6][code % 6];
+      const gap = [4, 6, 3, 7][code % 4];
+      if (bx + bw <= rightX) {
+        ctx.fillRect(bx, barTop, bw, barH);
+      }
+      bx += bw + gap;
+      seedIdx++;
+    }
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = t.sub;
+    ctx.font = `700 22px ${monoFont}`;
+    ctx.fillText(`THANK YOU FOR RUNNING · ${getProfileNickname()} · #꿀런`, W / 2, barTop + barH + 38);
+  }
+
+  function exportReceiptPng(mode) {
+    const canvas = document.getElementById('rg-sns-receipt-canvas');
+    if (!canvas) return;
+    renderReceiptCanvas();
+    const w = getSelectedWorkout();
+    if (!w) return;
+    const filename = `kkulrun-receipt-${formatDateDot(w.date).replace(/\./g, '')}.png`;
+    const shareText = `🧾 오늘의 꿀런 영수증 도착!\n${w.distance.toFixed(2)}km · ${formatPace(w.avgPaceSec)}/km · ${w.calories}kcal (${formatReceiptFoodText(w.calories)})\n땀값 완납! #꿀런 #KKULRUN #러닝영수증 #오운완`;
+
+    const handleBlob = async (blob) => {
+      if (!blob) {
+        toast('영수증 이미지 생성에 실패했어요.');
+        return;
+      }
+      if (mode === 'share' && window.RunnergizerNative && typeof window.RunnergizerNative.shareMediaDataUrl === 'function') {
+        try {
+          const dataUrl = await blobToDataUrl(blob);
+          window.RunnergizerNative.shareMediaDataUrl(filename, 'image/png', dataUrl, shareText);
+          return;
+        } catch (_) {}
+      }
+      if (mode === 'share' && navigator.share) {
+        try {
+          const file = new File([blob], filename, { type: 'image/png' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              title: '꿀런(KKULRUN) 러닝 영수증',
+              text: shareText,
+              files: [file]
+            });
+            toast('러닝 영수증 공유 완료!');
+            return;
+          }
+          await navigator.share({ title: '꿀런(KKULRUN) 러닝 영수증', text: shareText });
+          toast('영수증 텍스트 공유 완료!');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      triggerDownload(blob, filename);
+      if (mode === 'share' && navigator.clipboard) {
+        navigator.clipboard.writeText(shareText).catch(() => {});
+        toast('영수증 PNG 저장 + 공유 문구 복사 완료! 인스타/카톡에 올려보세요');
+      } else if (!(window.RunnergizerNative && typeof window.RunnergizerNative.saveMediaDataUrl === 'function')) {
+        toast('고화질 러닝 영수증 PNG(1080×1350) 저장 완료!');
+      }
+    };
+
+    try {
+      canvas.toBlob((blob) => handleBlob(blob), 'image/png', 1.0);
+    } catch (err) {
+      toast('영수증 이미지 추출 중 오류가 발생했어요.');
+    }
+  }
+
   async function shareRecordedVideo() {
     const w = getSelectedWorkout();
     if (!w) return;
@@ -3983,7 +4404,7 @@
       }
       .rg-sns-seg {
         display: grid;
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(3, 1fr);
         gap: 6px;
         padding: 5px;
         border-radius: 16px;
@@ -4494,6 +4915,58 @@
   // ---------------------------------------------------------------------------
   // HTML View Builders
   // ---------------------------------------------------------------------------
+  function buildReceiptModeHtml() {
+    const papers = [
+      { id: 'white', label: '감열지 화이트' },
+      { id: 'cream', label: '빈티지 크림' },
+      { id: 'dark', label: '블랙 영수증' }
+    ];
+    const foods = [
+      { id: 'gukbap', label: '🍲 국밥 환산' },
+      { id: 'chicken', label: '🍗 치킨 환산' },
+      { id: 'coffee', label: '☕ 아아 환산' }
+    ];
+
+    return `
+      <div class="rg-sns-panel">
+        <div class="rg-sns-stage card-ratio">
+          <canvas id="rg-sns-receipt-canvas" width="${CARD_W}" height="${CARD_H}"></canvas>
+        </div>
+
+        <div class="rg-sns-controls-row" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+          ${papers
+            .map(
+              (p) => `
+            <button type="button" class="rg-sns-tpl-btn ${ui.receiptPaper === p.id ? 'active' : ''}" data-receipt-paper="${p.id}">
+              <span>${p.label}</span>
+            </button>`
+            )
+            .join('')}
+        </div>
+
+        <div class="rg-sns-controls-row" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+          ${foods
+            .map(
+              (f) => `
+            <button type="button" class="rg-sns-tpl-btn ${ui.receiptFood === f.id ? 'active' : ''}" data-receipt-food="${f.id}">
+              <span>${f.label}</span>
+            </button>`
+            )
+            .join('')}
+        </div>
+
+        <div class="rg-sns-actions" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" id="rg-sns-save-receipt" class="rg-sns-btn rg-sns-btn-primary">
+            🧾 영수증 PNG 저장
+          </button>
+          <button type="button" id="rg-sns-share-receipt" class="rg-sns-btn rg-sns-btn-dark">
+            SNS 바로 공유
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
   function buildCardModeHtml() {
     const tpls = [
       { id: 'mascot', label: '캐릭터' },
@@ -4916,7 +5389,7 @@
     if (!slot) return;
 
     injectStyles();
-    if (ui.subMode !== 'card' && ui.subMode !== 'reel') {
+    if (ui.subMode !== 'card' && ui.subMode !== 'reel' && ui.subMode !== 'receipt') {
       ui.subMode = 'card';
     }
     if (ui.subMode !== 'reel') {
@@ -4990,12 +5463,15 @@
         <div class="rg-sns-seg" role="tablist">
           <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'card' ? 'active' : ''}" data-submode="card">기록 카드</button>
           <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'reel' ? 'active' : ''}" data-submode="reel">위성 코스 릴스</button>
+          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'receipt' ? 'active' : ''}" data-submode="receipt">🧾 영수증</button>
         </div>
 
         ${
           ui.subMode === 'reel'
             ? buildReelModeHtml()
-            : buildCardModeHtml()
+            : ui.subMode === 'receipt'
+              ? buildReceiptModeHtml()
+              : buildCardModeHtml()
         }
 
         ${curW ? `
@@ -5059,6 +5535,8 @@
     } else if (ui.subMode === 'reel') {
       renderReelFrame(ui.progress);
       syncReelControlsUI();
+    } else if (ui.subMode === 'receipt') {
+      renderReceiptCanvas();
     }
   }
 
@@ -5402,6 +5880,34 @@
 
       const postCrewBtn = slot.querySelector('#rg-sns-post-crew');
       if (postCrewBtn) postCrewBtn.addEventListener('click', () => publishWorkoutToFeed(ui.comment));
+    }
+
+    // Mode 3: Run Receipt events
+    if (ui.subMode === 'receipt') {
+      slot.querySelectorAll('[data-receipt-paper]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ui.receiptPaper = btn.getAttribute('data-receipt-paper') || 'white';
+          slot.querySelectorAll('[data-receipt-paper]').forEach((b) => b.classList.toggle('active', b === btn));
+          renderReceiptCanvas();
+        });
+      });
+
+      slot.querySelectorAll('[data-receipt-food]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ui.receiptFood = btn.getAttribute('data-receipt-food') || 'gukbap';
+          slot.querySelectorAll('[data-receipt-food]').forEach((b) => b.classList.toggle('active', b === btn));
+          renderReceiptCanvas();
+        });
+      });
+
+      const saveReceiptBtn = slot.querySelector('#rg-sns-save-receipt');
+      if (saveReceiptBtn) {
+        saveReceiptBtn.addEventListener('click', () => exportReceiptPng('download'));
+      }
+      const shareReceiptBtn = slot.querySelector('#rg-sns-share-receipt');
+      if (shareReceiptBtn) {
+        shareReceiptBtn.addEventListener('click', () => exportReceiptPng('share'));
+      }
     }
 
     // Mode 2: Satellite Course Reel events
