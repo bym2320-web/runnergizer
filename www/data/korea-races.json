@@ -1,10 +1,10 @@
 {
-  "version": "verified-2026.12.17",
-  "updatedAt": "2026-12-17T11:54:40+09:00",
+  "version": "verified-2026.12.18",
+  "updatedAt": "2026-12-18T10:50:12+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
-  "count": 113,
+  "count": 116,
   "races": [
     {
       "id": "roadrun-41720",
@@ -1108,8 +1108,8 @@
       "name": "희망드림 제24회 동계 국제마라톤대회",
       "date": "2027-02-27",
       "regOpenDate": "2026-11-12",
-      "regCloseDate": "2027-01-10",
-      "regPeriod": "2026.11.12 ~ 2027.01.10",
+      "regCloseDate": "2027-01-19",
+      "regPeriod": "2026.11.12 ~ 2027.01.19",
       "month": 2,
       "region": "수도권",
       "venue": "여의도(한강) 물빛광장",
@@ -1295,6 +1295,29 @@
       "isMajor": false
     },
     {
+      "id": "roadrun-42051",
+      "name": "서대문독립민주마라톤",
+      "date": "2027-03-01",
+      "regOpenDate": "2026-12-17",
+      "regCloseDate": "2027-01-28",
+      "regPeriod": "2026.12.17 ~ 2027.01.28",
+      "month": 3,
+      "region": "수도권",
+      "venue": "서대문형무소공원",
+      "organizer": "서대문독립민주마라톤집행위",
+      "rawCourses": "10km,5km,3.1km 걷기",
+      "distances": [
+        "10K",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://sdmrun.com",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42051",
+      "verified": true,
+      "isMajor": false
+    },
+    {
       "id": "roadrun-42039",
       "name": "2027 안양천 새봄맞이 마라톤",
       "date": "2027-03-06",
@@ -1434,6 +1457,30 @@
       "url": "http://www.cngmarathon.co.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41990",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42052",
+      "name": "제5회 코리아 오픈 레이스",
+      "date": "2027-03-13",
+      "regOpenDate": "2026-12-18",
+      "regCloseDate": "2027-01-31",
+      "regPeriod": "2026.12.18 ~ 2027.01.31",
+      "month": 3,
+      "region": "수도권",
+      "venue": "서울 뚝섬한강공원 수변광장",
+      "organizer": "컬처런",
+      "rawCourses": "하프,10km,5km,마니아",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://www.koreaopenrace.com",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42052",
       "verified": true,
       "isMajor": false
     },
@@ -1650,9 +1697,9 @@
       "id": "roadrun-42007",
       "name": "제24회 태화강 국제 마라톤",
       "date": "2027-03-27",
-      "regOpenDate": "2027-01-01",
-      "regCloseDate": "2027-02-21",
-      "regPeriod": "2027.01.01 ~ 2027.02.21",
+      "regOpenDate": "2027-01-11",
+      "regCloseDate": "2027-02-04",
+      "regPeriod": "2027.01.11 ~ 2027.02.04",
       "month": 3,
       "region": "영남",
       "venue": "태화강 국가정원 야외공연장",
@@ -1665,7 +1712,7 @@
         "5K"
       ],
       "status": "접수예정",
-      "url": "http://www.ulsanmaeilmara.com",
+      "url": "http://marathon.iusm.co.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42007",
       "verified": true,
@@ -2000,6 +2047,30 @@
       "url": "http://gorae-2027-load-check.poisedname32.chatgpt.site/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42041",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42053",
+      "name": "2027 부안해변마라톤",
+      "date": "2027-04-11",
+      "regOpenDate": "2026-12-30",
+      "regCloseDate": "2027-01-31",
+      "regPeriod": "2026.12.30 ~ 2027.01.31",
+      "month": 4,
+      "region": "호남",
+      "venue": "부안군 변산해수욕장",
+      "organizer": "부안군육상연맹",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수예정",
+      "url": "http://buan.myrunup.kr",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42053",
       "verified": true,
       "isMajor": false
     },
