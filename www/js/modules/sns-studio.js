@@ -67,7 +67,8 @@
     cardLastRecordedFilename: '',
     recordingTarget: 'reel', // 'reel' | 'card'
     // Reel studio options
-    mapMode: 'satellite', // 'satellite' | 'dark'
+    mapMode: 'roadmap', // 'roadmap' | 'satellite' | 'dark'
+    cameraMode: 'fly3d', // 'fly3d' | 'follow' | 'full'
     reelTheme: 'pace', // 'pace' (삼성헬스/영상 스타일 페이스 컬러) | 'energy' (꿀런 오렌지)
     instaSafeArea: true, // 인스타 스토리/릴스 상·하단 가림 방지 안전 여백
     speed: 1, // 0.75 | 1 | 1.5 | 2
@@ -1917,56 +1918,235 @@
     return { x, y };
   }
 
-  function computeMapProjection(track) {
+  function easeInOutCubic(t) {
+    const x = clamp(t, 0, 1);
+    return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  }
+
+  function lerpAngleRad(a, b, t) {
+    let diff = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    return a + diff * t;
+  }
+
+  // 트랙 전처리 캐시 (누적 거리 + 전체 경계 + 연속 소수점 줌)
+  const preparedTrackCache = new WeakMap();
+
+  function getPreparedTrack(track) {
+    if (!Array.isArray(track) || track.length < 2) return null;
+    const cached = preparedTrackCache.get(track);
+    if (cached) return cached;
+
     let minLat = Infinity,
       maxLat = -Infinity,
       minLng = Infinity,
       maxLng = -Infinity;
-    for (const p of track) {
+    const pts = [];
+    let cumKm = 0;
+    for (let i = 0; i < track.length; i++) {
+      const p = track[i];
       if (p.lat < minLat) minLat = p.lat;
       if (p.lat > maxLat) maxLat = p.lat;
       if (p.lng < minLng) minLng = p.lng;
       if (p.lng > maxLng) maxLng = p.lng;
-    }
-    const centerLat = (minLat + maxLat) / 2;
-    const centerLng = (minLng + maxLng) / 2;
-
-    // Viewport window for route sits cleanly between top split bars and bottom metrics
-    const lay = getReelLayout();
-    const targetW = REEL_W * 0.68;
-    const targetH = lay.routeTargetH;
-    let zoom = 15;
-    for (let z = 17; z >= 10; z--) {
-      const p1 = latLngToWorldPx(maxLat, minLng, z);
-      const p2 = latLngToWorldPx(minLat, maxLng, z);
-      const spanX = Math.abs(p2.x - p1.x);
-      const spanY = Math.abs(p2.y - p1.y);
-      if (spanX <= targetW && spanY <= targetH) {
-        zoom = z;
-        break;
-      }
-      zoom = z;
-    }
-
-    const centerWorld = latLngToWorldPx(centerLat, centerLng, zoom);
-    const screenCenterX = REEL_W / 2;
-    const screenCenterY = lay.routeCenterY;
-
-    const screenPts = [];
-    let cumKm = 0;
-    for (let i = 0; i < track.length; i++) {
       if (i > 0) {
-        cumKm += haversineKm(track[i - 1].lat, track[i - 1].lng, track[i].lat, track[i].lng);
+        cumKm += haversineKm(track[i - 1].lat, track[i - 1].lng, p.lat, p.lng);
       }
-      const wp = latLngToWorldPx(track[i].lat, track[i].lng, zoom);
-      screenPts.push({
-        x: screenCenterX + (wp.x - centerWorld.x),
-        y: screenCenterY + (wp.y - centerWorld.y),
-        cumKm,
-        ele: track[i].ele || 30
+      pts.push({
+        lat: p.lat,
+        lng: p.lng,
+        ele: p.ele || 30,
+        cumKm
       });
     }
     const totalTrackKm = Math.max(0.01, cumKm);
+    const centerLat = (minLat + maxLat) / 2;
+    const centerLng = (minLng + maxLng) / 2;
+
+    const prepared = {
+      pts,
+      minLat,
+      maxLat,
+      minLng,
+      maxLng,
+      centerLat,
+      centerLng,
+      totalTrackKm
+    };
+    preparedTrackCache.set(track, prepared);
+    return prepared;
+  }
+
+  function computeFullContinuousZoom(prep, targetW, targetH) {
+    const p1 = latLngToWorldPx(prep.maxLat, prep.minLng, 15);
+    const p2 = latLngToWorldPx(prep.minLat, prep.maxLng, 15);
+    const spanX = Math.max(12, Math.abs(p2.x - p1.x));
+    const spanY = Math.max(12, Math.abs(p2.y - p1.y));
+    const ratio = Math.min(targetW / spanX, targetH / spanY);
+    return clamp(15 + Math.log2(ratio), 10.5, 17.0);
+  }
+
+  function sampleTrackLatLngAtKm(pts, kmVal) {
+    if (!pts.length) return { lat: 37.5665, lng: 126.978, idx: 0 };
+    if (kmVal <= 0) return { lat: pts[0].lat, lng: pts[0].lng, idx: 0 };
+    const last = pts[pts.length - 1];
+    if (kmVal >= last.cumKm) return { lat: last.lat, lng: last.lng, idx: pts.length - 1 };
+
+    let lo = 0;
+    let hi = pts.length - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pts[mid].cumKm <= kmVal) lo = mid;
+      else hi = mid;
+    }
+    const prev = pts[lo];
+    const curr = pts[hi];
+    const seg = Math.max(0.00001, curr.cumKm - prev.cumKm);
+    const f = clamp((kmVal - prev.cumKm) / seg, 0, 1);
+    return {
+      lat: prev.lat + (curr.lat - prev.lat) * f,
+      lng: prev.lng + (curr.lng - prev.lng) * f,
+      idx: lo
+    };
+  }
+
+  function computeSmoothHeadingRad(prep, targetKm) {
+    const total = prep.totalTrackKm;
+    const win = clamp(total * 0.015, 0.06, 0.18);
+    let sumSin = 0;
+    let sumCos = 0;
+    const offsets = [-win * 0.9, -win * 0.45, 0, win * 0.45, win * 0.9];
+    const weights = [0.6, 0.9, 1.2, 0.9, 0.6];
+    for (let i = 0; i < offsets.length; i++) {
+      const cKm = clamp(targetKm + offsets[i], 0, total);
+      const k0 = clamp(cKm - win * 0.6, 0, total);
+      const k1 = clamp(cKm + win * 0.6, 0, total);
+      if (k1 - k0 < 0.004) continue;
+      const a = sampleTrackLatLngAtKm(prep.pts, k0);
+      const b = sampleTrackLatLngAtKm(prep.pts, k1);
+      const wa = latLngToWorldPx(a.lat, a.lng, 16);
+      const wb = latLngToWorldPx(b.lat, b.lng, 16);
+      const dx = wb.x - wa.x;
+      const dy = -(wb.y - wa.y);
+      const len = Math.hypot(dx, dy);
+      if (len > 0.5) {
+        const ang = Math.atan2(dx, dy);
+        sumSin += Math.sin(ang) * weights[i];
+        sumCos += Math.cos(ang) * weights[i];
+      }
+    }
+    if (Math.hypot(sumSin, sumCos) < 0.001) return 0;
+    return Math.atan2(sumSin, sumCos);
+  }
+
+  function computeCameraState(track, progressRaw, cameraMode) {
+    const prep = getPreparedTrack(track);
+    if (!prep) return null;
+    const lay = getReelLayout();
+    const targetW = REEL_W * 0.78;
+    const targetH = lay.routeTargetH + 24;
+    const fullZoom = computeFullContinuousZoom(prep, targetW, targetH);
+    const p = clamp(progressRaw, 0, 1);
+
+    if (cameraMode === 'full' || prep.totalTrackKm < 0.15) {
+      return {
+        prep,
+        centerLat: prep.centerLat,
+        centerLng: prep.centerLng,
+        zoom: fullZoom,
+        headingRad: 0,
+        tilt: 0,
+        fullZoom
+      };
+    }
+
+    const targetKm = prep.totalTrackKm * p;
+    const head = sampleTrackLatLngAtKm(prep.pts, targetKm);
+
+    if (cameraMode === 'follow') {
+      const lookSpan = clamp(prep.totalTrackKm * 0.045, 0.25, 0.7);
+      let sLat = 0,
+        sLng = 0,
+        cnt = 0;
+      for (let step = -3; step <= 2; step++) {
+        const sp = sampleTrackLatLngAtKm(prep.pts, clamp(targetKm + step * (lookSpan / 5), 0, prep.totalTrackKm));
+        sLat += sp.lat;
+        sLng += sp.lng;
+        cnt++;
+      }
+      const winLat = sLat / Math.max(1, cnt);
+      const winLng = sLng / Math.max(1, cnt);
+      let cLat = head.lat * 0.65 + winLat * 0.35;
+      let cLng = head.lng * 0.65 + winLng * 0.35;
+      let zoom = clamp(Math.max(fullZoom + 1.35, 15.65), 15.2, 16.65);
+
+      if (p > 0.84) {
+        const t = easeInOutCubic((p - 0.84) / 0.16);
+        cLat = cLat + (prep.centerLat - cLat) * t;
+        cLng = cLng + (prep.centerLng - cLng) * t;
+        zoom = zoom + (fullZoom - zoom) * t;
+      }
+
+      return {
+        prep,
+        centerLat: cLat,
+        centerLng: cLng,
+        zoom,
+        headingRad: 0,
+        tilt: 0,
+        fullZoom
+      };
+    }
+
+    // 'fly3d': 3D tilted navigation flight along running direction + finale full overview!
+    const heading = computeSmoothHeadingRad(prep, targetKm);
+    const aheadSample = sampleTrackLatLngAtKm(
+      prep.pts,
+      clamp(targetKm + clamp(prep.totalTrackKm * 0.008, 0.04, 0.12), 0, prep.totalTrackKm)
+    );
+    let cLat = head.lat * 0.62 + aheadSample.lat * 0.38;
+    let cLng = head.lng * 0.62 + aheadSample.lng * 0.38;
+    let zoom = clamp(Math.max(fullZoom + 1.65, 16.1), 15.5, 16.85);
+    let tilt = 1.0;
+    let finalHeading = heading;
+
+    if (p > 0.86) {
+      const t = easeInOutCubic((p - 0.86) / 0.14);
+      cLat = cLat + (prep.centerLat - cLat) * t;
+      cLng = cLng + (prep.centerLng - cLng) * t;
+      zoom = zoom + (fullZoom - zoom) * t;
+      tilt = 1.0 - t;
+      finalHeading = lerpAngleRad(heading, 0, t);
+    }
+
+    return {
+      prep,
+      centerLat: cLat,
+      centerLng: cLng,
+      zoom,
+      headingRad: finalHeading,
+      tilt,
+      fullZoom
+    };
+  }
+
+  function computeMapProjection(track, cameraOverride) {
+    const cam = cameraOverride || computeCameraState(track, 1, 'full');
+    const prep = cam.prep;
+    const lay = getReelLayout();
+    const zoom = cam.zoom;
+    const centerWorld = latLngToWorldPx(cam.centerLat, cam.centerLng, zoom);
+    const screenCenterX = REEL_W / 2;
+    const screenCenterY = lay.routeCenterY;
+
+    const screenPts = prep.pts.map((pt) => {
+      const wp = latLngToWorldPx(pt.lat, pt.lng, zoom);
+      return {
+        x: screenCenterX + (wp.x - centerWorld.x),
+        y: screenCenterY + (wp.y - centerWorld.y),
+        cumKm: pt.cumKm,
+        ele: pt.ele
+      };
+    });
 
     return {
       zoom,
@@ -1974,7 +2154,8 @@
       screenCenterX,
       screenCenterY,
       screenPts,
-      totalTrackKm
+      totalTrackKm: prep.totalTrackKm,
+      cam
     };
   }
 
@@ -1985,7 +2166,51 @@
     off.height = REEL_H;
     const c = off.getContext('2d');
 
-    if (mode === 'satellite') {
+    if (mode === 'roadmap') {
+      // Bright Naver-like Korean Roadmap procedural fallback (offline-proof!)
+      c.fillStyle = '#F2EFE9';
+      c.fillRect(0, 0, REEL_W, REEL_H);
+
+      c.fillStyle = '#D9ECCB';
+      c.beginPath();
+      c.ellipse(150, 460, 140, 110, -0.3, 0, Math.PI * 2);
+      c.ellipse(580, 620, 160, 120, 0.25, 0, Math.PI * 2);
+      c.fill();
+
+      c.save();
+      c.strokeStyle = '#AAD3DF';
+      c.lineWidth = 54;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(220, 0);
+      c.bezierCurveTo(250, 420, 290, 760, 320, REEL_H);
+      c.stroke();
+
+      c.strokeStyle = '#FFFFFF';
+      c.lineWidth = 8;
+      for (let i = -2; i < 14; i++) {
+        c.beginPath();
+        c.moveTo(i * 76, 0);
+        c.lineTo(i * 76 + 140, REEL_H);
+        c.stroke();
+      }
+      for (let j = -1; j < 18; j++) {
+        c.beginPath();
+        c.moveTo(0, j * 82);
+        c.lineTo(REEL_W, j * 82 - 90);
+        c.stroke();
+      }
+
+      c.strokeStyle = '#FCD6A4';
+      c.lineWidth = 14;
+      c.beginPath();
+      c.moveTo(0, 460);
+      c.quadraticCurveTo(360, 520, REEL_W, 430);
+      c.moveTo(310, 0);
+      c.quadraticCurveTo(350, 640, 290, REEL_H);
+      c.stroke();
+      c.restore();
+    } else if (mode === 'satellite') {
       // Rich dark-toned satellite imagery procedural terrain (earth/forest/river/urban blocks)
       const bg = c.createLinearGradient(0, 0, REEL_W, REEL_H);
       bg.addColorStop(0, '#0D171E');
@@ -2091,15 +2316,18 @@
   }
 
   function getTileUrl(mode, z, tx, ty, tier) {
+    if (mode === 'roadmap') {
+      if (tier === 2) {
+        return `https://a.tile.openstreetmap.fr/hot/${z}/${tx}/${ty}.png`;
+      }
+      return `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`;
+    }
     if (mode === 'satellite') {
       if (tier === 2) {
-        // 2nd-tier CORS-safe fallback when Esri is blocked/slow
         return `https://a.basemaps.cartocdn.com/dark_all/${z}/${tx}/${ty}.png`;
       }
-      // 1st-tier: Esri World Imagery (CORS-enabled public satellite tile service)
       return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
     }
-    // CartoDB Dark Matter (CORS-enabled sleek dark basemap with subdomain fallback)
     const sub = tier === 2 ? 'b' : 'a';
     return `https://${sub}.basemaps.cartocdn.com/dark_all/${z}/${tx}/${ty}.png`;
   }
@@ -2146,20 +2374,30 @@
     return entry;
   }
 
-  function drawMapTiles(ctx, proj, mode) {
-    // 1. Always paint high-craft procedural terrain first (zero blank frames, offline-proof!)
-    ctx.drawImage(getProceduralFallbackMap(mode), 0, 0);
+  function drawTilesToViewport(ctx, viewW, viewH, centerWorld, screenCenterX, screenCenterY, zoomFloat, mode, skipFallbackBg) {
+    if (!skipFallbackBg) {
+      ctx.drawImage(getProceduralFallbackMap(mode), 0, 0, viewW, viewH);
+    } else {
+      ctx.fillStyle = mode === 'roadmap' ? '#F2EFE9' : '#0B1222';
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
 
-    // 2. Overlay live CORS-safe satellite / dark tiles as they arrive
-    const z = proj.zoom;
-    const maxTile = Math.pow(2, z);
-    const leftWorld = proj.centerWorld.x - proj.screenCenterX;
-    const topWorld = proj.centerWorld.y - proj.screenCenterY;
+    const tileZ = clamp(Math.ceil(zoomFloat), 10, 17);
+    const scaleFactor = Math.pow(2, zoomFloat - tileZ);
+    const maxTile = Math.pow(2, tileZ);
 
-    const txMin = Math.floor(leftWorld / 256);
-    const txMax = Math.floor((leftWorld + REEL_W) / 256);
-    const tyMin = Math.floor(topWorld / 256);
-    const tyMax = Math.floor((topWorld + REEL_H) / 256);
+    const leftWorld = centerWorld.x - screenCenterX;
+    const topWorld = centerWorld.y - screenCenterY;
+    const leftTz = leftWorld / scaleFactor;
+    const topTz = topWorld / scaleFactor;
+    const rightTz = (leftWorld + viewW) / scaleFactor;
+    const bottomTz = (topWorld + viewH) / scaleFactor;
+
+    const txMin = Math.floor(leftTz / 256);
+    const txMax = Math.floor(rightTz / 256);
+    const tyMin = Math.floor(topTz / 256);
+    const tyMax = Math.floor(bottomTz / 256);
+    const tileDrawPx = Math.ceil(256 * scaleFactor) + 1;
 
     let loadedCount = 0;
     let totalCount = 0;
@@ -2170,22 +2408,35 @@
       if (ty < 0 || ty >= maxTile) continue;
       for (let tx = txMin; tx <= txMax; tx++) {
         const wrappedTx = ((tx % maxTile) + maxTile) % maxTile;
-        const key = `${mode}/${z}/${wrappedTx}/${ty}`;
+        const key = `${mode}/${tileZ}/${wrappedTx}/${ty}`;
         totalCount++;
 
         let entry = ui.tileCache.get(key);
         if (!entry) {
-          entry = requestTileEntry(key, mode, z, wrappedTx, ty, 1);
+          entry = requestTileEntry(key, mode, tileZ, wrappedTx, ty, 1);
         }
+
+        const drawX = Math.floor(tx * 256 * scaleFactor - leftWorld);
+        const drawY = Math.floor(ty * 256 * scaleFactor - topWorld);
 
         if (entry.status === 'ready') {
           loadedCount++;
           if (entry.tier === 2) usedFallbackTier = true;
-          const drawX = Math.floor(tx * 256 - leftWorld);
-          const drawY = Math.floor(ty * 256 - topWorld);
-          ctx.drawImage(entry.img, drawX, drawY, 257, 257);
-        } else if (entry.status === 'error') {
-          failedCount++;
+          ctx.drawImage(entry.img, drawX, drawY, tileDrawPx, tileDrawPx);
+        } else {
+          if (tileZ > 10) {
+            const pZ = tileZ - 1;
+            const pMax = Math.pow(2, pZ);
+            const pTx = ((Math.floor(wrappedTx / 2) % pMax) + pMax) % pMax;
+            const pTy = Math.floor(ty / 2);
+            const pEntry = ui.tileCache.get(`${mode}/${pZ}/${pTx}/${pTy}`);
+            if (pEntry && pEntry.status === 'ready') {
+              const sx = (wrappedTx % 2) * 128;
+              const sy = (ty % 2) * 128;
+              ctx.drawImage(pEntry.img, sx, sy, 128, 128, drawX, drawY, tileDrawPx, tileDrawPx);
+            }
+          }
+          if (entry.status === 'error') failedCount++;
         }
       }
     }
@@ -2198,26 +2449,42 @@
       ui.tileStatus = 'loading';
     }
 
-    // Subtle atmospheric tint over real satellite tiles so neon orange course pops!
-    ctx.fillStyle = mode === 'satellite' ? 'rgba(6, 12, 22, 0.34)' : 'rgba(6, 10, 20, 0.18)';
-    ctx.fillRect(0, 0, REEL_W, REEL_H);
+    if (mode === 'satellite') {
+      ctx.fillStyle = 'rgba(6, 12, 22, 0.30)';
+      ctx.fillRect(0, 0, viewW, viewH);
+    } else if (mode === 'dark') {
+      ctx.fillStyle = 'rgba(6, 10, 20, 0.16)';
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
+  }
+
+  function drawMapTiles(ctx, proj, mode) {
+    drawTilesToViewport(ctx, REEL_W, REEL_H, proj.centerWorld, proj.screenCenterX, proj.screenCenterY, proj.zoom, mode, false);
   }
 
   function updateTileStatusBadge() {
     const badge = document.getElementById('rg-sns-tile-badge');
     if (!badge) return;
-    if (ui.mapMode === 'dark') {
+    const camTag = ui.cameraMode === 'fly3d' ? ' · 3D 비행' : ui.cameraMode === 'follow' ? ' · 드론 추적' : '';
+    if (ui.mapMode === 'roadmap') {
       badge.textContent =
-        ui.tileStatus === 'ready' || ui.tileStatus === 'tier2' ? '🗺️ 다크맵 LIVE' : '🗺️ 다크 지형맵';
+        ui.tileStatus === 'ready' || ui.tileStatus === 'tier2'
+          ? `🗺️ 한글 로드맵 LIVE${camTag}`
+          : ui.tileStatus === 'loading'
+          ? `🗺️ 로드맵 불러오는 중…`
+          : `🗺️ 오프라인 로드맵${camTag}`;
+    } else if (ui.mapMode === 'dark') {
+      badge.textContent =
+        ui.tileStatus === 'ready' || ui.tileStatus === 'tier2' ? `🗺️ 다크맵 LIVE${camTag}` : `🗺️ 다크 지형맵${camTag}`;
     } else {
       badge.textContent =
         ui.tileStatus === 'ready'
-          ? '🛰️ 위성사진 LIVE'
+          ? `🛰️ 위성사진 LIVE${camTag}`
           : ui.tileStatus === 'tier2'
-          ? '🗺️ 대체 지도 LIVE'
+          ? `🗺️ 대체 지도 LIVE${camTag}`
           : ui.tileStatus === 'loading'
           ? '🛰️ 위성 타일 불러오는 중…'
-          : '🛰️ 오프라인 위성 지형';
+          : `🛰️ 오프라인 위성 지형${camTag}`;
     }
   }
 
@@ -2235,43 +2502,157 @@
     return `hsl(${hue.toFixed(0)}, ${sat}%, ${light.toFixed(0)}%)`;
   }
 
-  // 오프스크린 지도 배경 캐시 (녹화 시 30fps 고속 안정화 -> 3초 끊김 완전 방지)
+  // 오프스크린 지도 배경 캐시 & 3D 비행용 버퍼
   let reelBgCacheKey = '';
   let reelBgCacheCanvas = null;
+  let fly3dFlatCanvas = null;
+  let fly3dRotCanvas = null;
+
+  function drawReelVignettes(ctx, lay, mode) {
+    const isLight = mode === 'roadmap';
+    const topVig = ctx.createLinearGradient(0, 0, 0, lay.topVigH);
+    topVig.addColorStop(0, isLight ? 'rgba(10, 16, 26, 0.92)' : 'rgba(6, 10, 18, 0.94)');
+    topVig.addColorStop(0.66, isLight ? 'rgba(10, 16, 26, 0.72)' : 'rgba(6, 10, 18, 0.72)');
+    topVig.addColorStop(1, 'rgba(6, 10, 18, 0)');
+    ctx.fillStyle = topVig;
+    ctx.fillRect(0, 0, REEL_W, lay.topVigH);
+
+    const botVig = ctx.createLinearGradient(0, lay.botVigStart, 0, REEL_H);
+    botVig.addColorStop(0, 'rgba(6, 10, 18, 0)');
+    botVig.addColorStop(0.22, isLight ? 'rgba(10, 16, 26, 0.78)' : 'rgba(6, 10, 18, 0.76)');
+    botVig.addColorStop(0.46, isLight ? 'rgba(10, 16, 26, 0.94)' : 'rgba(6, 10, 18, 0.94)');
+    botVig.addColorStop(1, 'rgba(5, 8, 16, 0.98)');
+    ctx.fillStyle = botVig;
+    ctx.fillRect(0, lay.botVigStart, REEL_W, REEL_H - lay.botVigStart);
+  }
 
   function drawCachedMapBackground(ctx, proj, mode, workoutId) {
     const lay = getReelLayout();
-    const key = `${workoutId}|${mode}|${proj.zoom}|${Math.round(proj.centerWorld.x)}|${Math.round(proj.centerWorld.y)}|${ui.tileStatus}|${lay.safe ? 'safe' : 'full'}`;
+    const isStaticCam = ui.cameraMode === 'full';
+    const key = `${workoutId}|${mode}|${ui.cameraMode}|${proj.zoom.toFixed(2)}|${Math.round(proj.centerWorld.x)}|${Math.round(proj.centerWorld.y)}|${ui.tileStatus}|${lay.safe ? 'safe' : 'full'}`;
     if (!reelBgCacheCanvas) {
       reelBgCacheCanvas = document.createElement('canvas');
       reelBgCacheCanvas.width = REEL_W;
       reelBgCacheCanvas.height = REEL_H;
     }
-    // 녹화 중에는 이미 완성된 배경 캐시를 그대로 재사용해 프레임 드랍 0!
-    if (ui.isRecording && reelBgCacheKey === key) {
+    if (isStaticCam && ui.isRecording && reelBgCacheKey === key) {
       ctx.drawImage(reelBgCacheCanvas, 0, 0);
       return;
     }
     const bgCtx = reelBgCacheCanvas.getContext('2d');
     drawMapTiles(bgCtx, proj, mode);
-
-    const topVig = bgCtx.createLinearGradient(0, 0, 0, lay.topVigH);
-    topVig.addColorStop(0, 'rgba(6, 10, 18, 0.94)');
-    topVig.addColorStop(0.72, 'rgba(6, 10, 18, 0.72)');
-    topVig.addColorStop(1, 'rgba(6, 10, 18, 0)');
-    bgCtx.fillStyle = topVig;
-    bgCtx.fillRect(0, 0, REEL_W, lay.topVigH);
-
-    const botVig = bgCtx.createLinearGradient(0, lay.botVigStart, 0, REEL_H);
-    botVig.addColorStop(0, 'rgba(6, 10, 18, 0)');
-    botVig.addColorStop(0.22, 'rgba(6, 10, 18, 0.76)');
-    botVig.addColorStop(0.48, 'rgba(6, 10, 18, 0.94)');
-    botVig.addColorStop(1, 'rgba(5, 8, 16, 0.98)');
-    bgCtx.fillStyle = botVig;
-    bgCtx.fillRect(0, lay.botVigStart, REEL_W, REEL_H - lay.botVigStart);
-
     reelBgCacheKey = key;
     ctx.drawImage(reelBgCacheCanvas, 0, 0);
+  }
+
+  // 3D 진행방향 비행 렌더러 (순수 Canvas 2D 수평 스트립 원근 투영 -> 초고속·WebView 100% 호환!)
+  function render3DFlyoverFrame(ctx, cam, p, workout) {
+    const lay = getReelLayout();
+    const SQ = 880;
+    const HALF = SQ / 2;
+
+    if (!fly3dFlatCanvas) {
+      fly3dFlatCanvas = document.createElement('canvas');
+      fly3dFlatCanvas.width = SQ;
+      fly3dFlatCanvas.height = SQ;
+    }
+    if (!fly3dRotCanvas) {
+      fly3dRotCanvas = document.createElement('canvas');
+      fly3dRotCanvas.width = SQ;
+      fly3dRotCanvas.height = SQ;
+    }
+
+    const flatCtx = fly3dFlatCanvas.getContext('2d');
+    const centerWorld = latLngToWorldPx(cam.centerLat, cam.centerLng, cam.zoom);
+
+    drawTilesToViewport(flatCtx, SQ, SQ, centerWorld, HALF, HALF, cam.zoom, ui.mapMode, true);
+
+    const flatPts = cam.prep.pts.map((pt) => {
+      const wp = latLngToWorldPx(pt.lat, pt.lng, cam.zoom);
+      return {
+        x: HALF + (wp.x - centerWorld.x),
+        y: HALF + (wp.y - centerWorld.y),
+        cumKm: pt.cumKm,
+        ele: pt.ele
+      };
+    });
+
+    drawReelAnimatedRoute(flatCtx, flatPts, cam.prep.totalTrackKm, p, workout, {
+      onFlat3D: true,
+      skipLegend: true,
+      skipMarkers: true
+    });
+
+    const rotCtx = fly3dRotCanvas.getContext('2d');
+    rotCtx.save();
+    rotCtx.fillStyle = ui.mapMode === 'roadmap' ? '#E9ECEF' : '#09101D';
+    rotCtx.fillRect(0, 0, SQ, SQ);
+    rotCtx.translate(HALF, HALF);
+    rotCtx.rotate(-cam.headingRad);
+    rotCtx.drawImage(fly3dFlatCanvas, -HALF, -HALF);
+    rotCtx.restore();
+
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, 440);
+    if (ui.mapMode === 'roadmap') {
+      skyGrad.addColorStop(0, '#0B1324');
+      skyGrad.addColorStop(0.58, '#1E3352');
+      skyGrad.addColorStop(1, '#7CA2C8');
+    } else {
+      skyGrad.addColorStop(0, '#050912');
+      skyGrad.addColorStop(0.65, '#0F1B30');
+      skyGrad.addColorStop(1, '#1E324E');
+    }
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, REEL_W, REEL_H);
+
+    const tilt = clamp(cam.tilt, 0, 1);
+    const horizonY = Math.round(lay.safe ? 286 : 246);
+    const bottomY = Math.round(lay.botVigStart + 230);
+    const totalH = bottomY - horizonY;
+    const stripH = 2;
+
+    const farSpanW = 280 + 440 * tilt;
+    const nearSpanW = 280 - 30 * tilt;
+    const farY = HALF - (250 + 135 * tilt);
+    const nearY = HALF + (220 - 10 * tilt);
+
+    for (let y = horizonY; y < bottomY; y += stripH) {
+      const v = (y - horizonY) / totalH;
+      const persp = tilt > 0.01 ? Math.pow(v, 1 + 0.85 * tilt) : v;
+      const srcW = farSpanW + (nearSpanW - farSpanW) * persp;
+      const srcY = farY + (nearY - farY) * persp;
+      const srcX = HALF - srcW * 0.5;
+      if (srcY < 0 || srcY >= SQ - 2) continue;
+      ctx.drawImage(
+        fly3dRotCanvas,
+        clamp(srcX, 0, SQ - 4),
+        srcY,
+        clamp(srcW, 4, SQ),
+        2.2,
+        0,
+        y,
+        REEL_W,
+        stripH + 0.6
+      );
+    }
+
+    if (tilt > 0.05) {
+      const haze = ctx.createLinearGradient(0, horizonY - 12, 0, horizonY + 130);
+      if (ui.mapMode === 'roadmap') {
+        haze.addColorStop(0, `rgba(124, 162, 200, ${(0.95 * tilt).toFixed(2)})`);
+        haze.addColorStop(0.35, `rgba(186, 214, 240, ${(0.58 * tilt).toFixed(2)})`);
+        haze.addColorStop(1, 'rgba(186, 214, 240, 0)');
+      } else {
+        haze.addColorStop(0, `rgba(18, 30, 50, ${(0.95 * tilt).toFixed(2)})`);
+        haze.addColorStop(0.4, `rgba(24, 42, 68, ${(0.55 * tilt).toFixed(2)})`);
+        haze.addColorStop(1, 'rgba(24, 42, 68, 0)');
+      }
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, horizonY - 12, REEL_W, 145);
+    }
+
+    drawReelVignettes(ctx, lay, ui.mapMode);
+    drawReelPaceLegend(ctx);
   }
 
   function renderReelFrame(progressRaw) {
@@ -2283,16 +2664,21 @@
     const goal = getPrimaryGoal();
     const p = clamp(progressRaw, 0, 1);
     const hasTrack = Array.isArray(w.gpsTrack) && w.gpsTrack.length >= 2;
+    const lay = getReelLayout();
 
     if (hasTrack) {
-      const proj = computeMapProjection(w.gpsTrack);
-      // 1 & 2. Cached Satellite / Dark Map Background + Cinematic Vignettes
-      drawCachedMapBackground(ctx, proj, ui.mapMode, w.id);
-
-      // 3. Center GPS Route Animation on Map (pace-colored segments + km markers)
-      drawReelAnimatedRoute(ctx, proj.screenPts, proj.totalTrackKm, p, w);
+      const cam = computeCameraState(w.gpsTrack, p, ui.cameraMode);
+      if (ui.cameraMode === 'fly3d' && cam && cam.tilt > 0.06) {
+        render3DFlyoverFrame(ctx, cam, p, w);
+      } else {
+        const proj = computeMapProjection(w.gpsTrack, cam);
+        drawCachedMapBackground(ctx, proj, ui.mapMode, w.id);
+        drawReelAnimatedRoute(ctx, proj.screenPts, proj.totalTrackKm, p, w, { skipLegend: true });
+        drawReelVignettes(ctx, lay, ui.mapMode);
+        drawReelPaceLegend(ctx);
+      }
     } else {
-      ctx.drawImage(getProceduralFallbackMap('dark'), 0, 0);
+      ctx.drawImage(getProceduralFallbackMap(ui.mapMode === 'roadmap' ? 'roadmap' : 'dark'), 0, 0);
       ctx.fillStyle = 'rgba(6, 10, 18, 0.78)';
       ctx.fillRect(0, 0, REEL_W, REEL_H);
 
@@ -2318,7 +2704,6 @@
     }
 
     // 4. Top Header: Date & Weather
-    const lay = getReelLayout();
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(226, 232, 240, 0.92)';
@@ -2434,13 +2819,42 @@
     });
   }
 
-  function drawReelAnimatedRoute(ctx, pts, totalTrackKm, p, workout) {
+  function drawReelPaceLegend(ctx) {
+    if (ui.reelTheme !== 'pace') return;
+    ctx.save();
+    const lay = getReelLayout();
+    const lx = REEL_W - 216;
+    const ly = lay.paceLegendY;
+    roundRectPath(ctx, lx, ly, 174, 30, 15);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.fill();
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 13px "Pretendard", sans-serif';
+    ctx.fillStyle = '#E2E8F0';
+    ctx.textAlign = 'left';
+    ctx.fillText('느림', lx + 12, ly + 15);
+    for (let d = 0; d < 6; d++) {
+      ctx.beginPath();
+      ctx.arc(lx + 54 + d * 13, ly + 15, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = paceNormToColor(d / 5);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#E2E8F0';
+    ctx.textAlign = 'right';
+    ctx.fillText('빠름', lx + 162, ly + 15);
+    ctx.restore();
+  }
+
+  function drawReelAnimatedRoute(ctx, pts, totalTrackKm, p, workout, opts) {
     if (!pts || pts.length < 2) return;
+    const options = opts || {};
+    const isRoadmap = ui.mapMode === 'roadmap';
+    const isDynamicCam = ui.cameraMode !== 'full';
+    const scaleW = options.onFlat3D ? 1.25 : 1;
     const workoutDist = workout.distance || totalTrackKm || 1;
     const splits = Array.isArray(workout.splits) ? workout.splits : [];
     const track = Array.isArray(workout.gpsTrack) ? workout.gpsTrack : [];
 
-    // 페이스 범위 계산 (느림=0, 빠름=1)
     let minPace = Infinity;
     let maxPace = -Infinity;
     splits.forEach((s) => {
@@ -2470,14 +2884,12 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // 1. Faint ghost full route silhouette
     ctx.beginPath();
     pts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = isRoadmap ? 'rgba(15, 23, 42, 0.18)' : 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 6 * scaleW;
     ctx.stroke();
 
-    // Compute exact interpolated active polyline up to progress p
     const targetKm = totalTrackKm * p;
     const activePts = [{ x: pts[0].x, y: pts[0].y, cumKm: pts[0].cumKm, norm: speedNormAtIndex(0, 0) }];
     let headPt = activePts[0];
@@ -2502,105 +2914,117 @@
       }
     }
 
-    // 2. Pace-colored segments with soft glow (삼성헬스 지도 + 보낸 동영상 스타일)
     if (activePts.length >= 2) {
-      // Soft outer glow
-      ctx.beginPath();
-      activePts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
-      ctx.strokeStyle = ui.reelTheme === 'energy' ? 'rgba(252, 76, 2, 0.32)' : 'rgba(56, 189, 248, 0.28)';
-      ctx.lineWidth = 18;
-      ctx.stroke();
+      if (isRoadmap) {
+        ctx.beginPath();
+        activePts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x + 2, pt.y + 3) : ctx.lineTo(pt.x + 2, pt.y + 3)));
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.34)';
+        ctx.lineWidth = 15 * scaleW;
+        ctx.stroke();
 
-      // Draw each segment with its actual pace color
+        ctx.beginPath();
+        activePts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+        ctx.lineWidth = 11.5 * scaleW;
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        activePts.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+        ctx.strokeStyle = ui.reelTheme === 'energy' ? 'rgba(252, 76, 2, 0.32)' : 'rgba(56, 189, 248, 0.28)';
+        ctx.lineWidth = 18 * scaleW;
+        ctx.stroke();
+      }
+
       for (let i = 1; i < activePts.length; i++) {
         const a = activePts[i - 1];
         const b = activePts[i];
         const segCol = paceNormToColor((a.norm + b.norm) * 0.5);
+        const isRecent = !isDynamicCam || p > 0.88 || targetKm - b.cumKm <= 0.75;
+        ctx.save();
+        ctx.globalAlpha = isRecent ? 1 : 0.68;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.strokeStyle = segCol;
-        ctx.lineWidth = 8;
+        ctx.lineWidth = (isRecent ? 7.6 : 6.4) * scaleW;
         ctx.stroke();
+        ctx.restore();
       }
     }
 
-    // 3. Milestone Markers (20km 이상 풀마라톤은 5km 단위로 깔끔하게 표시해 겹침 방지)
-    const totalWholeKm = Math.floor(workoutDist);
-    const currentWorkoutKm = workoutDist * p;
-    const markerStep = totalWholeKm >= 25 ? 5 : totalWholeKm >= 16 ? 2 : 1;
-    for (let km = markerStep; km <= totalWholeKm; km += markerStep) {
-      if (currentWorkoutKm < km) break;
-      const fracOfRoute = km / Math.max(0.01, workoutDist);
-      const kmTrackPos = totalTrackKm * fracOfRoute;
-      const pt = samplePointAtKm(pts, kmTrackPos);
-      if (!pt) continue;
-
-      const popT = clamp((currentWorkoutKm - km) / 0.25, 0, 1);
-      const scale = easeOutBack(popT);
-      const r = 13 * scale;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = '#0F172A';
-      ctx.fill();
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-
-      if (scale > 0.6) {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.font = '800 13px "Montserrat", sans-serif';
-        ctx.fillText(String(km), pt.x, pt.y + 0.5);
+    if (!options.skipMarkers) {
+      const totalWholeKm = Math.floor(workoutDist);
+      const currentWorkoutKm = workoutDist * p;
+      const markerStep = !isDynamicCam && totalWholeKm >= 25 ? 5 : !isDynamicCam && totalWholeKm >= 16 ? 2 : 1;
+      const lay = getReelLayout();
+      const candidates = [];
+      for (let km = markerStep; km <= totalWholeKm; km += markerStep) {
+        if (currentWorkoutKm < km) break;
+        const fracOfRoute = km / Math.max(0.01, workoutDist);
+        const kmTrackPos = totalTrackKm * fracOfRoute;
+        const pt = samplePointAtKm(pts, kmTrackPos);
+        if (!pt) continue;
+        candidates.push({ km, x: pt.x, y: pt.y });
       }
-      ctx.restore();
+
+      const placed = [];
+      const minGapPx = 34;
+      const safeTop = lay.splitBaseY + 28;
+      const safeBot = lay.botVigStart + 16;
+
+      for (let i = candidates.length - 1; i >= 0; i--) {
+        const m = candidates[i];
+        if (m.x < 32 || m.x > REEL_W - 32 || m.y < safeTop || m.y > safeBot) continue;
+        if (placed.some((q) => Math.hypot(m.x - q.x, m.y - q.y) < minGapPx)) continue;
+        placed.push(m);
+      }
+
+      placed.reverse().forEach((m) => {
+        const popT = clamp((currentWorkoutKm - m.km) / 0.25, 0, 1);
+        const scale = easeOutBack(popT);
+        const r = 13 * scale;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#0F172A';
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        if (scale > 0.6) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.font = '800 13px "Montserrat", sans-serif';
+          ctx.fillText(String(m.km), m.x, m.y + 0.5);
+        }
+        ctx.restore();
+      });
     }
 
-    // 4. Moving Runner Glowing Head Point
-    const headCol = ui.reelTheme === 'energy' ? '#FC4C02' : '#3B82F6';
+    const headCol = isRoadmap || ui.reelTheme === 'energy' ? '#FC4C02' : '#3B82F6';
     const pulse = 1 + Math.sin(Date.now() * 0.01) * 0.16;
-    const halo = ctx.createRadialGradient(headPt.x, headPt.y, 4, headPt.x, headPt.y, 30 * pulse);
-    halo.addColorStop(0, ui.reelTheme === 'energy' ? 'rgba(255, 209, 102, 0.9)' : 'rgba(125, 211, 252, 0.9)');
-    halo.addColorStop(0.5, ui.reelTheme === 'energy' ? 'rgba(252, 76, 2, 0.45)' : 'rgba(59, 130, 246, 0.45)');
+    const halo = ctx.createRadialGradient(headPt.x, headPt.y, 4 * scaleW, headPt.x, headPt.y, 30 * scaleW * pulse);
+    halo.addColorStop(0, isRoadmap || ui.reelTheme === 'energy' ? 'rgba(255, 160, 82, 0.9)' : 'rgba(125, 211, 252, 0.9)');
+    halo.addColorStop(0.5, isRoadmap || ui.reelTheme === 'energy' ? 'rgba(252, 76, 2, 0.45)' : 'rgba(59, 130, 246, 0.45)');
     halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(headPt.x, headPt.y, 30 * pulse, 0, Math.PI * 2);
+    ctx.arc(headPt.x, headPt.y, 30 * scaleW * pulse, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.beginPath();
-    ctx.arc(headPt.x, headPt.y, 11, 0, Math.PI * 2);
+    ctx.arc(headPt.x, headPt.y, 11 * scaleW, 0, Math.PI * 2);
     ctx.fillStyle = headCol;
     ctx.fill();
     ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 4 * scaleW;
     ctx.stroke();
 
-    // 5. Pace color mini legend (느림 -> 빠름)
-    if (ui.reelTheme === 'pace') {
-      const lay = getReelLayout();
-      const lx = REEL_W - 216;
-      const ly = lay.paceLegendY;
-      roundRectPath(ctx, lx, ly, 174, 30, 15);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.fill();
-      ctx.textBaseline = 'middle';
-      ctx.font = '700 13px "Pretendard", sans-serif';
-      ctx.fillStyle = '#E2E8F0';
-      ctx.textAlign = 'left';
-      ctx.fillText('느림', lx + 12, ly + 15);
-      for (let d = 0; d < 6; d++) {
-        ctx.beginPath();
-        ctx.arc(lx + 54 + d * 13, ly + 15, 4.2, 0, Math.PI * 2);
-        ctx.fillStyle = paceNormToColor(d / 5);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#E2E8F0';
-      ctx.textAlign = 'right';
-      ctx.fillText('빠름', lx + 162, ly + 15);
+    if (!options.skipLegend) {
+      drawReelPaceLegend(ctx);
     }
 
     ctx.restore();
@@ -3187,6 +3611,51 @@
     }
   };
 
+  async function preloadReelRouteTiles(workout) {
+    if (!workout || !Array.isArray(workout.gpsTrack) || workout.gpsTrack.length < 2) return;
+    const mode = ui.mapMode;
+    const keys = [];
+    const seen = new Set();
+
+    const samples = ui.cameraMode === 'full' ? [0.5] : [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.84, 1.0];
+    samples.forEach((sp) => {
+      const cam = computeCameraState(workout.gpsTrack, sp, ui.cameraMode);
+      if (!cam) return;
+      const tileZ = clamp(Math.ceil(cam.zoom), 10, 17);
+      const scaleFactor = Math.pow(2, cam.zoom - tileZ);
+      const maxTile = Math.pow(2, tileZ);
+      const cw = latLngToWorldPx(cam.centerLat, cam.centerLng, cam.zoom);
+      const halfSpan = ui.cameraMode === 'fly3d' ? 440 : 420;
+      const txMin = Math.floor((cw.x - halfSpan) / scaleFactor / 256);
+      const txMax = Math.floor((cw.x + halfSpan) / scaleFactor / 256);
+      const tyMin = Math.floor((cw.y - halfSpan) / scaleFactor / 256);
+      const tyMax = Math.floor((cw.y + halfSpan) / scaleFactor / 256);
+      for (let ty = tyMin; ty <= tyMax; ty++) {
+        if (ty < 0 || ty >= maxTile) continue;
+        for (let tx = txMin; tx <= txMax; tx++) {
+          const wtx = ((tx % maxTile) + maxTile) % maxTile;
+          const key = `${mode}/${tileZ}/${wtx}/${ty}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          keys.push(key);
+          if (!ui.tileCache.has(key)) {
+            requestTileEntry(key, mode, tileZ, wtx, ty, 1);
+          }
+        }
+      }
+    });
+
+    const deadline = Date.now() + 3200;
+    while (Date.now() < deadline) {
+      const pending = keys.filter((k) => {
+        const e = ui.tileCache.get(k);
+        return e && e.status === 'loading';
+      });
+      if (pending.length === 0) break;
+      await new Promise((r) => setTimeout(r, 120));
+    }
+  }
+
   async function startNativeMp4Recording(canvas) {
     const nat = window.RunnergizerNative;
     const w = getSelectedWorkout();
@@ -3202,6 +3671,8 @@
     const totalSecLabel = Math.round(animSec + holdSec);
 
     stopReelAnimation();
+    toast('지도 타일 미리 불러오는 중...');
+    await preloadReelRouteTiles(w);
     if (ui.showReelMascot && ui.mascotAnim && ui.mascotAnim !== 'none') {
       await ensureCelebrationAtlasLoaded(ui.mascotAnim);
     }
@@ -5179,6 +5650,19 @@
           <span id="rg-sns-reel-pct" class="rg-sns-scrub-pct">${Math.round(ui.progress * 100)}%</span>
         </div>
 
+        <div class="rg-sns-reel-toolbar" style="justify-content:center;gap:6px;">
+          <div class="rg-sns-pill-switch">
+            <button type="button" data-mapmode="roadmap" class="${ui.mapMode === 'roadmap' ? 'active' : ''}">로드맵</button>
+            <button type="button" data-mapmode="satellite" class="${ui.mapMode === 'satellite' ? 'active' : ''}">위성</button>
+            <button type="button" data-mapmode="dark" class="${ui.mapMode === 'dark' ? 'active' : ''}">다크</button>
+          </div>
+          <div class="rg-sns-pill-switch">
+            <button type="button" data-cammode="fly3d" class="${ui.cameraMode === 'fly3d' ? 'active' : ''}">3D 비행</button>
+            <button type="button" data-cammode="follow" class="${ui.cameraMode === 'follow' ? 'active' : ''}">드론 추적</button>
+            <button type="button" data-cammode="full" class="${ui.cameraMode === 'full' ? 'active' : ''}">전체</button>
+          </div>
+        </div>
+
         <div class="rg-sns-actions">
           ${
             !hasTrack && w.routeNeedsConsent && w.hcSessionId
@@ -5208,10 +5692,6 @@
           </summary>
           <div class="st-accordion-body">
             <div class="rg-sns-reel-toolbar">
-              <div class="rg-sns-pill-switch">
-                <button type="button" data-mapmode="satellite" class="${ui.mapMode === 'satellite' ? 'active' : ''}">위성</button>
-                <button type="button" data-mapmode="dark" class="${ui.mapMode === 'dark' ? 'active' : ''}">다크</button>
-              </div>
               <div class="rg-sns-pill-switch">
                 <button type="button" data-reeltheme="pace" class="${ui.reelTheme === 'pace' ? 'active' : ''}">페이스색</button>
                 <button type="button" data-reeltheme="energy" class="${ui.reelTheme === 'energy' ? 'active' : ''}">오렌지</button>
@@ -5462,7 +5942,7 @@
 
         <div class="rg-sns-seg" role="tablist">
           <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'card' ? 'active' : ''}" data-submode="card">기록 카드</button>
-          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'reel' ? 'active' : ''}" data-submode="reel">위성 코스 릴스</button>
+          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'reel' ? 'active' : ''}" data-submode="reel">코스 릴스</button>
           <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'receipt' ? 'active' : ''}" data-submode="receipt">🧾 영수증</button>
         </div>
 
@@ -5910,12 +6390,23 @@
       }
     }
 
-    // Mode 2: Satellite Course Reel events
+    // Mode 2: Course Reel events
     if (ui.subMode === 'reel') {
       slot.querySelectorAll('[data-mapmode]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          ui.mapMode = btn.getAttribute('data-mapmode');
+          ui.mapMode = btn.getAttribute('data-mapmode') || 'roadmap';
+          reelBgCacheKey = '';
           slot.querySelectorAll('[data-mapmode]').forEach((b) => b.classList.toggle('active', b === btn));
+          renderReelFrame(ui.progress);
+          updateTileStatusBadge();
+        });
+      });
+
+      slot.querySelectorAll('[data-cammode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ui.cameraMode = btn.getAttribute('data-cammode') || 'fly3d';
+          reelBgCacheKey = '';
+          slot.querySelectorAll('[data-cammode]').forEach((b) => b.classList.toggle('active', b === btn));
           renderReelFrame(ui.progress);
           updateTileStatusBadge();
         });
