@@ -2199,26 +2199,38 @@
   }
 
   function boot() {
-    RG.applyTheme((RG.state && RG.state.theme === 'dark') ? 'dark' : 'light');
-    bindShellControls();
+    try {
+      RG.applyTheme((RG.state && RG.state.theme === 'dark') ? 'dark' : 'light');
+    } catch (e) {
+      console.error('[RG] applyTheme error:', e);
+    }
+    try {
+      bindShellControls();
+    } catch (e) {
+      console.error('[RG] bindShellControls error:', e);
+    }
 
     // 앱 실행 시 항상 홈 화면과 각 카테고리의 첫 페이지로 시작
-    RG.state.activeTab = 'home';
-    RG.state.subTabs = { plan: 'weekly', gear: 'shoes' };
-    applySubTab('plan', 'weekly');
-    applySubTab('gear', 'shoes');
-    var initTab = 'home';
-    document.querySelectorAll('.rg-view').forEach(function (v) {
-      v.classList.toggle('is-active', v.id === 'view-' + initTab);
-    });
-    document.querySelectorAll('.rg-nav-item').forEach(function (b) {
-      var active = b.getAttribute('data-tab') === initTab;
-      b.classList.toggle('is-active', active);
-      b.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
+    try {
+      RG.state.activeTab = 'home';
+      RG.state.subTabs = { plan: 'weekly', gear: 'shoes' };
+      applySubTab('plan', 'weekly');
+      applySubTab('gear', 'shoes');
+      var initTab = 'home';
+      document.querySelectorAll('.rg-view').forEach(function (v) {
+        v.classList.toggle('is-active', v.id === 'view-' + initTab);
+      });
+      document.querySelectorAll('.rg-nav-item').forEach(function (b) {
+        var active = b.getAttribute('data-tab') === initTab;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
 
-    updateShellChrome();
-    RG.renderHomeConclusion();
+      updateShellChrome();
+      RG.renderHomeConclusion();
+    } catch (e) {
+      console.error('[RG] shell init error:', e);
+    }
 
     // Mark booted & init/render all registered modules
     _booted = true;
@@ -2232,7 +2244,11 @@
     }
 
     // Re-render Home Open-Canvas Hero once weeklyPlan & modules have populated state
-    RG.renderHomeConclusion();
+    try {
+      RG.renderHomeConclusion();
+    } catch (e) {
+      console.error('[RG] renderHomeConclusion error:', e);
+    }
 
     // Run Splash Screen
     runSplashAnimation(false);

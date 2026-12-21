@@ -13,8 +13,8 @@
   <link rel="apple-touch-icon" sizes="512x512" href="assets/icons/icon-512.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,600;0,700;0,800;0,900;1,800;1,900&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,600;0,700;0,800;0,900;1,800;1,900&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="css/theme.css">
   <link id="rg-stitch-css" rel="stylesheet" href="css/stitch.css">
 </head>
@@ -327,6 +327,31 @@
   </div>
 
   <!-- Core & Feature Module Scripts (exact load order) -->
+  <script>
+    // 비상 안전장치: 어떤 이유로든 6초 뒤에도 0%에 멈춰있으면 스플래시를 자동 해제해 앱 진입 보장
+    (function () {
+      function forceExitSplash() {
+        var sp = document.getElementById('screen-splash');
+        var sh = document.getElementById('app-shell');
+        if (sp && !sp.classList.contains('rg-hidden')) {
+          sp.classList.add('rg-hidden');
+          if (sh) sh.classList.remove('rg-hidden');
+        }
+      }
+      var skip = document.getElementById('btn-skip-splash');
+      if (skip) {
+        skip.addEventListener('click', function () {
+          if (!window.RG) forceExitSplash();
+        });
+      }
+      setTimeout(function () {
+        var pct = document.getElementById('splash-meta-pct');
+        if (pct && pct.textContent && pct.textContent.trim() === '0%') {
+          forceExitSplash();
+        }
+      }, 5500);
+    })();
+  </script>
   <script src="js/mascots-data.js"></script>
   <script src="js/intro-data.js"></script>
   <script src="js/core.js"></script>

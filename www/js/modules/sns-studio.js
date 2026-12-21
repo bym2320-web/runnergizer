@@ -2613,8 +2613,8 @@
 
     const farSpanW = 280 + 440 * tilt;
     const nearSpanW = 280 - 30 * tilt;
-    const farY = HALF - (250 + 135 * tilt);
-    const nearY = HALF + (220 - 10 * tilt);
+    const farY = HALF - (140 + 60 * tilt);
+    const nearY = HALF + (310 + 50 * tilt);
 
     for (let y = horizonY; y < bottomY; y += stripH) {
       const v = (y - horizonY) / totalH;
