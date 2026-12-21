@@ -68,7 +68,7 @@
     recordingTarget: 'reel', // 'reel' | 'card'
     // Reel studio options
     mapMode: 'roadmap', // 'roadmap' | 'satellite' | 'dark'
-    cameraMode: 'fly3d', // 'fly3d' | 'follow' | 'full'
+    cameraMode: 'follow', // 'follow' (드론 추적) | 'fly3d' (3D 비행) | 'full' (전체)
     reelTheme: 'pace', // 'pace' (삼성헬스/영상 스타일 페이스 컬러) | 'energy' (꿀런 오렌지)
     instaSafeArea: true, // 인스타 스토리/릴스 상·하단 가림 방지 안전 여백
     speed: 1, // 0.75 | 1 | 1.5 | 2
@@ -76,6 +76,14 @@
     showStatsEditor: false,
     showElevationGraph: true,
     showReelMascot: true,
+    reelMascot: {
+      scale: 1.0,
+      dx: 0,
+      dy: 0,
+      editMode: false,
+      dragging: false,
+      rect: null
+    },
     reelAnimTimeSec: 1.55,
     isPlaying: false,
     isRecording: false,
@@ -2097,25 +2105,28 @@
       };
     }
 
-    // 'fly3d': 3D tilted navigation flight along running direction + finale full overview!
-    const heading = computeSmoothHeadingRad(prep, targetKm);
-    const aheadSample = sampleTrackLatLngAtKm(
-      prep.pts,
-      clamp(targetKm + clamp(prep.totalTrackKm * 0.008, 0.04, 0.12), 0, prep.totalTrackKm)
-    );
-    let cLat = head.lat * 0.62 + aheadSample.lat * 0.38;
-    let cLng = head.lng * 0.62 + aheadSample.lng * 0.38;
-    let zoom = clamp(Math.max(fullZoom + 1.65, 16.1), 15.5, 16.85);
+    // 'fly3d': 안정적인 북쪽 고정 3D 입체 비행 (지도가 빙빙 돌거나 늘어지지 않고 부드럽게 활공 + 완주 시 전체 조망!)
+    const lookSpan3d = clamp(prep.totalTrackKm * 0.055, 0.3, 0.8);
+    let sLat3 = 0,
+      sLng3 = 0,
+      cnt3 = 0;
+    for (let step = -3; step <= 3; step++) {
+      const sp = sampleTrackLatLngAtKm(prep.pts, clamp(targetKm + step * (lookSpan3d / 6), 0, prep.totalTrackKm));
+      sLat3 += sp.lat;
+      sLng3 += sp.lng;
+      cnt3++;
+    }
+    let cLat = head.lat * 0.55 + (sLat3 / Math.max(1, cnt3)) * 0.45;
+    let cLng = head.lng * 0.55 + (sLng3 / Math.max(1, cnt3)) * 0.45;
+    let zoom = clamp(Math.max(fullZoom + 1.35, 15.65), 15.2, 16.55);
     let tilt = 1.0;
-    let finalHeading = heading;
 
-    if (p > 0.86) {
-      const t = easeInOutCubic((p - 0.86) / 0.14);
+    if (p > 0.85) {
+      const t = easeInOutCubic((p - 0.85) / 0.15);
       cLat = cLat + (prep.centerLat - cLat) * t;
       cLng = cLng + (prep.centerLng - cLng) * t;
       zoom = zoom + (fullZoom - zoom) * t;
       tilt = 1.0 - t;
-      finalHeading = lerpAngleRad(heading, 0, t);
     }
 
     return {
@@ -2123,7 +2134,7 @@
       centerLat: cLat,
       centerLng: cLng,
       zoom,
-      headingRad: finalHeading,
+      headingRad: 0,
       tilt,
       fullZoom
     };
@@ -2545,21 +2556,16 @@
     ctx.drawImage(reelBgCacheCanvas, 0, 0);
   }
 
-  // 3D 진행방향 비행 렌더러 (순수 Canvas 2D 수평 스트립 원근 투영 -> 초고속·WebView 100% 호환!)
+  // 3D 시네마틱 입체 비행 렌더러 (자연스러운 32도 경사 + 1:1 종횡비 보정 -> 늘어짐/어지러움 제로!)
   function render3DFlyoverFrame(ctx, cam, p, workout) {
     const lay = getReelLayout();
-    const SQ = 880;
+    const SQ = 960;
     const HALF = SQ / 2;
 
-    if (!fly3dFlatCanvas) {
+    if (!fly3dFlatCanvas || fly3dFlatCanvas.width !== SQ) {
       fly3dFlatCanvas = document.createElement('canvas');
       fly3dFlatCanvas.width = SQ;
       fly3dFlatCanvas.height = SQ;
-    }
-    if (!fly3dRotCanvas) {
-      fly3dRotCanvas = document.createElement('canvas');
-      fly3dRotCanvas.width = SQ;
-      fly3dRotCanvas.height = SQ;
     }
 
     const flatCtx = fly3dFlatCanvas.getContext('2d');
@@ -2580,51 +2586,43 @@
     drawReelAnimatedRoute(flatCtx, flatPts, cam.prep.totalTrackKm, p, workout, {
       onFlat3D: true,
       skipLegend: true,
-      skipMarkers: true
+      skipMarkers: false
     });
 
-    const rotCtx = fly3dRotCanvas.getContext('2d');
-    rotCtx.save();
-    rotCtx.fillStyle = ui.mapMode === 'roadmap' ? '#E9ECEF' : '#09101D';
-    rotCtx.fillRect(0, 0, SQ, SQ);
-    rotCtx.translate(HALF, HALF);
-    rotCtx.rotate(-cam.headingRad);
-    rotCtx.drawImage(fly3dFlatCanvas, -HALF, -HALF);
-    rotCtx.restore();
-
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, 440);
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, 420);
     if (ui.mapMode === 'roadmap') {
       skyGrad.addColorStop(0, '#0B1324');
-      skyGrad.addColorStop(0.58, '#1E3352');
-      skyGrad.addColorStop(1, '#7CA2C8');
+      skyGrad.addColorStop(0.62, '#1A2D4A');
+      skyGrad.addColorStop(1, '#6C94BC');
     } else {
       skyGrad.addColorStop(0, '#050912');
-      skyGrad.addColorStop(0.65, '#0F1B30');
-      skyGrad.addColorStop(1, '#1E324E');
+      skyGrad.addColorStop(0.68, '#0E192C');
+      skyGrad.addColorStop(1, '#1B2E48');
     }
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, REEL_W, REEL_H);
 
+    // 자연스러운 3D 원근(늘어짐 방지: 가로 축소율 ~1.35x, 세로 소스/타겟 1:1 매칭!)
     const tilt = clamp(cam.tilt, 0, 1);
-    const horizonY = Math.round(lay.safe ? 286 : 246);
-    const bottomY = Math.round(lay.botVigStart + 230);
+    const horizonY = Math.round(lay.safe ? 276 : 236);
+    const bottomY = Math.round(lay.botVigStart + 220);
     const totalH = bottomY - horizonY;
     const stripH = 2;
 
-    const farSpanW = 280 + 440 * tilt;
-    const nearSpanW = 280 - 30 * tilt;
-    const farY = HALF - (140 + 60 * tilt);
-    const nearY = HALF + (310 + 50 * tilt);
+    const farSpanW = 560 + 130 * tilt;   // 690 at tilt=1 (멀리 완만하게 수렴)
+    const nearSpanW = 560 - 60 * tilt;   // 500 at tilt=1 (가로 늘어짐 방지!)
+    const farY = HALF - (255 + 35 * tilt);
+    const nearY = HALF + (265 + 25 * tilt);
 
     for (let y = horizonY; y < bottomY; y += stripH) {
       const v = (y - horizonY) / totalH;
-      const persp = tilt > 0.01 ? Math.pow(v, 1 + 0.85 * tilt) : v;
+      const persp = tilt > 0.01 ? Math.pow(v, 1 + 0.28 * tilt) : v;
       const srcW = farSpanW + (nearSpanW - farSpanW) * persp;
       const srcY = farY + (nearY - farY) * persp;
       const srcX = HALF - srcW * 0.5;
-      if (srcY < 0 || srcY >= SQ - 2) continue;
+      if (srcY < 0 || srcY >= SQ - 3) continue;
       ctx.drawImage(
-        fly3dRotCanvas,
+        fly3dFlatCanvas,
         clamp(srcX, 0, SQ - 4),
         srcY,
         clamp(srcW, 4, SQ),
@@ -2637,18 +2635,18 @@
     }
 
     if (tilt > 0.05) {
-      const haze = ctx.createLinearGradient(0, horizonY - 12, 0, horizonY + 130);
+      const haze = ctx.createLinearGradient(0, horizonY - 10, 0, horizonY + 110);
       if (ui.mapMode === 'roadmap') {
-        haze.addColorStop(0, `rgba(124, 162, 200, ${(0.95 * tilt).toFixed(2)})`);
-        haze.addColorStop(0.35, `rgba(186, 214, 240, ${(0.58 * tilt).toFixed(2)})`);
+        haze.addColorStop(0, `rgba(108, 148, 188, ${(0.88 * tilt).toFixed(2)})`);
+        haze.addColorStop(0.4, `rgba(186, 214, 240, ${(0.42 * tilt).toFixed(2)})`);
         haze.addColorStop(1, 'rgba(186, 214, 240, 0)');
       } else {
-        haze.addColorStop(0, `rgba(18, 30, 50, ${(0.95 * tilt).toFixed(2)})`);
-        haze.addColorStop(0.4, `rgba(24, 42, 68, ${(0.55 * tilt).toFixed(2)})`);
-        haze.addColorStop(1, 'rgba(24, 42, 68, 0)');
+        haze.addColorStop(0, `rgba(16, 28, 46, ${(0.90 * tilt).toFixed(2)})`);
+        haze.addColorStop(0.4, `rgba(22, 38, 62, ${(0.45 * tilt).toFixed(2)})`);
+        haze.addColorStop(1, 'rgba(22, 38, 62, 0)');
       }
       ctx.fillStyle = haze;
-      ctx.fillRect(0, horizonY - 12, REEL_W, 145);
+      ctx.fillRect(0, horizonY - 10, REEL_W, 125);
     }
 
     drawReelVignettes(ctx, lay, ui.mapMode);
@@ -2823,8 +2821,9 @@
     if (ui.reelTheme !== 'pace') return;
     ctx.save();
     const lay = getReelLayout();
-    const lx = REEL_W - 216;
-    const ly = lay.paceLegendY;
+    // 우측 캐릭터와 겹치지 않도록 좌측(거리 숫자 위 빈 공간)에 깔끔하게 배치!
+    const lx = 40;
+    const ly = lay.paceLegendY - 12;
     roundRectPath(ctx, lx, ly, 174, 30, 15);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
     ctx.fill();
@@ -2969,12 +2968,14 @@
 
       const placed = [];
       const minGapPx = 34;
-      const safeTop = lay.splitBaseY + 28;
-      const safeBot = lay.botVigStart + 16;
+      const safeLeft = options.onFlat3D ? 180 : 32;
+      const safeRight = options.onFlat3D ? 780 : REEL_W - 32;
+      const safeTop = options.onFlat3D ? 210 : lay.splitBaseY + 28;
+      const safeBot = options.onFlat3D ? 750 : lay.botVigStart + 16;
 
       for (let i = candidates.length - 1; i >= 0; i--) {
         const m = candidates[i];
-        if (m.x < 32 || m.x > REEL_W - 32 || m.y < safeTop || m.y > safeBot) continue;
+        if (m.x < safeLeft || m.x > safeRight || m.y < safeTop || m.y > safeBot) continue;
         if (placed.some((q) => Math.hypot(m.x - q.x, m.y - q.y) < minGapPx)) continue;
         placed.push(m);
       }
@@ -3182,16 +3183,17 @@
     // 4. Synced Triple Telemetry Graph (Elevation + Pace + Heart Rate)
     drawReelDualGraph(ctx, w, p);
 
-    // 5. Optional Animated Celebration Mascot Sticker on Reel
+    // 5. Optional Animated Celebration Mascot Sticker on Reel (자유 드래그·크기 조절 지원!)
     if (ui.showReelMascot) {
+      const tf = ui.reelMascot || { scale: 1, dx: 0, dy: 0, editMode: false, dragging: false };
       const animT = (ui.isPlaying || ui.isRecording)
         ? ui.reelAnimTimeSec
         : (ui.progress >= 0.70 ? 4.2 : ui.progress * 5.2);
-      drawAnimatedMascotSticker(ctx, {
-        cx: lay.mascotCx,
-        cy: lay.mascotCy,
+      const rect = drawAnimatedMascotSticker(ctx, {
+        cx: lay.mascotCx + (Number(tf.dx) || 0),
+        cy: lay.mascotCy + (Number(tf.dy) || 0),
         baseH: lay.mascotH,
-        scale: 1,
+        scale: Number(tf.scale) || 1,
         anim: ui.mascotAnim,
         timeSec: animT,
         shadowColor: 'rgba(0,0,0,0.55)',
@@ -3199,10 +3201,39 @@
         withFloorShadow: true,
         boundsW: REEL_W,
         boundsH: REEL_H,
+        freezeForDrag: Boolean(tf.dragging),
         onImageLoad: () => {
           if (ui.subMode === 'reel' && !ui.isPlaying) renderReelFrame(ui.progress);
         }
       });
+      if (ui.reelMascot) ui.reelMascot.rect = rect;
+
+      if (tf.editMode && !ui.isRecording && rect) {
+        ctx.save();
+        ctx.strokeStyle = tf.dragging ? '#FFD166' : 'rgba(252, 76, 2, 0.92)';
+        ctx.lineWidth = tf.dragging ? 4 : 3;
+        ctx.setLineDash([12, 8]);
+        roundRectPath(ctx, rect.x - 8, rect.y - 8, rect.w + 16, rect.h + 16, 20);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = '#FC4C02';
+        ctx.lineWidth = 2.5;
+        [
+          [rect.x - 8, rect.y - 8],
+          [rect.x + rect.w + 8, rect.y - 8],
+          [rect.x - 8, rect.y + rect.h + 8],
+          [rect.x + rect.w + 8, rect.y + rect.h + 8]
+        ].forEach(([hx, hy]) => {
+          ctx.beginPath();
+          ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+    } else if (ui.reelMascot) {
+      ui.reelMascot.rect = null;
     }
 
     // 6. Subtle KKULRUN Watermark
@@ -3529,6 +3560,11 @@
   function exportReelSnapshotPng() {
     const canvas = document.getElementById('rg-sns-reel-canvas');
     if (!canvas) return;
+    if (ui.reelMascot && (ui.reelMascot.editMode || ui.reelMascot.dragging)) {
+      ui.reelMascot.editMode = false;
+      ui.reelMascot.dragging = false;
+      renderReelFrame(ui.progress);
+    }
     // Render crisp full-route snapshot if progress is at 0
     if (ui.progress < 0.05) {
       ui.progress = 1;
@@ -3671,6 +3707,10 @@
     const totalSecLabel = Math.round(animSec + holdSec);
 
     stopReelAnimation();
+    if (ui.reelMascot && (ui.reelMascot.editMode || ui.reelMascot.dragging)) {
+      ui.reelMascot.editMode = false;
+      ui.reelMascot.dragging = false;
+    }
     toast('지도 타일 미리 불러오는 중...');
     await preloadReelRouteTiles(w);
     if (ui.showReelMascot && ui.mascotAnim && ui.mascotAnim !== 'none') {
@@ -5634,14 +5674,17 @@
         ? `실측 GPS (${w.gpsTrack.length}pt)`
         : `GPS 없음`;
 
+    const isEditingReelMascot = Boolean(ui.showReelMascot && ui.reelMascot && ui.reelMascot.editMode);
+
     return `
       <div class="rg-sns-panel">
         <div class="rg-sns-stage reel-ratio">
-          <canvas id="rg-sns-reel-canvas" width="${REEL_W}" height="${REEL_H}"></canvas>
+          <canvas id="rg-sns-reel-canvas" width="${REEL_W}" height="${REEL_H}" style="cursor:${isEditingReelMascot ? 'grab' : 'default'};touch-action:${isEditingReelMascot ? 'none' : 'pan-y'};user-select:none;-webkit-user-select:none;"></canvas>
           <div class="rg-sns-stage-overlay">
             <span id="rg-sns-tile-badge" class="rg-sns-pill-dark">${hasTrack ? escapeHtml(gpsLabel) : 'GPS 미포함'}</span>
             <span id="rg-sns-rec-badge" class="rg-sns-rec-pill"><span id="rg-sns-rec-timer">REC 00:00</span></span>
           </div>
+          ${isEditingReelMascot ? `<div class="rg-sns-stage-edit-pill">캐릭터 드래그 이동 · 두 손가락 크기 조절 중</div>` : ''}
         </div>
 
         <div class="rg-sns-scrub-row">
@@ -5657,11 +5700,36 @@
             <button type="button" data-mapmode="dark" class="${ui.mapMode === 'dark' ? 'active' : ''}">다크</button>
           </div>
           <div class="rg-sns-pill-switch">
-            <button type="button" data-cammode="fly3d" class="${ui.cameraMode === 'fly3d' ? 'active' : ''}">3D 비행</button>
             <button type="button" data-cammode="follow" class="${ui.cameraMode === 'follow' ? 'active' : ''}">드론 추적</button>
+            <button type="button" data-cammode="fly3d" class="${ui.cameraMode === 'fly3d' ? 'active' : ''}">3D 비행</button>
             <button type="button" data-cammode="full" class="${ui.cameraMode === 'full' ? 'active' : ''}">전체</button>
           </div>
         </div>
+
+        ${
+          ui.showReelMascot
+            ? `
+          <div style="display:flex;justify-content:center;">
+            <button type="button" id="rg-sns-reel-mascot-edit-toggle" class="rg-sns-edit-mode-btn ${isEditingReelMascot ? 'active' : ''}" style="width:100%;justify-content:center;">
+              ${isEditingReelMascot ? '✓ 캐릭터 조절 완료' : '캐릭터 위치·크기 조절'}
+            </button>
+          </div>
+          ${
+            isEditingReelMascot
+              ? `
+            <div class="rg-sns-edit-hint" id="rg-sns-reel-mascot-ctrl">
+              <div class="rg-sns-edit-hint-txt">릴스 화면 위 캐릭터를 드래그해 이동하거나 아래에서 크기를 조절하세요.</div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-size:12px;font-weight:700;color:var(--rg-ink);white-space:nowrap;">크기</span>
+                <input id="rg-sns-reel-mascot-scale" type="range" min="45" max="170" step="5" value="${Math.round((ui.reelMascot.scale || 1) * 100)}" style="flex:1;accent-color:#FC4C02;min-width:80px;" />
+                <span id="rg-sns-reel-mascot-scale-val" style="font-size:11.5px;font-weight:700;color:var(--rg-primary);min-width:36px;text-align:right;">${Math.round((ui.reelMascot.scale || 1) * 100)}%</span>
+                <button type="button" id="rg-sns-reel-mascot-reset" class="rg-sns-mini-btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">초기화</button>
+              </div>
+            </div>`
+              : ''
+          }`
+            : ''
+        }
 
         <div class="rg-sns-actions">
           ${
@@ -6404,13 +6472,134 @@
 
       slot.querySelectorAll('[data-cammode]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          ui.cameraMode = btn.getAttribute('data-cammode') || 'fly3d';
+          ui.cameraMode = btn.getAttribute('data-cammode') || 'follow';
           reelBgCacheKey = '';
           slot.querySelectorAll('[data-cammode]').forEach((b) => b.classList.toggle('active', b === btn));
           renderReelFrame(ui.progress);
           updateTileStatusBadge();
         });
       });
+
+      // Reel mascot edit mode toggle, scale slider, reset & direct drag/pinch
+      const reelMascotEditBtn = slot.querySelector('#rg-sns-reel-mascot-edit-toggle');
+      if (reelMascotEditBtn) {
+        reelMascotEditBtn.addEventListener('click', () => {
+          if (ui.isPlaying) stopReelAnimation();
+          ui.reelMascot.editMode = !ui.reelMascot.editMode;
+          ui.reelMascot.dragging = false;
+          render();
+          if (ui.reelMascot.editMode) {
+            toast('릴스 위 캐릭터를 드래그해 옮기고 크기를 조절해 보세요!');
+          }
+        });
+      }
+
+      const reelScaleSlider = slot.querySelector('#rg-sns-reel-mascot-scale');
+      const reelScaleValEl = slot.querySelector('#rg-sns-reel-mascot-scale-val');
+      if (reelScaleSlider) {
+        reelScaleSlider.addEventListener('input', (e) => {
+          const pct = Math.max(45, Math.min(170, Number(e.target.value) || 100));
+          ui.reelMascot.scale = pct / 100;
+          if (reelScaleValEl) reelScaleValEl.textContent = pct + '%';
+          renderReelFrame(ui.progress);
+        });
+      }
+
+      const reelResetMascotBtn = slot.querySelector('#rg-sns-reel-mascot-reset');
+      if (reelResetMascotBtn) {
+        reelResetMascotBtn.addEventListener('click', () => {
+          ui.reelMascot.scale = 1.0;
+          ui.reelMascot.dx = 0;
+          ui.reelMascot.dy = 0;
+          if (reelScaleSlider) reelScaleSlider.value = '100';
+          if (reelScaleValEl) reelScaleValEl.textContent = '100%';
+          renderReelFrame(ui.progress);
+        });
+      }
+
+      const reelCanvas = slot.querySelector('#rg-sns-reel-canvas');
+      if (reelCanvas) {
+        const toReelPt = (clientX, clientY) => {
+          const rect = reelCanvas.getBoundingClientRect();
+          return {
+            x: ((clientX - rect.left) / Math.max(1, rect.width)) * REEL_W,
+            y: ((clientY - rect.top) / Math.max(1, rect.height)) * REEL_H
+          };
+        };
+
+        const activePts = new Map();
+        let dragOrigin = null;
+        let pinchOrigin = null;
+
+        reelCanvas.addEventListener('pointerdown', (e) => {
+          if (!ui.showReelMascot || !ui.reelMascot.editMode) return;
+          e.preventDefault();
+          try { reelCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+          const pt = toReelPt(e.clientX, e.clientY);
+          activePts.set(e.pointerId, pt);
+
+          if (activePts.size === 2) {
+            const pts = Array.from(activePts.values());
+            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            if (dist > 16) {
+              pinchOrigin = { dist, startScale: ui.reelMascot.scale || 1 };
+              dragOrigin = null;
+              ui.reelMascot.dragging = true;
+            }
+          } else if (activePts.size === 1) {
+            dragOrigin = {
+              x: pt.x,
+              y: pt.y,
+              startDx: ui.reelMascot.dx || 0,
+              startDy: ui.reelMascot.dy || 0
+            };
+            pinchOrigin = null;
+            ui.reelMascot.dragging = true;
+            reelCanvas.style.cursor = 'grabbing';
+            renderReelFrame(ui.progress);
+          }
+        });
+
+        reelCanvas.addEventListener('pointermove', (e) => {
+          if (!ui.reelMascot.editMode || !activePts.has(e.pointerId)) return;
+          e.preventDefault();
+          const pt = toReelPt(e.clientX, e.clientY);
+          activePts.set(e.pointerId, pt);
+
+          if (pinchOrigin && activePts.size >= 2) {
+            const pts = Array.from(activePts.values());
+            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            const nextScale = Math.max(0.45, Math.min(1.75, pinchOrigin.startScale * (dist / pinchOrigin.dist)));
+            ui.reelMascot.scale = nextScale;
+            const pct = Math.round(nextScale * 100);
+            if (reelScaleSlider) reelScaleSlider.value = String(pct);
+            if (reelScaleValEl) reelScaleValEl.textContent = pct + '%';
+            renderReelFrame(ui.progress);
+          } else if (dragOrigin && activePts.size === 1) {
+            ui.reelMascot.dx = Math.max(-REEL_W, Math.min(REEL_W, dragOrigin.startDx + (pt.x - dragOrigin.x)));
+            ui.reelMascot.dy = Math.max(-REEL_H, Math.min(REEL_H, dragOrigin.startDy + (pt.y - dragOrigin.y)));
+            renderReelFrame(ui.progress);
+          }
+        });
+
+        const endReelPointer = (e) => {
+          activePts.delete(e.pointerId);
+          try { reelCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+          if (activePts.size < 2) pinchOrigin = null;
+          if (activePts.size === 0 && ui.reelMascot.dragging) {
+            ui.reelMascot.dragging = false;
+            dragOrigin = null;
+            reelCanvas.style.cursor = ui.reelMascot.editMode ? 'grab' : 'default';
+            renderReelFrame(ui.progress);
+          }
+        };
+        reelCanvas.addEventListener('pointerup', endReelPointer);
+        reelCanvas.addEventListener('pointercancel', endReelPointer);
+
+        reelCanvas.addEventListener('touchmove', (e) => {
+          if (ui.showReelMascot && ui.reelMascot.editMode) e.preventDefault();
+        }, { passive: false });
+      }
 
       slot.querySelectorAll('[data-reeltheme]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -6750,6 +6939,7 @@
         stopReelAnimation();
         stopCardAnimation();
         ui.cardMascot.editMode = false;
+        if (ui.reelMascot) ui.reelMascot.editMode = false;
       } else {
         ui.subMode = 'card';
         render();
