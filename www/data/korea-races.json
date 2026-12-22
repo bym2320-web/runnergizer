@@ -1,6 +1,6 @@
 {
-  "version": "verified-2026.12.21",
-  "updatedAt": "2026-12-21T10:38:55+09:00",
+  "version": "verified-2026.12.22",
+  "updatedAt": "2026-12-22T12:36:10+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
@@ -622,8 +622,9 @@
       "region": "호남",
       "venue": "고흥만 수변노을공원",
       "organizer": "전국마라톤협회",
-      "rawCourses": "10km,5km",
+      "rawCourses": "하프,10km,5km",
       "distances": [
+        "하프",
         "10K",
         "5K"
       ],
@@ -684,8 +685,8 @@
       "name": "2027 전마협 청주 무심천 투데이 마라톤",
       "date": "2027-02-20",
       "regOpenDate": "2026-09-16",
-      "regCloseDate": "2026-12-20",
-      "regPeriod": "2026.09.16 ~ 2026.12.20",
+      "regCloseDate": "2026-12-25",
+      "regPeriod": "2026.09.16 ~ 2026.12.25",
       "month": 2,
       "region": "충청",
       "venue": "청주 무심천 롤러스케이트장",
@@ -696,7 +697,7 @@
         "10K",
         "5K"
       ],
-      "status": "마감",
+      "status": "접수중",
       "url": "http://mara1080.com/event/3a1225a6-b473-4fb7-8f26-cda304cff617",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41877",
@@ -947,8 +948,8 @@
       "name": "2027 경기수원국제하프마라톤",
       "date": "2027-02-28",
       "regOpenDate": "2026-11-20",
-      "regCloseDate": "2026-11-30",
-      "regPeriod": "2026.11.20 ~ 2026.11.30",
+      "regCloseDate": "2026-12-31",
+      "regPeriod": "2026.11.20 ~ 2026.12.31",
       "month": 2,
       "region": "수도권",
       "venue": "수원종합운동장",
@@ -959,7 +960,7 @@
         "10K",
         "5K"
       ],
-      "status": "마감",
+      "status": "접수중",
       "url": "http://ggimarathon.com",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41983",
@@ -1239,10 +1240,11 @@
       "region": "수도권",
       "venue": "이천종합운동장",
       "organizer": "이천시체육회",
-      "rawCourses": "하프,10km",
+      "rawCourses": "하프,10km,5km",
       "distances": [
         "하프",
-        "10K"
+        "10K",
+        "5K"
       ],
       "status": "접수중",
       "url": "http://mara1080.com/event/2b3a03c4-4fc6-4d34-8a33-2449fafcaa23",
@@ -1684,12 +1686,11 @@
       "region": "충청",
       "venue": "금산세계인삼엑스포광장",
       "organizer": "전국마라톤협회",
-      "rawCourses": "풀,하프,10km,5km",
+      "rawCourses": "풀,하프,10km,4km",
       "distances": [
         "풀",
         "하프",
-        "10K",
-        "5K"
+        "10K"
       ],
       "status": "접수중",
       "url": "http://mara1080.com/event/3dfc6737-6633-40a0-bffb-0d07c69d638a",
@@ -1750,9 +1751,9 @@
       "id": "roadrun-42041",
       "name": "2027 고래마라톤",
       "date": "2027-04-11",
-      "regOpenDate": "2026-04-11",
-      "regCloseDate": "2026-12-21",
-      "regPeriod": "2026.04.11 ~ 2026.12.21",
+      "regOpenDate": "2026-12-21",
+      "regCloseDate": "2027-04-11",
+      "regPeriod": "2026.12.21 ~ 2027.04.11",
       "month": 4,
       "region": "영남",
       "venue": "울산광역시 태화강 둔치",
@@ -1926,7 +1927,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수예정",
+      "status": "접수중",
       "url": "http://runsongdo.co.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42049",
@@ -1972,7 +1973,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수예정",
+      "status": "접수중",
       "url": "http://scrun.co.kr/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42055",
@@ -2063,7 +2064,7 @@
       "distances": [
         "트레일"
       ],
-      "status": "접수예정",
+      "status": "접수중",
       "url": "http://dhultra.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42048",
@@ -2156,7 +2157,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수예정",
+      "status": "접수중",
       "url": "http://www.ulsanrunfesta.com",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42047",
