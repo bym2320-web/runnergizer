@@ -362,6 +362,8 @@
       cadence,
       elevationGain,
       elevation: elevationGain,
+      hasOfficialElevation: Boolean(raw.hasOfficialElevation),
+      elevationSource: raw.elevationSource || (raw.hasOfficialElevation ? 'hc_official' : ''),
       calories,
       weather: raw.weather || '',
       shoeId: raw.shoeId || null,
@@ -462,8 +464,8 @@
       merged.routeNeedsConsent = false;
       merged.routeStatus = 'data';
     }
-    // 삼성헬스 공식 기압계 상승고도(>0) 우선, 헬스 커넥트에 고도값이 없을 때만 GPX 상승고도 유지
-    if ((!merged.elevationGain || merged.elevationGain <= 0) && gpxPrev.elevationGain > 0) {
+    // 삼성헬스 공식 기압계 상승고도(hasOfficialElevation=true면 0m 포함!) 최우선 보존, 공식 고도가 전혀 없을 때만 GPX 상승고도 유지
+    if (!merged.hasOfficialElevation && (!merged.elevationGain || merged.elevationGain <= 0) && gpxPrev.elevationGain > 0) {
       merged.elevationGain = gpxPrev.elevationGain;
       merged.elevation = gpxPrev.elevationGain;
     }
@@ -501,8 +503,8 @@
       merged.routeNeedsConsent = false;
       merged.routeStatus = 'data';
     }
-    // 삼성헬스 공식 기압계 고도(>0)는 보존하고, 기존 고도가 없을 때만 GPX 고도 반영!
-    if (incoming.elevationGain > 0 && (!prev.elevationGain || prev.elevationGain <= 0)) {
+    // 삼성헬스 공식 기압계 고도(hasOfficialElevation=true면 0m 포함!)는 절대 보존하고, 공식 고도가 없을 때만 GPX 고도 반영!
+    if (incoming.elevationGain > 0 && !prev.hasOfficialElevation && (!prev.elevationGain || prev.elevationGain <= 0)) {
       merged.elevationGain = incoming.elevationGain;
       merged.elevation = incoming.elevationGain;
     }
@@ -587,7 +589,9 @@
           workout.routeNeedsConsent = false;
           workout.routeStatus = 'data';
         }
-        if (prev.elevationGain > 0 && (!workout.elevationGain || workout.elevationGain === 0)) {
+        // 재동기화 시: 새 기록에 삼성헬스 공식 고도(hasOfficialElevation=true, 0m 포함!)가 있으면 무조건 공식값으로 최신화!
+        // 공식 고도가 전혀 없을 때만 기존 GPX 고도를 보존
+        if (!workout.hasOfficialElevation && prev.elevationGain > 0 && (!workout.elevationGain || workout.elevationGain === 0)) {
           workout.elevationGain = prev.elevationGain;
           workout.elevation = prev.elevationGain;
         }
@@ -1559,7 +1563,7 @@
           const nextSplits = Array.isArray(data.splits) && isSplitsComplete(data.splits, target.distance || target.distanceKm)
             ? scaleSplitsToOfficial(data.splits, nextDurationSec, target.avgHr || 0, target.splits)
             : target.splits;
-          const nextEle = (target.elevationGain > 0)
+          const nextEle = (target.hasOfficialElevation || target.elevationGain > 0)
             ? target.elevationGain
             : (data.elevationGain != null ? data.elevationGain : target.elevationGain);
           const normalized = normalizeWorkout(Object.assign({}, target, {

@@ -206,27 +206,42 @@ object GpxNativeParser {
         val movingSec = (movingMs / 1000.0).roundToInt()
         val durationSec = if (movingSec >= 60 && movingSec >= (elapsedSec * 0.6).toInt()) movingSec else elapsedSec
 
-        // 2. 누적 상승고도 계산 (지형 고저차에 따른 적응형 이동평균 + 히스테리시스 -> 평지 3m도 누락 방지!)
-        val elePts = pts.filter { it.hasEle }
+        // 2. 누적 상승고도 계산 (일시정지 구간 GPS 드리프트 제외 + 거리 기반 ~40m 이동평균 + 히스테리시스 -> GPS 노이즈 뻥튀기 방지!)
+        val movingElePts = ArrayList<TrkPt>(n)
+        for (i in 0 until n) {
+            if (pts[i].hasEle && (i == 0 || isSegMoving[i])) {
+                movingElePts.add(pts[i])
+            }
+        }
+        val elePts = if (movingElePts.size >= 4) movingElePts else pts.filter { it.hasEle }
         var eleGain = 0.0
-        if (elePts.size >= 3) {
+        if (elePts.size >= 4) {
             val minE = elePts.minOf { it.ele }
             val maxE = elePts.maxOf { it.ele }
             val eleSpan = maxE - minE
-            if (eleSpan >= 0.5) {
-                val halfWin = if (eleSpan < 15.0) 2 else 3
-                val threshold = when {
-                    eleSpan < 15.0 -> 1.0
-                    eleSpan < 40.0 -> 1.8
-                    else -> 2.5
-                }
+            if (eleSpan >= 0.8) {
+                val halfRadiusM = if (eleSpan < 15.0) 25.0 else 20.0
                 val smoothed = DoubleArray(elePts.size)
+                var lo = 0
+                var hi = 0
+                var winSum = 0.0
                 for (i in elePts.indices) {
-                    val lo = (i - halfWin).coerceAtLeast(0)
-                    val hi = (i + halfWin).coerceAtMost(elePts.lastIndex)
-                    var s = 0.0
-                    for (k in lo..hi) s += elePts[k].ele
-                    smoothed[i] = s / (hi - lo + 1)
+                    val d = elePts[i].cumDistM
+                    while (hi < elePts.size && elePts[hi].cumDistM <= d + halfRadiusM) {
+                        winSum += elePts[hi].ele
+                        hi++
+                    }
+                    while (lo < i && elePts[lo].cumDistM < d - halfRadiusM) {
+                        winSum -= elePts[lo].ele
+                        lo++
+                    }
+                    val cnt = (hi - lo).coerceAtLeast(1)
+                    smoothed[i] = winSum / cnt
+                }
+                val threshold = when {
+                    eleSpan < 15.0 -> 1.8
+                    eleSpan < 50.0 -> 2.8
+                    else -> 3.5
                 }
                 var refEle = smoothed[0]
                 for (i in 1 until smoothed.size) {

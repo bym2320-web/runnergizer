@@ -522,6 +522,8 @@ class HealthConnectHelper(private val context: Context) {
         val routeIntervals = computeActiveIntervalsFromRoute(parsed.routePts, startTime)
         val routeActiveSec = totalDurationSec(routeIntervals)
         val durSec = if (routeActiveSec in 60L..elapsedSec) routeActiveSec else elapsedSec
+        val routeHasPause = durSec < elapsedSec - 3L
+        val cleanRouteEle = computeDistanceBasedElevationGain(parsed.routePts, startTime, routeIntervals, routeHasPause)
         val avgPaceSec = floor(durSec.toDouble() / rawDistKm + 1e-4).toInt().coerceIn(150, 1200)
         val splits = computeSplitsFromRoute(parsed.routePts, hrSamples, startTime, avgHr)
 
@@ -530,7 +532,7 @@ class HealthConnectHelper(private val context: Context) {
             put("workoutId", "hc_$sessionId")
             put("hcSessionId", sessionId)
             put("routeStatus", "data")
-            put("elevationGain", parsed.eleGain.roundToInt())
+            put("elevationGain", cleanRouteEle.roundToInt())
             put("gpsTrack", parsed.gpsTrackJson)
             put("route", parsed.routeArrayJson)
             if (splits.length() > 0) {
@@ -921,22 +923,37 @@ class HealthConnectHelper(private val context: Context) {
         }
         val kcal = if (activeKcal > 10.0) activeKcal else totalKcal
 
-        // 9. 획득 고도 (Health Connect 공식 중복제거 집계 ELEVATION_GAINED_TOTAL 1순위 -> 레코드 합산 -> GPS 폴백)
-        val aggEleGain = aggResult?.get(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters ?: 0.0
-        var elevationGain = if (aggEleGain > 0.4) {
-            aggEleGain
-        } else {
-            val allEleRecords = try {
-                readAllRecords(client, ElevationGainedRecord::class, range)
-            } catch (_: Exception) {
-                emptyList()
-            }
-            filterByOriginOrAll(allEleRecords, originPkg) { it.metadata.dataOrigin.packageName }
-                .sumOf { it.elevation.inMeters }
+        // 9. 획득 고도 (삼성헬스 공식 ElevationGainedRecord 최우선! ±5초 경계 허용 + 세션 매칭 우선 + 일상 계단·일시정지 제외 + 0m 공식값 보존)
+        val eleRange = TimeRangeFilter.between(
+            session.startTime.minusSeconds(5),
+            session.endTime.plusSeconds(5)
+        )
+        val allEleRecords = try {
+            readAllRecords(client, ElevationGainedRecord::class, eleRange)
+        } catch (_: Exception) {
+            emptyList()
         }
-        if (elevationGain < 0.5 && routeEleGain > 0.0) {
-            elevationGain = routeEleGain
+        val scopedEleRecords = filterByOriginOrAll(allEleRecords, originPkg) { it.metadata.dataOrigin.packageName }
+            .sortedBy { it.startTime }
+        val aggEleObj = aggResult?.get(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)
+        val aggEleGain = aggEleObj?.inMeters
+
+        // GPS 경로가 있고 일시정지 구간이 확인됐다면, 일시정지 중 GPS 고도 드리프트를 제외한 거리 기반 고도로 재계산
+        if (routePts.size >= 4) {
+            routeEleGain = computeDistanceBasedElevationGain(routePts, session.startTime, activeIntervals, hasConfirmedPause)
         }
+
+        val eleResolved = resolveOfficialElevationGain(
+            session = session,
+            scopedEleRecords = scopedEleRecords,
+            aggEleGain = aggEleGain,
+            activeIntervals = activeIntervals,
+            hasConfirmedPause = hasConfirmedPause,
+            routeEleGain = routeEleGain
+        )
+        val elevationGain = eleResolved.meters
+        val hasOfficialElevation = eleResolved.isOfficial
+        val elevationSource = eleResolved.source
 
         // 최종 거리 (삼성헬스 공식 표시 기준: 소수점 둘째 자리 절사! 5.006km -> 5.00km)
         // 평균 페이스는 절사 전 정밀 거리(rawDistKm)로 계산 후 삼성헬스 동일 초 단위 절사!
@@ -973,6 +990,12 @@ class HealthConnectHelper(private val context: Context) {
             put("routeStatus", routeStatus)
             put("activeKcal", activeKcal.roundToInt())
             put("totalKcal", totalKcal.roundToInt())
+            put("eleSource", elevationSource)
+            put("hasOfficialEle", hasOfficialElevation)
+            put("aggEleM", aggEleGain?.let { (it * 10.0).roundToInt() / 10.0 } ?: -1.0)
+            put("eleRecCount", scopedEleRecords.size)
+            put("routeEleM", (routeEleGain * 10.0).roundToInt() / 10.0)
+            put("eleRecs", eleResolved.debugSummary)
         }
 
         // 8. 1km 정밀 스플릿 산출 (4단계 우선순위)
@@ -1029,6 +1052,8 @@ class HealthConnectHelper(private val context: Context) {
             put("cadence", cadence)
             put("elevationGain", elevationGain.roundToInt())
             put("elevation", elevationGain.roundToInt())
+            put("hasOfficialElevation", hasOfficialElevation)
+            put("elevationSource", elevationSource)
             put("calories", finalCalories)
             put("splits", splits)
             put("gpsTrack", gpsTrack)
@@ -1038,6 +1063,182 @@ class HealthConnectHelper(private val context: Context) {
     }
 
     private data class TimeInterval(val startMs: Long, val endMs: Long)
+
+    private data class ElevationResolved(
+        val meters: Double,
+        val isOfficial: Boolean,
+        val source: String,
+        val debugSummary: String
+    )
+
+    /**
+     * 삼성헬스 공식 상승고도(ElevationGainedRecord) 정밀 추출:
+     *  1) 세션 시작·종료 시각과 ±15초 이내로 정확히 매칭되는 운동 전용 레코드 최우선 (일상 계단 혼입 차단, 0m 공식값 보존!)
+     *  2) 세션 범위(±5초) 안에 완전히 포함되며 일시정지 구간에 갇히지 않은 레코드 합산 (중복 방지 위해 공식 집계와 교차 비교)
+     *  3) Health Connect 공식 ELEVATION_GAINED_TOTAL 집계값이 존재하면(0.0m 포함) 그대로 채택
+     *  4) 삼성헬스가 ElevationGainedRecord를 단 1건도 내려주지 않은 경우에만 GPS 경로 거리 기반 상승고도로 폴백
+     */
+    private fun resolveOfficialElevationGain(
+        session: ExerciseSessionRecord,
+        scopedEleRecords: List<ElevationGainedRecord>,
+        aggEleGain: Double?,
+        activeIntervals: List<TimeInterval>,
+        hasConfirmedPause: Boolean,
+        routeEleGain: Double
+    ): ElevationResolved {
+        val sessStartMs = session.startTime.toEpochMilli()
+        val sessEndMs = session.endTime.toEpochMilli()
+        val debugParts = scopedEleRecords.take(8).joinToString(",") { r ->
+            val ds = ((r.startTime.toEpochMilli() - sessStartMs) / 1000L)
+            val de = ((r.endTime.toEpochMilli() - sessEndMs) / 1000L)
+            "${(r.elevation.inMeters * 10.0).roundToInt() / 10.0}m(${ds}s..${de}s)"
+        }
+
+        // 1순위: 운동 세션 전체와 시작/종료 시각이 정확히 매칭(±15초)되는 삼성헬스 공식 운동 고도 레코드
+        val exactSessionRecs = scopedEleRecords.filter { r ->
+            abs(r.startTime.toEpochMilli() - sessStartMs) <= 15_000L &&
+                abs(r.endTime.toEpochMilli() - sessEndMs) <= 15_000L
+        }
+        if (exactSessionRecs.isNotEmpty()) {
+            // 중복 레코드가 여러 개면 가장 최근/대표 1건(또는 최대값)을 사용해 2배 합산 방지
+            val best = exactSessionRecs.maxByOrNull { it.elevation.inMeters } ?: exactSessionRecs.first()
+            return ElevationResolved(
+                meters = best.elevation.inMeters.coerceAtLeast(0.0),
+                isOfficial = true,
+                source = "hc_session_record",
+                debugSummary = debugParts
+            )
+        }
+
+        // 2순위: 세션 내부(±5초)에 완전히 포함된 분할 ElevationGainedRecord들 (일상 계단 버킷 및 일시정지 구간 제외)
+        val containedRecs = scopedEleRecords.filter { r ->
+            r.startTime.toEpochMilli() >= sessStartMs - 5_000L &&
+                r.endTime.toEpochMilli() <= sessEndMs + 5_000L
+        }
+        if (containedRecs.isNotEmpty()) {
+            val pauseIntervals = if (hasConfirmedPause) {
+                subtractIntervals(TimeInterval(sessStartMs, sessEndMs), activeIntervals)
+            } else {
+                emptyList()
+            }
+            val activeEleRecs = if (pauseIntervals.isNotEmpty()) {
+                containedRecs.filterNot { r ->
+                    val sMs = r.startTime.toEpochMilli()
+                    val eMs = r.endTime.toEpochMilli()
+                    pauseIntervals.any { p -> sMs >= p.startMs - 1000L && eMs <= p.endMs + 1000L }
+                }
+            } else {
+                containedRecs
+            }
+            val sumActive = activeEleRecs.sumOf { it.elevation.inMeters.coerceAtLeast(0.0) }
+            // 중복 구간(겹치는 레코드) 합산으로 뻥튀기되는 것을 방지: aggEleGain이 있고 sumActive보다 작으면 aggEleGain 채택
+            val chosen = if (aggEleGain != null && aggEleGain >= 0.0 && sumActive > aggEleGain * 1.15) {
+                aggEleGain
+            } else {
+                sumActive
+            }
+            return ElevationResolved(
+                meters = chosen.coerceAtLeast(0.0),
+                isOfficial = true,
+                source = "hc_records",
+                debugSummary = debugParts
+            )
+        }
+
+        // 3순위: Health Connect 공식 중복제거 집계 ELEVATION_GAINED_TOTAL (값이 0.0m여도 레코드가 있었으면 공식값 인정)
+        if (aggEleGain != null && aggEleGain >= 0.0) {
+            return ElevationResolved(
+                meters = aggEleGain,
+                isOfficial = true,
+                source = "hc_aggregate",
+                debugSummary = debugParts
+            )
+        }
+
+        // 4순위: 삼성헬스가 ElevationGainedRecord를 아예 제공하지 않았을 때만 GPS 거리 기반 상승고도로 폴백
+        if (routeEleGain > 0.0) {
+            return ElevationResolved(
+                meters = routeEleGain,
+                isOfficial = false,
+                source = "gps_fallback",
+                debugSummary = debugParts
+            )
+        }
+
+        return ElevationResolved(
+            meters = 0.0,
+            isOfficial = false,
+            source = "none",
+            debugSummary = debugParts
+        )
+    }
+
+    /**
+     * 일시정지 구간의 GPS 고도 드리프트를 제외하고, 거리 기반(~40m 창) 이동평균 + 히스테리시스로
+     * GPS 고도 노이즈 뻥튀기를 억제한 현실적인 누적 상승고도를 산출합니다.
+     */
+    private fun computeDistanceBasedElevationGain(
+        routePts: List<RoutePoint>,
+        sessionStart: Instant,
+        activeIntervals: List<TimeInterval>,
+        hasConfirmedPause: Boolean
+    ): Double {
+        if (routePts.size < 4) return 0.0
+        val startEpoch = sessionStart.toEpochMilli()
+        val activePts = if (hasConfirmedPause && activeIntervals.isNotEmpty()) {
+            routePts.filter { pt ->
+                val tMs = startEpoch + (pt.tSec * 1000.0).toLong()
+                activeIntervals.any { iv -> tMs >= iv.startMs - 2000L && tMs <= iv.endMs + 2000L }
+            }
+        } else {
+            routePts
+        }
+        val pts = if (activePts.size >= 4) activePts else routePts
+        // 모두 0.0m(고도 미기록)이면 0 반환
+        val minAlt = pts.minOf { it.ele }
+        val maxAlt = pts.maxOf { it.ele }
+        val span = maxAlt - minAlt
+        if (span < 0.8) return 0.0
+
+        // 약 40m 거리 반경(±20m) 내 포인트 평균으로 1초 단위 GPS 고도 출렁임 제거
+        val halfRadiusM = if (span < 15.0) 25.0 else 20.0
+        val smoothed = DoubleArray(pts.size)
+        var lo = 0
+        var hi = 0
+        var winSum = 0.0
+        for (i in pts.indices) {
+            val d = pts[i].cumDistM
+            while (hi < pts.size && pts[hi].cumDistM <= d + halfRadiusM) {
+                winSum += pts[hi].ele
+                hi++
+            }
+            while (lo < i && pts[lo].cumDistM < d - halfRadiusM) {
+                winSum -= pts[lo].ele
+                lo++
+            }
+            val cnt = (hi - lo).coerceAtLeast(1)
+            smoothed[i] = winSum / cnt
+        }
+
+        // 히스테리시스 임계값: GPS ±2m 노이즈 뻥튀기 방지 (평지 1.8m, 일반 2.8m, 산악 3.5m)
+        val threshold = when {
+            span < 15.0 -> 1.8
+            span < 50.0 -> 2.8
+            else -> 3.5
+        }
+        var gain = 0.0
+        var refEle = smoothed[0]
+        for (i in 1 until smoothed.size) {
+            val diff = smoothed[i] - refEle
+            if (diff >= threshold && diff < 30.0) {
+                gain += diff
+                refEle = smoothed[i]
+            } else if (diff <= -threshold) {
+                refEle = smoothed[i]
+            }
+        }
+        return gain
+    }
 
     private data class ActiveTimeline(
         val activeDurationSec: Long,
