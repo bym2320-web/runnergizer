@@ -14,6 +14,7 @@
 
   const CARD_W = 1080;
   const CARD_H = 1350;
+  const CARD_STORY_H = 1920;
   const REEL_W = 720;
   const REEL_H = 1280;
 
@@ -34,6 +35,7 @@
     receiptPaper: 'white', // 'white' | 'cream' | 'dark'
     receiptFood: 'gukbap', // 'gukbap' | 'chicken' | 'coffee'
     // Card studio options
+    cardAspect: 'story', // 'story' (9:16, 1080x1920) | 'feed' (4:5, 1080x1350)
     template: 'mascot', // 'mascot' | 'photo' | 'poster' | 'minimal'
     comment: '오늘도 꿀런 완료! 찰칵',
     photoDataUrl: null,
@@ -841,8 +843,31 @@
   }
 
   // ---------------------------------------------------------------------------
-  // MODE 1: CARD STUDIO CANVAS RENDERER (1080 x 1350)
+  // MODE 1: CARD STUDIO CANVAS RENDERER (9:16 Story 1080x1920 / 4:5 Feed 1080x1350)
   // ---------------------------------------------------------------------------
+  function getCardDims() {
+    if (ui.cardAspect === 'feed') {
+      return {
+        w: CARD_W,
+        h: CARD_H,
+        isStory: false,
+        ratioClass: 'card-ratio',
+        encW: 768,
+        encH: 960,
+        label: '4:5'
+      };
+    }
+    return {
+      w: CARD_W,
+      h: CARD_STORY_H,
+      isStory: true,
+      ratioClass: 'reel-ratio',
+      encW: 720,
+      encH: 1280,
+      label: '9:16'
+    };
+  }
+
   function buildCardMetrics(workout) {
     const items = [
       { label: '운동 시간', value: formatDuration(workout.durationSec), unit: '' },
@@ -1024,6 +1049,7 @@
   }
 
   function drawCardMascotSticker(ctx, mascotImg, defaultCx, defaultCy, baseH, shadowColor, shadowBlur, withFloorShadow) {
+    const dims = getCardDims();
     const tf = ui.cardMascot || { scale: 1, dx: 0, dy: 0, editMode: false, dragging: false };
     const rect = drawAnimatedMascotSticker(ctx, {
       cx: defaultCx + (Number(tf.dx) || 0),
@@ -1035,8 +1061,8 @@
       shadowColor,
       shadowBlur,
       withFloorShadow,
-      boundsW: CARD_W,
-      boundsH: CARD_H,
+      boundsW: dims.w,
+      boundsH: dims.h,
       freezeForDrag: Boolean(tf.dragging),
       onImageLoad: () => {
         if (ui.subMode === 'card' && !ui.cardIsRecording) renderCardCanvas();
@@ -1082,13 +1108,18 @@
     if (Number.isFinite(customTimeSec)) {
       ui.cardAnimTimeSec = customTimeSec;
     }
+    const dims = getCardDims();
+    if (canvas.width !== dims.w || canvas.height !== dims.h) {
+      canvas.width = dims.w;
+      canvas.height = dims.h;
+    }
     const ctx = canvas.getContext('2d');
     const workout = getSelectedWorkout();
     if (!workout) return;
     const goal = getPrimaryGoal();
     const mascotImg = ui.toggles.mascot ? loadMascotImage('sns', () => renderCardCanvas()) : null;
 
-    ctx.clearRect(0, 0, CARD_W, CARD_H);
+    ctx.clearRect(0, 0, dims.w, dims.h);
 
     if (ui.template === 'mascot') {
       drawTemplateMascot(ctx, workout, goal, mascotImg);
@@ -1138,44 +1169,48 @@
     ui.cardAnimRafId = requestAnimationFrame(tick);
   }
 
-  // Template 1: 마스코트 찰칵 (Reference image faithful design)
+  // Template 1: 마스코트 찰칵 (Reference image faithful design, 9:16 Story & 4:5 Feed)
   function drawTemplateMascot(ctx, w, goal, mascotImg) {
+    const { w: W, h: H, isStory } = getCardDims();
     // Deep navy gradient base
-    const bg = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
+    const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, '#070B16');
     bg.addColorStop(0.55, '#0C1324');
     bg.addColorStop(1, '#13111C');
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, CARD_W, CARD_H);
+    ctx.fillRect(0, 0, W, H);
 
     // Ambient Strava orange glows (right side behind mascot & lower right)
-    const g1 = ctx.createRadialGradient(840, 420, 40, 840, 420, 460);
+    const g1Y = isStory ? 620 : 420;
+    const g1 = ctx.createRadialGradient(840, g1Y, 40, 840, g1Y, isStory ? 540 : 460);
     g1.addColorStop(0, 'rgba(252, 92, 16, 0.34)');
     g1.addColorStop(0.55, 'rgba(252, 76, 2, 0.12)');
     g1.addColorStop(1, 'rgba(252, 76, 2, 0)');
     ctx.fillStyle = g1;
-    ctx.fillRect(0, 0, CARD_W, CARD_H);
+    ctx.fillRect(0, 0, W, H);
 
-    const g2 = ctx.createRadialGradient(920, 1180, 30, 920, 1180, 460);
+    const g2Y = isStory ? 1620 : 1180;
+    const g2 = ctx.createRadialGradient(920, g2Y, 30, 920, g2Y, isStory ? 560 : 460);
     g2.addColorStop(0, 'rgba(252, 108, 28, 0.26)');
     g2.addColorStop(1, 'rgba(252, 76, 2, 0)');
     ctx.fillStyle = g2;
-    ctx.fillRect(0, 0, CARD_W, CARD_H);
+    ctx.fillRect(0, 0, W, H);
 
-    // Top Header: Logo + Date pill
-    drawLightningIcon(ctx, 64, 54, 58);
+    // Top Header: Logo + Date pill (인스타 스토리 상단 UI 안전 여백 확보)
+    const headerY = isStory ? 200 : 54;
+    drawLightningIcon(ctx, 64, headerY, 58);
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 34px "Montserrat", "Pretendard", sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillText('KKULRUN', 138, 84);
+    ctx.fillText('KKULRUN', 138, headerY + 30);
 
     // Right date pill
     const datePillText = `${formatDateDot(w.date)}  ·  ${w.timeOfDay}`;
     ctx.font = '600 26px "Pretendard", sans-serif';
     const pillW = Math.max(320, ctx.measureText(datePillText).width + 64);
-    const pillX = CARD_W - 64 - pillW;
-    roundRectPath(ctx, pillX, 54, pillW, 58, 29);
+    const pillX = W - 64 - pillW;
+    roundRectPath(ctx, pillX, headerY, pillW, 58, 29);
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.18)';
@@ -1184,13 +1219,13 @@
 
     ctx.fillStyle = '#E2E8F0';
     ctx.textAlign = 'center';
-    ctx.fillText(datePillText, pillX + pillW / 2, 84);
+    ctx.fillText(datePillText, pillX + pillW / 2, headerY + 30);
 
     // TARGET RACE D-Day Banner
     const bannerX = 64;
-    const bannerY = 148;
-    const bannerW = CARD_W - 128;
-    const bannerH = 120;
+    const bannerY = isStory ? 304 : 148;
+    const bannerW = W - 128;
+    const bannerH = isStory ? 126 : 120;
     const bannerGrad = ctx.createLinearGradient(bannerX, bannerY, bannerX + bannerW, bannerY);
     bannerGrad.addColorStop(0, 'rgba(30, 26, 36, 0.85)');
     bannerGrad.addColorStop(0.55, 'rgba(72, 42, 24, 0.82)');
@@ -1205,56 +1240,67 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = '#FDBA74';
     ctx.font = '700 22px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText('TARGET RACE', bannerX + 34, bannerY + 38);
+    ctx.fillText('TARGET RACE', bannerX + 34, bannerY + 40);
 
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 38px "Pretendard", sans-serif';
     const raceTitle = goal.name.length > 18 ? goal.name.slice(0, 18) + '…' : goal.name;
-    ctx.fillText(raceTitle, bannerX + 34, bannerY + 84);
+    ctx.fillText(raceTitle, bannerX + 34, bannerY + (isStory ? 88 : 84));
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FF7A1A';
     ctx.font = '900 62px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText(goal.dDay, bannerX + bannerW - 36, bannerY + 66);
+    ctx.fillText(goal.dDay, bannerX + bannerW - 36, bannerY + (isStory ? 68 : 66));
 
     // Hero Distance + Mascot section
+    const heroLabelY = isStory ? 560 : 386;
+    const heroDistY = isStory ? 726 : 540;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#FB923C';
     ctx.font = '700 28px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText("TODAY'S RUN", 72, 386);
+    ctx.fillText("TODAY'S RUN", 72, heroLabelY);
 
     const distStr = w.distance.toFixed(2);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 156px "Montserrat", "Pretendard", sans-serif';
+    ctx.font = isStory ? '900 164px "Montserrat", "Pretendard", sans-serif' : '900 156px "Montserrat", "Pretendard", sans-serif';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(distStr, 66, 540);
+    ctx.fillText(distStr, 66, heroDistY);
     const distWidth = ctx.measureText(distStr).width;
 
     ctx.fillStyle = '#FF7A1A';
     ctx.font = '800 54px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText('km', 66 + distWidth + 18, 536);
+    ctx.fillText('km', 66 + distWidth + 18, heroDistY - 4);
 
     // Mascot on right (free drag & resize!)
     if (ui.toggles.mascot) {
-      drawCardMascotSticker(ctx, mascotImg, 845, 442, 420, 'rgba(252, 76, 2, 0.28)', 28, true);
+      drawCardMascotSticker(
+        ctx,
+        mascotImg,
+        845,
+        isStory ? 626 : 442,
+        isStory ? 440 : 420,
+        'rgba(252, 76, 2, 0.28)',
+        28,
+        true
+      );
     } else {
       if (ui.cardMascot) ui.cardMascot.rect = null;
       // If mascot hidden, render a crisp subtle glowing GPS route on the right!
       drawRouteVector(
         ctx,
         w.gpsTrack,
-        { x: 670, y: 325, w: 325, h: 270 },
+        { x: 670, y: isStory ? 490 : 325, w: 325, h: isStory ? 290 : 270 },
         '#FC4C02',
         'rgba(252,76,2,0.28)',
         7
       );
     }
 
-    // Bottom 6-Metric Glass Box
+    // Bottom 6-Metric Glass Box (스토리 모드: 하단 240px 안전 여백 확보)
     const boxX = 64;
-    const boxY = 636;
-    const boxW = CARD_W - 128;
-    const boxH = 648;
+    const boxY = isStory ? 844 : 636;
+    const boxW = W - 128;
+    const boxH = isStory ? 832 : 648;
     const boxGrad = ctx.createLinearGradient(boxX, boxY, boxX, boxY + boxH);
     boxGrad.addColorStop(0, 'rgba(15, 22, 42, 0.88)');
     boxGrad.addColorStop(1, 'rgba(18, 21, 36, 0.94)');
@@ -1269,12 +1315,12 @@
     const cols = 2;
     const rows = Math.ceil(metrics.length / cols);
     const pad = 34;
-    const gap = 24;
-    const footerAreaH = 112;
+    const gap = isStory ? 26 : 24;
+    const footerAreaH = isStory ? 124 : 112;
     const gridW = boxW - pad * 2;
     const gridH = boxH - pad * 2 - footerAreaH;
     const cellW = (gridW - gap) / cols;
-    const cellH = Math.min(148, (gridH - gap * (rows - 1)) / Math.max(1, rows));
+    const cellH = Math.min(isStory ? 196 : 148, (gridH - gap * (rows - 1)) / Math.max(1, rows));
     const totalGridH = rows * cellH + (rows - 1) * gap;
     const startY = boxY + pad + (gridH - totalGridH) / 2;
 
@@ -1296,13 +1342,13 @@
 
       ctx.textAlign = 'center';
       ctx.fillStyle = '#94A3B8';
-      ctx.font = '600 24px "Pretendard", sans-serif';
+      ctx.font = isStory ? '600 25px "Pretendard", sans-serif' : '600 24px "Pretendard", sans-serif';
       ctx.fillText(m.label, cx + cw / 2, cy + cellH * 0.31);
 
       // Value + unit centered
       const valFont = m.isText
-        ? '800 34px "Pretendard", sans-serif'
-        : '800 46px "Montserrat", "Pretendard", sans-serif';
+        ? (isStory ? '800 36px "Pretendard", sans-serif' : '800 34px "Pretendard", sans-serif')
+        : (isStory ? '800 50px "Montserrat", "Pretendard", sans-serif' : '800 46px "Montserrat", "Pretendard", sans-serif');
       const unitFont = '600 24px "Pretendard", sans-serif';
       ctx.font = valFont;
       const valDisplay = m.isText && m.value.length > 12 ? m.value.slice(0, 12) + '…' : m.value;
@@ -1323,7 +1369,7 @@
     });
 
     // Footer inside box: AI Score badge + One-line Comment
-    const footY = boxY + boxH - 68;
+    const footY = boxY + boxH - (isStory ? 74 : 68);
     if (ui.toggles.ai) {
       const badgeW = 266;
       const badgeH = 72;
@@ -1353,11 +1399,12 @@
 
   // Template 2: 내 사진 오버레이 (Strava transparent overlay on user photo)
   function drawTemplatePhoto(ctx, w, goal, mascotImg) {
+    const { w: W, h: H, isStory } = getCardDims();
     // Background: user uploaded photo (cover fit) or atmospheric athletic backdrop
     if (ui.photoImg) {
       const img = ui.photoImg;
       const imgRatio = img.width / Math.max(1, img.height);
-      const canvasRatio = CARD_W / CARD_H;
+      const canvasRatio = W / H;
       let sx = 0,
         sy = 0,
         sw = img.width,
@@ -1369,15 +1416,15 @@
         sh = img.width / canvasRatio;
         sy = (img.height - sh) / 2;
       }
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, CARD_W, CARD_H);
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
     } else {
       // Stylish dusk track photo fallback before upload
-      const bg = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
+      const bg = ctx.createLinearGradient(0, 0, W, H);
       bg.addColorStop(0, '#18181B');
       bg.addColorStop(0.45, '#271712');
       bg.addColorStop(1, '#090D16');
       ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, CARD_W, CARD_H);
+      ctx.fillRect(0, 0, W, H);
 
       // Subtle track lanes perspective lines
       ctx.save();
@@ -1385,14 +1432,15 @@
       ctx.lineWidth = 4;
       for (let i = 0; i < 7; i++) {
         ctx.beginPath();
-        ctx.moveTo(-120 + i * 210, CARD_H);
-        ctx.lineTo(CARD_W * 0.42 + i * 48, 220);
+        ctx.moveTo(-120 + i * 210, H);
+        ctx.lineTo(W * 0.42 + i * 48, isStory ? 340 : 220);
         ctx.stroke();
       }
       ctx.restore();
 
       // Hint pill in center
-      roundRectPath(ctx, CARD_W / 2 - 220, 470, 440, 64, 32);
+      const hintY = isStory ? 740 : 470;
+      roundRectPath(ctx, W / 2 - 220, hintY, 440, 64, 32);
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.22)';
@@ -1402,48 +1450,51 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '600 26px "Pretendard", sans-serif';
-      ctx.fillText('📷 아래에서 내 러닝 사진을 올려보세요', CARD_W / 2, 502);
+      ctx.fillText('📷 아래에서 내 러닝 사진을 올려보세요', W / 2, hintY + 32);
     }
 
     // Scrim overlay for legibility
     const scrimAlpha = ui.photoScrim === 'light' ? 0.42 : ui.photoScrim === 'dark' ? 0.84 : 0.65;
-    const topScrim = ctx.createLinearGradient(0, 0, 0, 320);
+    const topScrimH = isStory ? 440 : 320;
+    const topScrim = ctx.createLinearGradient(0, 0, 0, topScrimH);
     topScrim.addColorStop(0, `rgba(6, 10, 20, ${scrimAlpha * 0.85})`);
     topScrim.addColorStop(1, 'rgba(6, 10, 20, 0)');
     ctx.fillStyle = topScrim;
-    ctx.fillRect(0, 0, CARD_W, 320);
+    ctx.fillRect(0, 0, W, topScrimH);
 
-    const botScrim = ctx.createLinearGradient(0, 560, 0, CARD_H);
+    const botScrimStart = isStory ? 960 : 560;
+    const botScrim = ctx.createLinearGradient(0, botScrimStart, 0, H);
     botScrim.addColorStop(0, 'rgba(6, 10, 20, 0)');
     botScrim.addColorStop(0.45, `rgba(6, 10, 20, ${scrimAlpha * 0.72})`);
     botScrim.addColorStop(1, `rgba(6, 10, 20, ${Math.min(0.95, scrimAlpha + 0.22)})`);
     ctx.fillStyle = botScrim;
-    ctx.fillRect(0, 560, CARD_W, CARD_H - 560);
+    ctx.fillRect(0, botScrimStart, W, H - botScrimStart);
 
     // Top transparent bar
-    drawLightningIcon(ctx, 64, 60, 54);
+    const topY = isStory ? 200 : 60;
+    drawLightningIcon(ctx, 64, topY, 54);
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.font = '800 32px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText('KKULRUN', 132, 87);
+    ctx.fillText('KKULRUN', 132, topY + 27);
 
     // Target Race D-Day translucent orange pill top right
     const tagTxt = `${goal.name.slice(0, 12)} · ${goal.dDay}`;
     ctx.font = '700 24px "Pretendard", sans-serif';
     const tw = ctx.measureText(tagTxt).width + 48;
-    roundRectPath(ctx, CARD_W - 64 - tw, 60, tw, 54, 27);
+    roundRectPath(ctx, W - 64 - tw, topY, tw, 54, 27);
     ctx.fillStyle = 'rgba(252, 76, 2, 0.88)';
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
-    ctx.fillText(tagTxt, CARD_W - 64 - tw / 2, 87);
+    ctx.fillText(tagTxt, W - 64 - tw / 2, topY + 27);
 
-    // Strava-style glowing transparent GPS route overlay in upper-right/center
+    // Strava-style glowing transparent GPS route overlay
     drawRouteVector(
       ctx,
       w.gpsTrack,
-      { x: 64, y: 580, w: 340, h: 250 },
+      { x: 64, y: isStory ? 990 : 580, w: 340, h: isStory ? 260 : 250 },
       '#FF6B2B',
       'rgba(252, 76, 2, 0.35)',
       9
@@ -1451,17 +1502,28 @@
 
     // Mascot sticker on right (free drag & resize!)
     if (ui.toggles.mascot) {
-      drawCardMascotSticker(ctx, mascotImg, CARD_W - 229, 720, 310, 'rgba(0,0,0,0.5)', 22, false);
+      drawCardMascotSticker(
+        ctx,
+        mascotImg,
+        W - 229,
+        isStory ? 1130 : 720,
+        isStory ? 330 : 310,
+        'rgba(0,0,0,0.5)',
+        22,
+        false
+      );
     } else if (ui.cardMascot) {
       ui.cardMascot.rect = null;
     }
 
     // Hero Transparent Sticker Metrics (Strava clean editorial vibe)
+    const metaY = isStory ? 1320 : 910;
+    const distY = isStory ? 1474 : 1058;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#FF7A26';
     ctx.font = '700 26px "Pretendard", sans-serif';
-    ctx.fillText(`${formatDateDot(w.date)}  ·  ${w.location}`, 72, 910);
+    ctx.fillText(`${formatDateDot(w.date)}  ·  ${w.location}`, 72, metaY);
 
     const distText = w.distance.toFixed(2);
     ctx.save();
@@ -1469,16 +1531,17 @@
     ctx.shadowBlur = 22;
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '900 162px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText(distText, 66, 1058);
+    ctx.fillText(distText, 66, distY);
     const dw = ctx.measureText(distText).width;
     ctx.fillStyle = '#FC4C02';
     ctx.font = '800 54px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText('km', 66 + dw + 14, 1054);
+    ctx.fillText('km', 66 + dw + 14, distY - 4);
     ctx.restore();
 
     // Horizontal translucent orange-accent stat strip
-    const stripY = 1094;
-    roundRectPath(ctx, 64, stripY, CARD_W - 128, 134, 28);
+    const stripY = isStory ? 1512 : 1094;
+    const stripH = isStory ? 140 : 134;
+    roundRectPath(ctx, 64, stripY, W - 128, stripH, 28);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.62)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(252, 76, 2, 0.55)';
@@ -1493,7 +1556,7 @@
     if (ui.toggles.cadence) cols.push({ k: 'CADENCE', v: `${w.cadence} spm` });
     if (cols.length < 4 && ui.toggles.shoe) cols.push({ k: 'SHOE', v: w.shoeName.slice(0, 8) });
 
-    const colW = (CARD_W - 128) / cols.length;
+    const colW = (W - 128) / cols.length;
     ctx.textBaseline = 'middle';
     cols.forEach((c, i) => {
       const cx = 64 + colW * i + colW / 2;
@@ -1502,20 +1565,20 @@
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(64 + colW * i, stripY + 28);
-        ctx.lineTo(64 + colW * i, stripY + 106);
+        ctx.lineTo(64 + colW * i, stripY + stripH - 28);
         ctx.stroke();
       }
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FDBA74';
       ctx.font = '700 20px "Montserrat", sans-serif';
-      ctx.fillText(c.k, cx, stripY + 44);
+      ctx.fillText(c.k, cx, stripY + stripH * 0.33);
       ctx.fillStyle = '#FFFFFF';
       ctx.font = '800 36px "Montserrat", "Pretendard", sans-serif';
-      ctx.fillText(c.v, cx, stripY + 90);
+      ctx.fillText(c.v, cx, stripY + stripH * 0.68);
     });
 
     // Bottom comment & AI score
-    const footY = 1282;
+    const footY = isStory ? 1712 : 1282;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 30px "Pretendard", sans-serif';
@@ -1526,29 +1589,30 @@
       ctx.textAlign = 'right';
       ctx.fillStyle = '#FF8A3D';
       ctx.font = '800 30px "Montserrat", "Pretendard", sans-serif';
-      ctx.fillText(`AI SCORE ${w.aiScore}`, CARD_W - 72, footY);
+      ctx.fillText(`AI SCORE ${w.aiScore}`, W - 72, footY);
     }
   }
 
   // Template 3: 스트라바 오렌지 포스터 (#FC4C02 full-bleed bold editorial poster)
   function drawTemplatePoster(ctx, w, goal, mascotImg) {
+    const { w: W, h: H, isStory } = getCardDims();
     // Full-bleed Strava orange gradient
-    const bg = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
+    const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, '#FF5C16');
     bg.addColorStop(0.55, '#FC4C02');
     bg.addColorStop(1, '#D93B00');
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, CARD_W, CARD_H);
+    ctx.fillRect(0, 0, W, H);
 
     // Bold subtle kinetic diagonal stripes
     ctx.save();
     ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
-    for (let i = -2; i < 6; i++) {
+    for (let i = -2; i < 7; i++) {
       ctx.beginPath();
       ctx.moveTo(i * 260, 0);
       ctx.lineTo(i * 260 + 110, 0);
-      ctx.lineTo(i * 260 - 260, CARD_H);
-      ctx.lineTo(i * 260 - 370, CARD_H);
+      ctx.lineTo(i * 260 - 320, H);
+      ctx.lineTo(i * 260 - 430, H);
       ctx.closePath();
       ctx.fill();
     }
@@ -1560,31 +1624,33 @@
     ctx.font = '900 220px "Montserrat", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText('RUN', 38, 120);
-    ctx.fillText('HAPPY', 38, 310);
-    ctx.fillText('KKUL', 38, 500);
+    const wmY = isStory ? 260 : 120;
+    ctx.fillText('RUN', 38, wmY);
+    ctx.fillText('HAPPY', 38, wmY + 190);
+    ctx.fillText('KKUL', 38, wmY + 380);
     ctx.restore();
 
     // Top bar
+    const topY = isStory ? 200 : 58;
     ctx.fillStyle = '#111827';
-    roundRectPath(ctx, 64, 58, 280, 58, 29);
+    roundRectPath(ctx, 64, topY, 280, 58, 29);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '800 26px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText('KKULRUN', 204, 88);
+    ctx.fillText('KKULRUN', 204, topY + 30);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '800 28px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText(`${formatDateDot(w.date)} · ${goal.dDay}`, CARD_W - 64, 88);
+    ctx.fillText(`${formatDateDot(w.date)} · ${goal.dDay}`, W - 64, topY + 30);
 
     // Crisp White GPS Route Hero Centerpiece
     drawRouteVector(
       ctx,
       w.gpsTrack,
-      { x: 110, y: 170, w: ui.toggles.mascot ? 560 : 860, h: 430 },
+      { x: 110, y: isStory ? 330 : 170, w: ui.toggles.mascot ? 560 : 860, h: isStory ? 490 : 430 },
       '#FFFFFF',
       'rgba(0,0,0,0.18)',
       12
@@ -1592,7 +1658,16 @@
 
     // Mascot optional on right (free drag & resize!)
     if (ui.toggles.mascot) {
-      drawCardMascotSticker(ctx, mascotImg, CARD_W - 254, 400, 380, 'rgba(0,0,0,0.28)', 22, false);
+      drawCardMascotSticker(
+        ctx,
+        mascotImg,
+        W - 254,
+        isStory ? 590 : 400,
+        isStory ? 410 : 380,
+        'rgba(0,0,0,0.28)',
+        22,
+        false
+      );
     } else if (ui.cardMascot) {
       ui.cardMascot.rect = null;
     }
@@ -1602,21 +1677,22 @@
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#111827';
     ctx.font = '900 28px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText(`${goal.name.toUpperCase()}  /  ${w.location.toUpperCase()}`, 68, 678);
+    ctx.fillText(`${goal.name.toUpperCase()}  /  ${w.location.toUpperCase()}`, 68, isStory ? 928 : 678);
 
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '900 208px "Montserrat", sans-serif';
     const distStr = w.distance.toFixed(2);
-    ctx.fillText(distStr, 56, 868);
+    const distY = isStory ? 1126 : 868;
+    ctx.fillText(distStr, 56, distY);
     const dw = ctx.measureText(distStr).width;
     ctx.fillStyle = '#111827';
     ctx.font = '900 66px "Montserrat", sans-serif';
-    ctx.fillText('KM', 56 + dw + 14, 862);
+    ctx.fillText('KM', 56 + dw + 14, distY - 6);
 
     // High-contrast dark poster metric block
-    const blockY = 918;
-    const blockH = 290;
-    roundRectPath(ctx, 64, blockY, CARD_W - 128, blockH, 32);
+    const blockY = isStory ? 1184 : 918;
+    const blockH = isStory ? 360 : 290;
+    roundRectPath(ctx, 64, blockY, W - 128, blockH, 32);
     ctx.fillStyle = '#0F1117';
     ctx.fill();
 
@@ -1631,7 +1707,7 @@
         : { label: 'ELEVATION', val: `+${w.elevationGain} m` }
     ];
 
-    const colW = (CARD_W - 128) / 2;
+    const colW = (W - 128) / 2;
     const rowH = blockH / 2;
     ctx.textBaseline = 'middle';
     stats.forEach((st, idx) => {
@@ -1643,11 +1719,11 @@
       ctx.textAlign = 'left';
       ctx.fillStyle = '#FF7A26';
       ctx.font = '700 22px "Montserrat", sans-serif';
-      ctx.fillText(st.label, sx, sy + 52);
+      ctx.fillText(st.label, sx, sy + rowH * 0.34);
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 46px "Montserrat", "Pretendard", sans-serif';
-      ctx.fillText(st.val, sx, sy + 102);
+      ctx.font = isStory ? '800 50px "Montserrat", "Pretendard", sans-serif' : '800 46px "Montserrat", "Pretendard", sans-serif';
+      ctx.fillText(st.val, sx, sy + rowH * 0.69);
     });
 
     // Divider lines inside dark block
@@ -1657,79 +1733,84 @@
     ctx.moveTo(64 + colW, blockY + 28);
     ctx.lineTo(64 + colW, blockY + blockH - 28);
     ctx.moveTo(96, blockY + rowH);
-    ctx.lineTo(CARD_W - 96, blockY + rowH);
+    ctx.lineTo(W - 96, blockY + rowH);
     ctx.stroke();
 
     // Footer bar: shoe + AI + comment
+    const footY = isStory ? 1624 : 1274;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#111827';
     ctx.font = '800 32px "Pretendard", sans-serif';
     const cmt = fitTextToWidth(ctx, ui.comment || '오늘도 즐겁게 꿀런', 650);
-    ctx.fillText(cmt, 68, 1274);
+    ctx.fillText(cmt, 68, footY);
 
     if (ui.toggles.ai) {
-      roundRectPath(ctx, CARD_W - 286, 1240, 222, 66, 33);
+      roundRectPath(ctx, W - 286, footY - 34, 222, 66, 33);
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FC4C02';
       ctx.font = '900 30px "Montserrat", "Pretendard", sans-serif';
-      ctx.fillText(`AI ${w.aiScore}점`, CARD_W - 175, 1274);
+      ctx.fillText(`AI ${w.aiScore}점`, W - 175, footY);
     }
   }
 
   // Template 4: 미니멀 클린 카드 (Swiss white + Strava orange magazine aesthetic)
   function drawTemplateMinimal(ctx, w, goal, mascotImg) {
+    const { w: W, h: H, isStory } = getCardDims();
     // Crisp warm-white editorial paper
     ctx.fillStyle = '#F8F9FB';
-    ctx.fillRect(0, 0, CARD_W, CARD_H);
+    ctx.fillRect(0, 0, W, H);
 
     // Top orange signature accent stripe
     ctx.fillStyle = '#FC4C02';
-    ctx.fillRect(0, 0, CARD_W, 14);
+    ctx.fillRect(0, 0, W, 14);
 
     // Header row
-    drawLightningIcon(ctx, 72, 68, 50);
+    const topY = isStory ? 200 : 68;
+    drawLightningIcon(ctx, 72, topY, 50);
     ctx.fillStyle = '#0F172A';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.font = '900 30px "Montserrat", sans-serif';
-    ctx.fillText('KKULRUN · 꿀런', 136, 94);
+    ctx.fillText('KKULRUN · 꿀런', 136, topY + 26);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#64748B';
     ctx.font = '600 25px "Pretendard", sans-serif';
-    ctx.fillText(`${formatDateDot(w.date)} · ${w.timeOfDay}`, CARD_W - 72, 94);
+    ctx.fillText(`${formatDateDot(w.date)} · ${w.timeOfDay}`, W - 72, topY + 26);
 
     // Hairline divider
+    const divY = isStory ? 282 : 150;
     ctx.strokeStyle = '#E2E8F0';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(72, 150);
-    ctx.lineTo(CARD_W - 72, 150);
+    ctx.moveTo(72, divY);
+    ctx.lineTo(W - 72, divY);
     ctx.stroke();
 
     // Editorial Race Tag
     ctx.textAlign = 'left';
     ctx.fillStyle = '#FC4C02';
     ctx.font = '800 24px "Montserrat", "Pretendard", sans-serif';
-    ctx.fillText(`${goal.dDay}  ·  ${goal.name}`, 72, 206);
+    ctx.fillText(`${goal.dDay}  ·  ${goal.name}`, 72, isStory ? 344 : 206);
 
     // Hero distance
+    const distY = isStory ? 544 : 396;
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#0F172A';
     ctx.font = '900 184px "Montserrat", sans-serif';
     const distStr = w.distance.toFixed(2);
-    ctx.fillText(distStr, 66, 396);
+    ctx.fillText(distStr, 66, distY);
     const dw = ctx.measureText(distStr).width;
     ctx.fillStyle = '#FC4C02';
     ctx.font = '800 58px "Montserrat", sans-serif';
-    ctx.fillText('km', 66 + dw + 14, 390);
+    ctx.fillText('km', 66 + dw + 14, distY - 6);
 
     // Route visualization card (clean white surface with crisp orange GPS line)
-    const mapY = 446;
-    const mapH = 330;
-    roundRectPath(ctx, 72, mapY, CARD_W - 144, mapH, 28);
+    const mapY = isStory ? 604 : 446;
+    const mapH = isStory ? 420 : 330;
+    roundRectPath(ctx, 72, mapY, W - 144, mapH, 28);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     ctx.strokeStyle = '#E2E8F0';
@@ -1738,11 +1819,11 @@
 
     // Subtle editorial grid inside route box
     ctx.save();
-    roundRectPath(ctx, 72, mapY, CARD_W - 144, mapH, 28);
+    roundRectPath(ctx, 72, mapY, W - 144, mapH, 28);
     ctx.clip();
     ctx.strokeStyle = 'rgba(15, 23, 42, 0.04)';
     ctx.lineWidth = 1.5;
-    for (let gx = 120; gx < CARD_W - 72; gx += 64) {
+    for (let gx = 120; gx < W - 72; gx += 64) {
       ctx.beginPath();
       ctx.moveTo(gx, mapY);
       ctx.lineTo(gx, mapY + mapH);
@@ -1751,7 +1832,7 @@
     for (let gy = mapY + 55; gy < mapY + mapH; gy += 55) {
       ctx.beginPath();
       ctx.moveTo(72, gy);
-      ctx.lineTo(CARD_W - 72, gy);
+      ctx.lineTo(W - 72, gy);
       ctx.stroke();
     }
     ctx.restore();
@@ -1766,7 +1847,16 @@
     );
 
     if (ui.toggles.mascot) {
-      drawCardMascotSticker(ctx, mascotImg, CARD_W - 232, mapY + mapH - 142, 260, 'rgba(15,23,42,0.16)', 16, false);
+      drawCardMascotSticker(
+        ctx,
+        mascotImg,
+        W - 232,
+        mapY + mapH - (isStory ? 175 : 142),
+        isStory ? 290 : 260,
+        'rgba(15,23,42,0.16)',
+        16,
+        false
+      );
     } else if (ui.cardMascot) {
       ui.cardMascot.rect = null;
     }
@@ -1780,12 +1870,12 @@
 
     // Clean Swiss Metric Grid
     const metrics = buildCardMetrics(w);
-    const gridY = 816;
+    const gridY = isStory ? 1072 : 816;
     const cols = 3;
     const rows = Math.ceil(metrics.length / cols);
-    const gap = 20;
-    const cellW = (CARD_W - 144 - gap * (cols - 1)) / cols;
-    const cellH = rows === 1 ? 190 : 156;
+    const gap = isStory ? 24 : 20;
+    const cellW = (W - 144 - gap * (cols - 1)) / cols;
+    const cellH = isStory ? (rows === 1 ? 220 : 194) : (rows === 1 ? 190 : 156);
 
     metrics.forEach((m, idx) => {
       const col = idx % cols;
@@ -1803,45 +1893,46 @@
       ctx.textAlign = 'left';
       ctx.fillStyle = '#64748B';
       ctx.font = '600 22px "Pretendard", sans-serif';
-      ctx.fillText(m.label, cx + 28, cy + 48);
+      ctx.fillText(m.label, cx + 28, cy + cellH * 0.31);
 
       ctx.fillStyle = '#0F172A';
       ctx.font = m.isText
         ? '800 28px "Pretendard", sans-serif'
-        : '800 40px "Montserrat", "Pretendard", sans-serif';
+        : (isStory ? '800 42px "Montserrat", "Pretendard", sans-serif' : '800 40px "Montserrat", "Pretendard", sans-serif');
       const valStr = m.isText && m.value.length > 9 ? m.value.slice(0, 9) + '…' : m.value;
-      ctx.fillText(valStr, cx + 28, cy + 104);
+      ctx.fillText(valStr, cx + 28, cy + cellH * 0.67);
 
       if (m.unit) {
         const vw = ctx.measureText(valStr).width;
         ctx.fillStyle = '#FC4C02';
         ctx.font = '700 22px "Montserrat", "Pretendard", sans-serif';
-        ctx.fillText(' ' + m.unit, cx + 28 + vw, cy + 108);
+        ctx.fillText(' ' + m.unit, cx + 28 + vw, cy + cellH * 0.69);
       }
     });
 
     // Footer separator + comment + AI stamp
-    const footLineY = 1206;
+    const footLineY = isStory ? 1546 : 1206;
     ctx.strokeStyle = '#E2E8F0';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(72, footLineY);
-    ctx.lineTo(CARD_W - 72, footLineY);
+    ctx.lineTo(W - 72, footLineY);
     ctx.stroke();
 
+    const footY = isStory ? 1620 : 1272;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#0F172A';
     ctx.font = '800 30px "Pretendard", sans-serif';
-    ctx.fillText(fitTextToWidth(ctx, ui.comment || '오늘도 꿀런 완료! 찰칵', 640), 72, 1272);
+    ctx.fillText(fitTextToWidth(ctx, ui.comment || '오늘도 꿀런 완료! 찰칵', 640), 72, footY);
 
     if (ui.toggles.ai) {
-      roundRectPath(ctx, CARD_W - 292, 1238, 220, 64, 32);
+      roundRectPath(ctx, W - 292, footY - 34, 220, 64, 32);
       ctx.fillStyle = '#FC4C02';
       ctx.fill();
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FFFFFF';
       ctx.font = '800 28px "Montserrat", "Pretendard", sans-serif';
-      ctx.fillText(`AI ${w.aiScore}점`, CARD_W - 182, 1271);
+      ctx.fillText(`AI ${w.aiScore}점`, W - 182, footY - 1);
     }
   }
 
@@ -4024,7 +4115,7 @@
     ui.cardHasNativeVideo = false;
     syncCardVideoControlsUI();
 
-    // 1) 안드로이드 APK 네이티브 H.264 MP4 인코더 (768x960 = 정확한 4:5 & 16배수)
+    // 1) 안드로이드 APK 네이티브 H.264 MP4 인코더 (9:16 → 720x1280 / 4:5 → 768x960, 모두 16배수)
     const nat = window.RunnergizerNative;
     if (
       nat &&
@@ -4032,8 +4123,9 @@
       typeof nat.encodeReelFrame === 'function' &&
       typeof nat.finishReelVideo === 'function'
     ) {
-      const encW = 768;
-      const encH = 960;
+      const dims = getCardDims();
+      const encW = dims.encW;
+      const encH = dims.encH;
       const sessionId = nat.beginReelVideo(encW, encH, fps);
       if (sessionId) {
         ui.cardNativeSessionId = sessionId;
@@ -4222,7 +4314,8 @@
         navigator.clipboard.writeText(shareText).catch(() => {});
         toast('PNG 저장 + 공유 문구 복사 완료! 인스타/카톡에 바로 올려보세요');
       } else if (!(window.RunnergizerNative && typeof window.RunnergizerNative.saveMediaDataUrl === 'function')) {
-        toast('고화질 PNG(1080×1350) 저장 완료!');
+        const dims = getCardDims();
+        toast(`고화질 PNG(${dims.w}×${dims.h}) 저장 완료!`);
       }
     };
 
@@ -4293,11 +4386,18 @@
     const w = getSelectedWorkout();
     if (!w) return;
 
+    const dims = getCardDims();
+    if (canvas.width !== dims.w || canvas.height !== dims.h) {
+      canvas.width = dims.w;
+      canvas.height = dims.h;
+    }
+
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const W = CARD_W;
-    const H = CARD_H;
+    const W = dims.w;
+    const H = dims.h;
+    const isStory = dims.isStory;
     const themes = {
       white: {
         stageTop: '#ECEEF3',
@@ -4346,11 +4446,11 @@
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // 2. Jagged receipt paper
+    // 2. Jagged receipt paper (스토리 9:16은 상·하단 UI 안전 여백 확보 후 중앙 배치)
     const px = 110;
-    const py = 56;
+    const py = isStory ? 264 : 56;
     const pw = W - 220;
-    const ph = H - 112;
+    const ph = isStory ? 1392 : H - 112;
     drawReceiptJaggedPaper(ctx, px, py, pw, ph, 26, 16, t.paper);
 
     const padX = 64;
@@ -5427,6 +5527,7 @@
   // HTML View Builders
   // ---------------------------------------------------------------------------
   function buildReceiptModeHtml() {
+    const dims = getCardDims();
     const papers = [
       { id: 'white', label: '감열지 화이트' },
       { id: 'cream', label: '빈티지 크림' },
@@ -5440,8 +5541,17 @@
 
     return `
       <div class="rg-sns-panel">
-        <div class="rg-sns-stage card-ratio">
-          <canvas id="rg-sns-receipt-canvas" width="${CARD_W}" height="${CARD_H}"></canvas>
+        <div class="rg-sns-stage ${dims.ratioClass}">
+          <canvas id="rg-sns-receipt-canvas" width="${dims.w}" height="${dims.h}"></canvas>
+        </div>
+
+        <div class="rg-sns-controls-row" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button type="button" class="rg-sns-tpl-btn ${ui.cardAspect === 'story' ? 'active' : ''}" data-card-aspect="story">
+            <span>인스타 스토리 (9:16)</span>
+          </button>
+          <button type="button" class="rg-sns-tpl-btn ${ui.cardAspect === 'feed' ? 'active' : ''}" data-card-aspect="feed">
+            <span>인스타 피드 (4:5)</span>
+          </button>
         </div>
 
         <div class="rg-sns-controls-row" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
@@ -5500,12 +5610,22 @@
       { id: 'none', label: '정지' }
     ];
     const isEditingMascot = Boolean(ui.toggles.mascot && ui.cardMascot.editMode);
+    const dims = getCardDims();
 
     return `
       <div class="rg-sns-panel">
-        <div class="rg-sns-stage card-ratio">
-          <canvas id="rg-sns-card-canvas" width="${CARD_W}" height="${CARD_H}" style="cursor:${isEditingMascot ? 'grab' : 'default'};touch-action:${isEditingMascot ? 'none' : 'pan-y'};user-select:none;-webkit-user-select:none;"></canvas>
+        <div class="rg-sns-stage ${dims.ratioClass}">
+          <canvas id="rg-sns-card-canvas" width="${dims.w}" height="${dims.h}" style="cursor:${isEditingMascot ? 'grab' : 'default'};touch-action:${isEditingMascot ? 'none' : 'pan-y'};user-select:none;-webkit-user-select:none;"></canvas>
           ${isEditingMascot ? `<div class="rg-sns-stage-edit-pill">캐릭터 드래그 이동 · 두 손가락 크기 조절 중</div>` : ''}
+        </div>
+
+        <div class="rg-sns-controls-row" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button type="button" class="rg-sns-tpl-btn ${ui.cardAspect === 'story' ? 'active' : ''}" data-card-aspect="story">
+            <span>인스타 스토리 (9:16)</span>
+          </button>
+          <button type="button" class="rg-sns-tpl-btn ${ui.cardAspect === 'feed' ? 'active' : ''}" data-card-aspect="feed">
+            <span>인스타 피드 (4:5)</span>
+          </button>
         </div>
 
         ${
@@ -6208,6 +6328,19 @@
 
     // Mode 1: Card Studio events
     if (ui.subMode === 'card') {
+      slot.querySelectorAll('[data-card-aspect]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextAspect = btn.getAttribute('data-card-aspect');
+          if (nextAspect && nextAspect !== ui.cardAspect) {
+            ui.cardAspect = nextAspect;
+            ui.cardMascot.dx = 0;
+            ui.cardMascot.dy = 0;
+            ui.cardMascot.editMode = false;
+            render();
+          }
+        });
+      });
+
       slot.querySelectorAll('[data-tpl]').forEach((btn) => {
         btn.addEventListener('click', () => {
           ui.template = btn.getAttribute('data-tpl');
@@ -6317,9 +6450,10 @@
       if (cardCanvas) {
         const toCanvasPt = (clientX, clientY) => {
           const rect = cardCanvas.getBoundingClientRect();
+          const dims = getCardDims();
           return {
-            x: ((clientX - rect.left) / Math.max(1, rect.width)) * CARD_W,
-            y: ((clientY - rect.top) / Math.max(1, rect.height)) * CARD_H
+            x: ((clientX - rect.left) / Math.max(1, rect.width)) * dims.w,
+            y: ((clientY - rect.top) / Math.max(1, rect.height)) * dims.h
           };
         };
 
@@ -6372,8 +6506,9 @@
             if (scaleValEl) scaleValEl.textContent = pct + '%';
             renderCardCanvas();
           } else if (dragOrigin && activePointers.size === 1) {
-            ui.cardMascot.dx = Math.max(-CARD_W, Math.min(CARD_W, dragOrigin.startDx + (pt.x - dragOrigin.x)));
-            ui.cardMascot.dy = Math.max(-CARD_H, Math.min(CARD_H, dragOrigin.startDy + (pt.y - dragOrigin.y)));
+            const dims = getCardDims();
+            ui.cardMascot.dx = Math.max(-dims.w, Math.min(dims.w, dragOrigin.startDx + (pt.x - dragOrigin.x)));
+            ui.cardMascot.dy = Math.max(-dims.h, Math.min(dims.h, dragOrigin.startDy + (pt.y - dragOrigin.y)));
             renderCardCanvas();
           }
         });
@@ -6432,6 +6567,16 @@
 
     // Mode 3: Run Receipt events
     if (ui.subMode === 'receipt') {
+      slot.querySelectorAll('[data-card-aspect]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextAspect = btn.getAttribute('data-card-aspect');
+          if (nextAspect && nextAspect !== ui.cardAspect) {
+            ui.cardAspect = nextAspect;
+            render();
+          }
+        });
+      });
+
       slot.querySelectorAll('[data-receipt-paper]').forEach((btn) => {
         btn.addEventListener('click', () => {
           ui.receiptPaper = btn.getAttribute('data-receipt-paper') || 'white';

@@ -111,6 +111,11 @@
     return (d.getMonth() + 1) + '/' + pad2(d.getDate());
   }
 
+  function roundPace5(secPerKm) {
+    if (!isFinite(secPerKm) || secPerKm <= 0) return 330;
+    return Math.round(secPerKm / 5) * 5;
+  }
+
   function formatPace(secPerKm) {
     if (!isFinite(secPerKm) || secPerKm <= 0) return "5'30\"/km";
     var total = Math.round(secPerKm);
@@ -120,8 +125,9 @@
   }
 
   function formatPaceRange(fastSec, slowSec) {
-    var f = Math.round(Math.min(fastSec, slowSec));
-    var s = Math.round(Math.max(fastSec, slowSec));
+    var f = roundPace5(Math.min(fastSec, slowSec));
+    var s = roundPace5(Math.max(fastSec, slowSec));
+    if (s <= f) s = f + 15;
     return Math.floor(f / 60) + "'" + pad2(f % 60) + '"~' + Math.floor(s / 60) + "'" + pad2(s % 60) + '"';
   }
 
@@ -453,24 +459,24 @@
     var eqMarathonSec = targetSec * Math.pow(42.195 / distKm, 1.06);
     var mpSec = eqMarathonSec / 42.195;
 
-    // 과도한 입력에 대한 안전 클램프 (2'45" ~ 9'00"/km)
-    mpSec = Math.max(165, Math.min(540, mpSec));
-    racePaceSec = Math.max(155, Math.min(540, racePaceSec));
+    // 과도한 입력에 대한 안전 클램프 (2'45" ~ 9'00"/km) + 실전 보기 편한 5초 단위(0·5초) 반올림
+    mpSec = roundPace5(Math.max(165, Math.min(540, mpSec)));
+    racePaceSec = roundPace5(Math.max(155, Math.min(540, racePaceSec)));
 
-    var ltSec = mpSec * 0.935;       // 젖산 역치 (Threshold LT)
-    var intSec = ltSec * 0.915;      // VO2max 인터벌
-    var easyFast = mpSec * 1.12;
-    var easySlow = mpSec * 1.18;
-    var lsdFast = mpSec * 1.09;
-    var lsdSlow = mpSec * 1.15;
+    var ltSec = roundPace5(mpSec * 0.935);       // 젖산 역치 (Threshold LT)
+    var intSec = roundPace5(ltSec * 0.915);      // VO2max 인터벌
+    var easyFast = roundPace5(mpSec * 1.12);
+    var easySlow = Math.max(easyFast + 15, roundPace5(mpSec * 1.18));
+    var lsdFast = roundPace5(mpSec * 1.09);
+    var lsdSlow = Math.max(lsdFast + 15, roundPace5(mpSec * 1.15));
 
     return {
       rpSec: racePaceSec,
       mpSec: mpSec,
       ltSec: ltSec,
       intSec: intSec,
-      easySec: (easyFast + easySlow) / 2,
-      lsdSec: (lsdFast + lsdSlow) / 2,
+      easySec: roundPace5((easyFast + easySlow) / 2),
+      lsdSec: roundPace5((lsdFast + lsdSlow) / 2),
       rp: formatPace(racePaceSec),
       mp: formatPace(mpSec),
       lt: formatPace(ltSec),
@@ -962,7 +968,7 @@
 
   function makeGoalSignature(goal, stage, freq, mode, recentRace, focus) {
     var recSig = recentRace ? (recentRace.date + ':' + Math.round(recentRace.distanceKm) + ':' + recentRace.daysSince) : 'none';
-    return [focus || 'race', goal.id, goal.name, goal.date, goal.distKm, goal.targetTime, stage.id, freq, mode || 'single', recSig].join('|');
+    return ['v5s', focus || 'race', goal.id, goal.name, goal.date, goal.distKm, goal.targetTime, stage.id, freq, mode || 'single', recSig].join('|');
   }
 
   function buildDaySessions(role, plannedKm, paces, zones, stage, goal, trainingMode) {
@@ -1580,6 +1586,9 @@
     var tmpSessions = a.sessions;
     a.sessions = b.sessions;
     b.sessions = tmpSessions;
+    var tmpBackup = a.restBackup || null;
+    a.restBackup = b.restBackup || null;
+    b.restBackup = tmpBackup;
     syncDaySummaryFromSessions(a);
     syncDaySummaryFromSessions(b);
 
@@ -1589,6 +1598,71 @@
     }
     emitPlanUpdated('swap-days');
     toast('⇄ ' + DAY_NAMES[idxA] + '요일 ↔ ' + DAY_NAMES[idxB] + '요일 일정이 맞교환되었습니다');
+    render();
+  }
+
+  function recalcPlanTargetKm(plan) {
+    if (!plan || !Array.isArray(plan.days)) return;
+    var sum = 0;
+    for (var i = 0; i < plan.days.length; i++) {
+      syncDaySummaryFromSessions(plan.days[i]);
+      sum += Number(plan.days[i].distanceKm) || 0;
+    }
+    plan.targetKm = roundHalf(sum);
+  }
+
+  function toggleDayRest(dayIdx) {
+    var plan = ensureWeeklyPlan(false);
+    var day = plan.days[dayIdx];
+    if (!day) return;
+    syncDaySummaryFromSessions(day);
+    if (!plan.completedDates) plan.completedDates = {};
+
+    if (day.type === 'rest' && Array.isArray(day.restBackup) && day.restBackup.length > 0) {
+      // 휴식 전환 전 원래 훈련으로 복구
+      day.sessions = day.restBackup.map(function (s) { return Object.assign({}, s); });
+      delete day.restBackup;
+      syncDaySummaryFromSessions(day);
+      recalcPlanTargetKm(plan);
+      toast(DAY_NAMES[dayIdx] + '요일 원래 훈련(' + day.badge + ')으로 복구했어요!');
+    } else if (day.type !== 'rest') {
+      // 약속·피로 시 휴식으로 전환 (원래 세션 백업 보관)
+      var zones = computeHeartRateZones();
+      day.restBackup = day.sessions.map(function (s) {
+        return Object.assign({}, s, { completed: false, completedKm: 0, manualUnchecked: false });
+      });
+      day.sessions = [{
+        slot: 'single',
+        slotLabel: '휴식',
+        type: 'rest',
+        badge: '휴식 전환',
+        title: '오늘 하루 푹 쉬기 (휴식 전환)',
+        distanceKm: 0,
+        paceText: '휴식',
+        hrZone: 'Z1',
+        hrRange: hrText(zones, 'Z1'),
+        guide: {
+          warmup: '바쁜 일정이나 피로가 쌓였을 때 쉬는 것도 훌륭한 훈련입니다',
+          main: '오늘은 러닝 휴식! 10분 가벼운 스트레칭과 충분한 수분 섭취',
+          cooldown: '푹 자고 컨디션을 회복한 뒤 다음 훈련일에 가볍게 이어가세요'
+        },
+        completed: false,
+        completedKm: 0,
+        manualUnchecked: true
+      }];
+      delete plan.completedDates[day.date];
+      syncDaySummaryFromSessions(day);
+      recalcPlanTargetKm(plan);
+      toast(DAY_NAMES[dayIdx] + '요일을 휴식으로 전환했어요. 푹 쉬고 다음에 달려요!');
+    } else {
+      toast('이미 휴식일이에요! 다른 요일과 ⇄ 맞교환할 수 있어요.');
+      return;
+    }
+
+    if (window.RG && typeof window.RG.save === 'function') {
+      window.RG.save(true);
+    }
+    emitPlanUpdated('toggle-day-rest');
     render();
   }
 
@@ -1910,6 +1984,8 @@
       '.rg-wp-sess-meta { font-size: 11px; color: var(--rg-muted, #6B7280); margin-top: 2px; }',
       '.rg-wp-split-btn { height: 30px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--rg-border, #E5E7EB); background: #FFFFFF; color: var(--rg-muted, #4B5563); font-size: 10.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }',
       '.rg-wp-split-btn.is-double { border-color: rgba(252,76,2,0.35); background: rgba(252,76,2,0.08); color: #FC4C02; }',
+      '.rg-wp-split-btn.is-rest { border-color: rgba(100,116,139,0.32); background: rgba(100,116,139,0.08); color: #475569; }',
+      '.rg-wp-split-btn.is-restore { border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.1); color: #059669; }',
 
       /* 대회 준비 / 일상 즐런 모드 토글 */
       '.rg-wp-focus-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 15px; background: var(--rg-surface-2, #F3F4F6); border: 1px solid var(--rg-border, #E5E7EB); margin-bottom: 12px; }',
@@ -2064,9 +2140,14 @@
       '    </div>',
       '    <div class="rg-wp-home-actions">',
       '      <button type="button" class="rg-wp-btn rg-wp-btn-check ' + (todaySession.completed ? 'done' : '') + '" data-wp-action="toggle-complete" data-day-idx="' + todayIdx + '">',
-      '        ' + (todaySession.completed ? '✓ 완료됨' : '✓ 오늘 훈련 완료'),
+      '        ' + (todaySession.completed ? '✓ 완료됨' : (todaySession.type === 'rest' ? '✓ 휴식 완료' : '✓ 오늘 훈련 완료')),
       '      </button>',
-      '      <button type="button" class="rg-wp-btn rg-wp-btn-ghost" data-wp-action="toggle-home-guide">',
+      (todaySession.type !== 'rest' && !todaySession.completed)
+        ? '      <button type="button" class="rg-wp-btn rg-wp-btn-ghost" data-wp-action="toggle-day-rest" data-day-idx="' + todayIdx + '" style="white-space:nowrap;">휴식 전환</button>'
+        : (todaySession.type === 'rest' && Array.isArray(todaySession.restBackup) && todaySession.restBackup.length > 0
+            ? '      <button type="button" class="rg-wp-btn rg-wp-btn-ghost" data-wp-action="toggle-day-rest" data-day-idx="' + todayIdx + '" style="white-space:nowrap;color:#059669;">훈련 복구</button>'
+            : ''),
+      '      <button type="button" class="rg-wp-btn rg-wp-btn-ghost" data-wp-action="toggle-home-guide" style="white-space:nowrap;">',
       '        ' + (uiState.homeGuideOpen ? '접기 ▴' : '가이드 ▾'),
       '      </button>',
       '    </div>',
@@ -2476,6 +2557,8 @@
       var isSwapMode = uiState.swapSourceIdx !== null;
       var isDouble = day.sessions.length > 1;
       var canSplit = day.type !== 'rest' && day.type !== 'race';
+      var canRest = day.type !== 'rest' && day.type !== 'race';
+      var canRestore = day.type === 'rest' && Array.isArray(day.restBackup) && day.restBackup.length > 0;
 
       var cardCls = ['rg-wp-day-card'];
       if (isToday) cardCls.push('today');
@@ -2535,6 +2618,8 @@
         '      </div>',
         '    </div>',
         '    <div class="rg-wp-day-actions">',
+        canRest ? '      <button type="button" class="rg-wp-split-btn is-rest" data-wp-action="toggle-day-rest" data-day-idx="' + idx + '" title="약속·피로 시 휴식으로 전환">휴식</button>' : '',
+        canRestore ? '      <button type="button" class="rg-wp-split-btn is-restore" data-wp-action="toggle-day-rest" data-day-idx="' + idx + '" title="원래 훈련으로 복구">복구</button>' : '',
         canSplit ? '      <button type="button" class="rg-wp-split-btn ' + (isDouble ? 'is-double' : '') + '" data-wp-action="toggle-day-double" data-day-idx="' + idx + '" title="오전·오후 2부 전환">' + (isDouble ? '1회' : '+2부') + '</button>' : '',
         '      <button type="button" class="rg-wp-icon-btn ' + (isSwapSrc ? 'swap-active' : '') + '" data-wp-action="start-or-exec-swap" data-day-idx="' + idx + '" title="요일 맞교환">⇄</button>',
         !isDouble ? '      <button type="button" class="rg-wp-check-circle ' + (day.completed ? 'done' : '') + '" data-wp-action="toggle-complete" data-day-idx="' + idx + '" title="완료 체크">✓</button>' : '',
@@ -2735,6 +2820,11 @@
         case 'toggle-day-double':
           e.stopPropagation();
           toggleDayDoubleSplit(dayIdx);
+          break;
+
+        case 'toggle-day-rest':
+          e.stopPropagation();
+          toggleDayRest(dayIdx);
           break;
 
         case 'set-mode':
