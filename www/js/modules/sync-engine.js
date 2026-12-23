@@ -282,7 +282,9 @@
     }
     if (!durationSec) durationSec = Math.round(distance * 320);
 
-    const avgPaceSec = Math.round(Number(raw.avgPaceSec || (durationSec / distance)));
+    const avgPaceSec = raw.avgPaceSec
+      ? Math.round(Number(raw.avgPaceSec))
+      : Math.floor(durationSec / Math.max(0.1, distance) + 1e-4);
     const avgPaceStr = formatPace(avgPaceSec);
     const durationStr = formatDuration(durationSec);
     const avgHr = Number(raw.avgHr) > 30 ? Math.round(Number(raw.avgHr)) : 0;
@@ -367,7 +369,8 @@
       memo: raw.memo || '',
       splits,
       gpsTrack,
-      route: gpsTrack.map((p) => [p.lat, p.lng])
+      route: gpsTrack.map((p) => [p.lat, p.lng]),
+      hcDebug: raw.hcDebug || null
     };
   }
 
@@ -1542,13 +1545,26 @@
         const workouts = (RG && RG.state && Array.isArray(RG.state.workouts)) ? RG.state.workouts : [];
         const target = workouts.find((w) => w.id === data.workoutId || w.hcSessionId === data.hcSessionId);
         if (target) {
+          let nextDurationSec = target.durationSec || target.duration;
+          let nextAvgPaceSec = target.avgPaceSec;
+          const routeAct = Number(data.routeActiveDurationSec || 0);
+          const wasUnfilteredElapsed = !target.hcDebug || target.hcDebug.method === 'elapsed';
+          if (wasUnfilteredElapsed && routeAct >= 60 && routeAct < nextDurationSec - 10 && routeAct >= nextDurationSec * 0.15) {
+            nextDurationSec = Math.round(routeAct);
+            const rawDistKm = (target.hcDebug && Number(target.hcDebug.rawDistM) > 50)
+              ? (Number(target.hcDebug.rawDistM) / 1000)
+              : Number(target.distance || target.distanceKm || 1);
+            nextAvgPaceSec = Math.floor(nextDurationSec / Math.max(0.1, rawDistKm) + 1e-4);
+          }
           const nextSplits = Array.isArray(data.splits) && isSplitsComplete(data.splits, target.distance || target.distanceKm)
-            ? scaleSplitsToOfficial(data.splits, target.durationSec || target.duration, target.avgHr || 0, target.splits)
+            ? scaleSplitsToOfficial(data.splits, nextDurationSec, target.avgHr || 0, target.splits)
             : target.splits;
           const nextEle = (target.elevationGain > 0)
             ? target.elevationGain
             : (data.elevationGain != null ? data.elevationGain : target.elevationGain);
           const normalized = normalizeWorkout(Object.assign({}, target, {
+            durationSec: nextDurationSec,
+            avgPaceSec: nextAvgPaceSec,
             gpsTrack: data.gpsTrack,
             splits: nextSplits,
             elevationGain: nextEle,
@@ -2560,6 +2576,9 @@
                     기본 버전 복구
                   </button>
                 </div>
+                <button type="button" class="rg-btn rg-btn-ghost rg-btn-sm" data-rgsync-action="copy-hc-debug" style="height:36px;width:100%;font-size:12px;">
+                  최신 기록 삼성헬스 진단 정보 복사
+                </button>
                 ${otaStatus && otaStatus.lastResult ? `<p class="rg-section-sub">${escapeHtml(otaStatus.lastResult)}</p>` : ''}
                 <div>
                   <div class="rgsync-collapse-head" data-rgsync-action="toggle-ota-drawer">
@@ -2747,6 +2766,32 @@
             otaBannerData = null;
             renderOtaBanner();
             if (RG && RG.toast) RG.toast('초기 내장 버전 상태입니다');
+          }
+        } else if (action === 'copy-hc-debug') {
+          const RG = getRG();
+          const list = (RG && RG.state && Array.isArray(RG.state.workouts)) ? RG.state.workouts.slice(0, 3) : [];
+          const summary = list.map((w) => ({
+            date: w.date,
+            time: w.startTime,
+            dist: w.distance,
+            dur: w.durationText,
+            durSec: w.durationSec,
+            pace: w.avgPace,
+            hr: w.avgHr,
+            cad: w.cadence,
+            kcal: w.calories,
+            ele: w.elevationGain,
+            hcDebug: w.hcDebug || null
+          }));
+          const text = JSON.stringify(summary, null, 2);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(() => {
+              if (RG && RG.toast) RG.toast('최신 3건 삼성헬스 진단 정보를 복사했어요!');
+            }).catch(() => {
+              window.prompt('진단 정보를 복사해 주세요:', text);
+            });
+          } else {
+            window.prompt('진단 정보를 복사해 주세요:', text);
           }
         } else if (action === 'save-ota-url') {
           const urlEl = root.querySelector('#rgsync-ota-url');
