@@ -46,6 +46,7 @@ import com.runnergizer.app.bridge.HealthBridge
 import com.runnergizer.app.bridge.HealthConnectHelper
 import com.runnergizer.app.bridge.RaceAlertReceiver
 import com.runnergizer.app.bridge.ReelVideoEncoder
+import com.runnergizer.app.bridge.SamsungHealthExportParser
 import com.runnergizer.app.ota.OtaUpdateManager
 import com.runnergizer.app.widget.KkulrunWidgetProvider
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +78,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingSyncPlatform: String? = null
     private var pendingSyncDateYmd: String? = null
     private var pendingSyncYear: Int? = null
+    private var pendingExportYear: Int = 2026
     private var pendingRouteSessionId: String? = null
     private var pendingBackupJson: String? = null
     private var pendingMediaBytes: ByteArray? = null
@@ -99,6 +101,35 @@ class MainActivity : AppCompatActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
+
+    // 삼성헬스 [설정 -> 개인 데이터 다운로드] 폴더 선택 (2026년 전체 기록 + 실제 GPS 경로 1회 일괄 불러오기!)
+    private val samsungExportFolderLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri: Uri? ->
+        if (treeUri == null) {
+            val cancelJson = JSONObject().apply {
+                put("ok", false)
+                put("cancelled", true)
+                put("year", pendingExportYear)
+            }.toString()
+            dispatchJsCallbackWhenReady("window.onRunnergizerYearlyRunsLoaded", cancelJson, retriesLeft = 10)
+            return@registerForActivityResult
+        }
+        try {
+            contentResolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: Exception) {}
+        val year = pendingExportYear
+        Toast.makeText(this, "📂 삼성헬스 ${year}년 전체 기록과 GPS 경로를 분석하고 있어요...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val resultJson = withContext(Dispatchers.IO) {
+                SamsungHealthExportParser.parseExportFolderToYearlyJson(contentResolver, treeUri, year)
+            }
+            dispatchJsCallbackWhenReady("window.onRunnergizerYearlyRunsLoaded", resultJson, retriesLeft = 15)
+        }
+    }
 
     // 삼성헬스 GPX 폴더 1회 연결 (이후 기록 동기화 시 폴더 내 GPX 자동 스캔·병합!)
     private val gpxFolderPickerLauncher = registerForActivityResult(
@@ -772,6 +803,15 @@ class MainActivity : AppCompatActivity() {
             gpxFolderPickerLauncher.launch(null)
         } catch (e: Exception) {
             Toast.makeText(this, "폴더 선택 창을 열지 못했어요: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun launchSamsungExportFolderPicker(year: Int) {
+        pendingExportYear = if (year in 2020..2035) year else 2026
+        try {
+            samsungExportFolderLauncher.launch(null)
+        } catch (e: Exception) {
+            Toast.makeText(this, "삼성헬스 폴더 선택 창을 열지 못했어요: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 

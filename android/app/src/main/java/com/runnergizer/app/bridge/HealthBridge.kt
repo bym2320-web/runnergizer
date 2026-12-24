@@ -179,6 +179,14 @@ class HealthBridge(
     }
 
     @JavascriptInterface
+    fun pickSamsungExportFolder(year: Int) {
+        val safeYear = if (year in 2020..2035) year else 2026
+        activity.runOnUiThread {
+            activity.launchSamsungExportFolderPicker(safeYear)
+        }
+    }
+
+    @JavascriptInterface
     fun hasGpxFolder(): Boolean = activity.hasSavedGpxFolder()
 
     @JavascriptInterface

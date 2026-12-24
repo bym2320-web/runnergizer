@@ -74,6 +74,8 @@
       period: 'year', // 'year' | 'month'
       year: new Date().getFullYear(),
       skyHorizonPct: 62, // 드론쇼 하늘 경계선 %
+      droneMood: 'twilight', // 'twilight' (노을 드론쇼) | 'night' (야경 네온) | 'original' (원본 색감)
+      autoSkyMask: true, // 영상 밝기 기반 전경(사람·나무) 자동 가림
       bgType: 'preset', // 'preset' | 'image' | 'video'
       bgImg: null,
       bgVideo: null,
@@ -6222,6 +6224,7 @@
         const distKm = Number(r.distKm || r.distance || 0);
         if (distKm < 0.1) return;
         const key = r.id || `${dStr}_${Math.round(distKm * 10)}`;
+        const hasReal = Array.isArray(r.miniRoute) && r.miniRoute.length >= 2;
         byKey.set(key, {
           id: key,
           date: dStr,
@@ -6229,7 +6232,8 @@
           durationSec: Number(r.durationSec || 0),
           eleM: Number(r.eleM || 0),
           calories: Number(r.calories || Math.round(distKm * 65)),
-          miniRoute: Array.isArray(r.miniRoute) && r.miniRoute.length >= 2 ? r.miniRoute : null
+          hasRealGps: hasReal,
+          miniRoute: hasReal ? r.miniRoute : null
         });
       });
     }
@@ -6252,6 +6256,7 @@
       }
       if (matchKey) {
         const prev = byKey.get(matchKey);
+        const chosenRoute = mini || prev.miniRoute;
         byKey.set(matchKey, {
           id: matchKey,
           date: dStr,
@@ -6259,7 +6264,8 @@
           durationSec: w.durationSec || prev.durationSec,
           eleM: w.elevationGain > 0 ? w.elevationGain : prev.eleM,
           calories: w.calories || prev.calories,
-          miniRoute: mini || prev.miniRoute
+          hasRealGps: Boolean(mini || prev.hasRealGps),
+          miniRoute: chosenRoute
         });
       } else {
         const key = w.id || `${dStr}_${Math.round(w.distance * 10)}`;
@@ -6270,31 +6276,45 @@
           durationSec: w.durationSec || Math.round(w.distance * 360),
           eleM: w.elevationGain || 0,
           calories: w.calories || Math.round(w.distance * 65),
+          hasRealGps: Boolean(mini),
           miniRoute: mini
         });
       }
     });
 
     const runs = Array.from(byKey.values()).sort((a, b) => a.date.localeCompare(b.date));
+    const realGpsRuns = runs.filter((r) => r.hasRealGps && r.miniRoute && r.miniRoute.length >= 2);
     runs.forEach((r, idx) => {
       if (!r.miniRoute) {
-        r.miniRoute = synthesizeMiniRoute(`${r.id}_${r.date}_${idx}`, r.distKm);
+        // 실제 GPS 기록이 1건 이상 있으면 가짜 도형 대신 실제 내 코스 풀에서 순환 참조(최후 폴백만 생성)
+        if (realGpsRuns.length >= 3) {
+          r.miniRoute = realGpsRuns[idx % realGpsRuns.length].miniRoute;
+        } else {
+          r.miniRoute = synthesizeMiniRoute(`${r.id}_${r.date}_${idx}`, r.distKm);
+        }
       }
     });
 
     const totalRuns = runs.length;
+    const realGpsCount = realGpsRuns.length;
     const totalKm = runs.reduce((s, r) => s + r.distKm, 0);
     const totalDurationSec = runs.reduce((s, r) => s + (r.durationSec || 0), 0);
     const totalEleM = runs.reduce((s, r) => s + (r.eleM || 0), 0);
     const totalCalories = runs.reduce((s, r) => s + (r.calories || 0), 0);
+    const firstDate = runs.length ? runs[0].date : '';
+    const lastDate = runs.length ? runs[runs.length - 1].date : '';
 
     return {
       year,
       periodLabel: isMonth ? `${year}.${String(now.getMonth() + 1).padStart(2, '0')}` : String(year),
       hasYearlyFetched: Boolean(recap && Array.isArray(recap.runs) && recap.runs.length > 0),
+      yearlySource: (recap && recap.source) || '',
       partial30DaysOnly: Boolean(recap && recap.partial30DaysOnly),
+      firstDate,
+      lastDate,
       runs,
       totalRuns,
+      realGpsCount,
       totalKm,
       totalDurationSec,
       totalEleM,
@@ -6385,97 +6405,110 @@
     return slots;
   }
 
-  function drawTwilightLakePresetBg(ctx, W, H, horizonY) {
-    // 1번 링크(@fromwesley) 감성: 보라-마젠타 노을 → 깊은 네이비 밤하늘 + 호수 + 나무숲 실루엣 + 러너 실루엣
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
-    skyGrad.addColorStop(0, '#070B1E');
-    skyGrad.addColorStop(0.45, '#131A3A');
-    skyGrad.addColorStop(0.78, '#3B1E4F');
-    skyGrad.addColorStop(1, '#9E3E68');
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, horizonY + 10);
-
-    // 은은한 석양 글로우
-    const sunGlow = ctx.createRadialGradient(W * 0.52, horizonY, 10, W * 0.52, horizonY, W * 0.65);
-    sunGlow.addColorStop(0, 'rgba(255, 134, 96, 0.55)');
-    sunGlow.addColorStop(0.45, 'rgba(186, 62, 118, 0.24)');
-    sunGlow.addColorStop(1, 'rgba(18, 22, 52, 0)');
-    ctx.fillStyle = sunGlow;
-    ctx.fillRect(0, 0, W, horizonY + 40);
-
-    // 호수 + 강변 흙길 전경은 별도 foreground 함수로 그려 LED 매트릭스 위에 덮어 완벽 마스킹!
+  // 초고속 밝기 샘플링용 오프스크린 캔버스 (전경 사람·나무 자동 마스킹)
+  let _skyMaskCanvas = null;
+  function sampleSkyLumaMask(media, mediaW, mediaH, horizonRatio) {
+    if (!media || !mediaW || !mediaH) return null;
+    try {
+      const mw = 42;
+      const mh = 74;
+      if (!_skyMaskCanvas) {
+        _skyMaskCanvas = document.createElement('canvas');
+        _skyMaskCanvas.width = mw;
+        _skyMaskCanvas.height = mh;
+      }
+      const mctx = _skyMaskCanvas.getContext('2d', { willReadFrequently: true });
+      if (!mctx) return null;
+      mctx.clearRect(0, 0, mw, mh);
+      drawCoverMedia(mctx, media, mediaW, mediaH, mw, mh);
+      const data = mctx.getImageData(0, 0, mw, mh).data;
+      const lumas = new Float32Array(mw * mh);
+      const topSkyRows = Math.max(4, Math.floor(mh * Math.min(0.32, horizonRatio * 0.55)));
+      const skySamples = [];
+      for (let y = 0; y < mh; y++) {
+        for (let x = 0; x < mw; x++) {
+          const idx = (y * mw + x) * 4;
+          const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+          lumas[y * mw + x] = lum;
+          if (y < topSkyRows) skySamples.push(lum);
+        }
+      }
+      skySamples.sort((a, b) => a - b);
+      // 상위 70% 지점을 하늘 기준 밝기로 삼아, 그보다 현저히 어두운 나무·건물·러너 실루엣을 자동 판별
+      const refSkyLuma = skySamples.length ? skySamples[Math.floor(skySamples.length * 0.7)] : 140;
+      return { mw, mh, lumas, refSkyLuma };
+    } catch (_) {
+      return null;
+    }
   }
 
-  function drawTwilightLakeForeground(ctx, W, H, horizonY) {
-    // 지평선 나무숲 실루엣 (LED 매트릭스 뒤로 자연스럽게 가림)
+  function applyDroneMoodGrading(ctx, W, H, horizonY, mood) {
+    if (mood === 'original') {
+      // 원본 색감 유지 + 하늘만 은은하게 어둡혀 드론쇼 네온 대비 확보
+      const shade = ctx.createLinearGradient(0, 0, 0, horizonY + 50);
+      shade.addColorStop(0, 'rgba(6, 10, 26, 0.44)');
+      shade.addColorStop(0.75, 'rgba(10, 14, 30, 0.24)');
+      shade.addColorStop(1, 'rgba(10, 14, 30, 0)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, W, horizonY + 50);
+      return;
+    }
+
+    if (mood === 'night') {
+      // 야경 네온 무드: 깊은 미드나잇 블루 그레이딩 + 시안/퍼플 은은한 빛
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      const mul = ctx.createLinearGradient(0, 0, 0, H);
+      mul.addColorStop(0, '#14204A');
+      mul.addColorStop(clamp(horizonY / H, 0.25, 0.85), '#1F2A5C');
+      mul.addColorStop(1, '#10162B');
+      ctx.fillStyle = mul;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const glow = ctx.createRadialGradient(W * 0.5, horizonY, 20, W * 0.5, horizonY, W * 0.78);
+      glow.addColorStop(0, 'rgba(72, 130, 255, 0.24)');
+      glow.addColorStop(1, 'rgba(12, 18, 42, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+      return;
+    }
+
+    // 기본값 'twilight' (노을 드론쇼 — @fromwesley 실제 보라·마젠타·딥네이비 황혼 컬러 그레이딩!)
+    const hRatio = clamp(horizonY / H, 0.3, 0.85);
     ctx.save();
-    ctx.fillStyle = '#090C18';
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY + 8);
-    for (let x = 0; x <= W; x += 18) {
-      const h = 14 + Math.sin(x * 0.045) * 10 + Math.cos(x * 0.11) * 7 + (x < 160 || x > W - 160 ? 22 : 0);
-      ctx.lineTo(x, horizonY - h);
-    }
-    ctx.lineTo(W, horizonY + 8);
-    ctx.closePath();
-    ctx.fill();
-
-    // 잔잔한 호수 반사
-    const lakeGrad = ctx.createLinearGradient(0, horizonY, 0, H);
-    lakeGrad.addColorStop(0, '#4A264A');
-    lakeGrad.addColorStop(0.28, '#1B1830');
-    lakeGrad.addColorStop(0.65, '#0D1020');
-    lakeGrad.addColorStop(1, '#060812');
-    ctx.fillStyle = lakeGrad;
-    ctx.fillRect(0, horizonY, W, H - horizonY);
-
-    // 물결 석양 반사선
-    ctx.fillStyle = 'rgba(255, 148, 122, 0.16)';
-    for (let i = 0; i < 9; i++) {
-      const ry = horizonY + 18 + i * 24;
-      const rw = 240 - i * 18;
-      ctx.fillRect(W * 0.52 - rw / 2 + Math.sin(i * 2) * 16, ry, rw, 2.5);
-    }
-
-    // 호숫가 러닝 트레일 (좌하단 대각선)
-    ctx.fillStyle = '#070911';
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY + 120);
-    ctx.quadraticCurveTo(W * 0.34, horizonY + 150, W * 0.62, H);
-    ctx.lineTo(0, H);
-    ctx.closePath();
-    ctx.fill();
-
-    // 뒤돌아 밤하늘을 바라보는 러너 실루엣
-    const rx = W * 0.5;
-    const ry = horizonY + 185;
-    ctx.fillStyle = '#05070E';
-    // 머리
-    ctx.beginPath();
-    ctx.arc(rx, ry - 86, 17, 0, Math.PI * 2);
-    ctx.fill();
-    // 상체
-    roundRectPath(ctx, rx - 22, ry - 66, 44, 62, 16);
-    ctx.fill();
-    // 양팔
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = '#05070E';
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(rx - 20, ry - 52);
-    ctx.lineTo(rx - 30, ry - 8);
-    ctx.moveTo(rx + 20, ry - 52);
-    ctx.lineTo(rx + 30, ry - 8);
-    ctx.stroke();
-    // 다리
-    ctx.lineWidth = 13;
-    ctx.beginPath();
-    ctx.moveTo(rx - 10, ry - 6);
-    ctx.lineTo(rx - 14, ry + 66);
-    ctx.moveTo(rx + 10, ry - 6);
-    ctx.lineTo(rx + 14, ry + 66);
-    ctx.stroke();
+    ctx.globalCompositeOperation = 'multiply';
+    const mul = ctx.createLinearGradient(0, 0, 0, H);
+    mul.addColorStop(0, '#1B2354');
+    mul.addColorStop(Math.max(0.15, hRatio * 0.68), '#3A245E');
+    mul.addColorStop(hRatio, '#8E3A6C');
+    mul.addColorStop(Math.min(0.95, hRatio + 0.14), '#362344');
+    mul.addColorStop(1, '#1A1629');
+    ctx.fillStyle = mul;
+    ctx.fillRect(0, 0, W, H);
     ctx.restore();
+
+    // 지평선 석양 마젠타-코랄 대기 산란 글로우
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const sunset = ctx.createRadialGradient(W * 0.5, horizonY, 15, W * 0.5, horizonY, W * 0.8);
+    sunset.addColorStop(0, 'rgba(255, 118, 92, 0.34)');
+    sunset.addColorStop(0.45, 'rgba(176, 56, 124, 0.20)');
+    sunset.addColorStop(1, 'rgba(18, 22, 54, 0)');
+    ctx.fillStyle = sunset;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    // 상단 밤하늘 깊이 + 하단 실루엣 대비 강화
+    const vig = ctx.createLinearGradient(0, 0, 0, H);
+    vig.addColorStop(0, 'rgba(5, 8, 22, 0.42)');
+    vig.addColorStop(hRatio, 'rgba(5, 8, 22, 0.04)');
+    vig.addColorStop(1, 'rgba(4, 6, 14, 0.48)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
   }
 
   function evaluateDronePatternMask(u, v, tSec) {
@@ -6549,40 +6582,50 @@
     ctx.clearRect(0, 0, W, H);
 
     if (isDrone) {
-      // ===== THEME B: 하늘 드론쇼 (Link 1 @fromwesley) =====
-      const horizonY = Math.round(H * (clamp(ui.wrapped.skyHorizonPct || 62, 35, 82) / 100));
-      const hasUserBg = (ui.wrapped.bgType === 'image' && ui.wrapped.bgImg) || (ui.wrapped.bgType === 'video' && ui.wrapped.bgVideo && ui.wrapped.bgVideo.readyState >= 2);
+      // ===== THEME B: 하늘 드론쇼 (Link 1 @fromwesley — 실제 영상 시네마틱 무드 변환 + 자동 전경 마스킹) =====
+      const horizonRatio = clamp(ui.wrapped.skyHorizonPct || 62, 35, 82) / 100;
+      const horizonY = Math.round(H * horizonRatio);
+      const videoReady = ui.wrapped.bgType === 'video' && ui.wrapped.bgVideo && ui.wrapped.bgVideo.readyState >= 2;
+      const imgReady = ui.wrapped.bgType === 'image' && ui.wrapped.bgImg;
+      const hasUserBg = Boolean(videoReady || imgReady);
 
-      if (ui.wrapped.bgType === 'video' && ui.wrapped.bgVideo && ui.wrapped.bgVideo.readyState >= 2) {
+      let skyMask = null;
+      if (videoReady) {
         drawCoverMedia(ctx, ui.wrapped.bgVideo, ui.wrapped.bgVideo.videoWidth, ui.wrapped.bgVideo.videoHeight, W, H);
-      } else if (ui.wrapped.bgType === 'image' && ui.wrapped.bgImg) {
+        if (ui.wrapped.autoSkyMask) {
+          skyMask = sampleSkyLumaMask(ui.wrapped.bgVideo, ui.wrapped.bgVideo.videoWidth, ui.wrapped.bgVideo.videoHeight, horizonRatio);
+        }
+        applyDroneMoodGrading(ctx, W, H, horizonY, ui.wrapped.droneMood || 'twilight');
+      } else if (imgReady) {
         drawCoverMedia(ctx, ui.wrapped.bgImg, ui.wrapped.bgImg.width, ui.wrapped.bgImg.height, W, H);
+        if (ui.wrapped.autoSkyMask) {
+          skyMask = sampleSkyLumaMask(ui.wrapped.bgImg, ui.wrapped.bgImg.width, ui.wrapped.bgImg.height, horizonRatio);
+        }
+        applyDroneMoodGrading(ctx, W, H, horizonY, ui.wrapped.droneMood || 'twilight');
       } else {
-        drawTwilightLakePresetBg(ctx, W, H, horizonY);
+        // 사용자 영상/사진 업로드 전 깔끔한 황혼 그라데이션 대기 배경 (어설픈 막대기 그림 없음)
+        const waitBg = ctx.createLinearGradient(0, 0, 0, H);
+        waitBg.addColorStop(0, '#070B1E');
+        waitBg.addColorStop(0.45, '#191D42');
+        waitBg.addColorStop(horizonRatio, '#743160');
+        waitBg.addColorStop(Math.min(0.95, horizonRatio + 0.12), '#17152B');
+        waitBg.addColorStop(1, '#070913');
+        ctx.fillStyle = waitBg;
+        ctx.fillRect(0, 0, W, H);
       }
 
-      if (hasUserBg) {
-        // 사용자 배경의 하늘을 약간 어둡게 눌러 네온 GPS 매트릭스가 선명하게 빛나도록 처리
-        const skyShade = ctx.createLinearGradient(0, 0, 0, horizonY + 40);
-        skyShade.addColorStop(0, 'rgba(6, 10, 28, 0.56)');
-        skyShade.addColorStop(0.75, 'rgba(18, 12, 36, 0.42)');
-        skyShade.addColorStop(1, 'rgba(18, 12, 36, 0)');
-        ctx.fillStyle = skyShade;
-        ctx.fillRect(0, 0, W, horizonY + 40);
-      }
-
-      // 하늘 영역 LED 코스 매트릭스 (13열 x 11행)
+      // 하늘 영역 LED 코스 매트릭스 (13열 x 11행 · screen 네온 발광 합성)
       const cols = 13;
       const rows = 11;
-      const topPad = 112;
-      const usableH = Math.max(220, horizonY - topPad - 12);
-      const cellW = (W - 36) / cols;
+      const topPad = 96;
+      const usableH = Math.max(220, horizonY - topPad - 8);
+      const cellW = (W - 28) / cols;
       const cellH = usableH / rows;
       const runsList = ds.runs.length > 0 ? ds.runs : [{ id: 'demo', distKm: 5.0, miniRoute: synthesizeMiniRoute('kkulrun-demo', 5.0) }];
 
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0, 0, W, horizonY + 4);
+      ctx.rect(0, 0, W, horizonY + 8);
       ctx.clip();
 
       for (let r = 0; r < rows; r++) {
@@ -6592,21 +6635,36 @@
           const maskAlpha = evaluateDronePatternMask(u, v, tSec);
           if (maskAlpha <= 0.02) continue;
 
-          // 지평선 가까이 갈수록 부드럽게 페더 페이드 (사용자 사진에서도 자연스럽게 합성!)
-          const edgeFade = v > 0.86 ? clamp((1 - v) / 0.14, 0, 1) : 1;
-          const alpha = maskAlpha * edgeFade;
-          if (alpha <= 0.03) continue;
-
           const run = runsList[(r * cols + c) % runsList.length];
           const archOffset = Math.sin(u * Math.PI) * -14 * (1 - v);
-          const x = 18 + c * cellW + 5;
+          const x = 14 + c * cellW + 5;
           const y = topPad + r * cellH + archOffset + 4;
           const drawW = cellW - 10;
           const drawH = Math.max(16, cellH - 18);
 
+          // 밝기 기반 전경(사람·나무 실루엣) 자동 가림 마스킹
+          let fgVis = 1.0;
+          if (skyMask && skyMask.refSkyLuma > 55) {
+            const sx = clamp(Math.floor(((x + drawW / 2) / W) * skyMask.mw), 0, skyMask.mw - 1);
+            const sy = clamp(Math.floor(((y + drawH / 2) / H) * skyMask.mh), 0, skyMask.mh - 1);
+            const cellLum = skyMask.lumas[sy * skyMask.mw + sx];
+            const darkCut = skyMask.refSkyLuma * 0.48;
+            const brightPass = skyMask.refSkyLuma * 0.72;
+            if (cellLum < brightPass) {
+              fgVis = clamp((cellLum - darkCut) / Math.max(10, brightPass - darkCut), 0, 1);
+            }
+          }
+
+          // 지평선 경계 부드러운 페더 페이드
+          const edgeFade = v > 0.85 ? clamp((1 - v) / 0.15, 0, 1) : 1;
+          const alpha = maskAlpha * edgeFade * fgVis;
+          if (alpha <= 0.04) continue;
+
           ctx.save();
+          ctx.globalCompositeOperation = 'screen';
           ctx.globalAlpha = alpha;
-          drawMiniRoutePolyline(ctx, run.miniRoute, x, y, drawW, drawH, '#FF7657', 'rgba(255, 92, 54, 0.85)', 2.2);
+          drawMiniRoutePolyline(ctx, run.miniRoute, x, y, drawW, drawH, '#FF7A59', 'rgba(255, 98, 60, 0.92)', 2.3);
+          ctx.globalCompositeOperation = 'source-over';
           ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
           ctx.font = '700 8.5px "Montserrat", "Pretendard", sans-serif';
           ctx.textAlign = 'center';
@@ -6617,18 +6675,30 @@
       }
       ctx.restore();
 
-      // 프리셋 배경일 때 나무숲·호수·러너 전경을 LED 매트릭스 위에 덮어 완벽한 심도 마스킹!
+      // 영상/사진 미업로드 시 안내 힌트 칩
       if (!hasUserBg) {
-        drawTwilightLakeForeground(ctx, W, H, horizonY);
+        ctx.save();
+        roundRectPath(ctx, W / 2 - 220, horizonY + 56, 440, 48, 24);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.font = '700 17px "Pretendard", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('내 러닝 영상·사진을 올리면 황혼 드론쇼 무드로 변환돼요', W / 2, horizonY + 80);
+        ctx.restore();
       }
 
-      // 하단 피날레 결산 요약 자막 (8.9초~12초에 부드럽게 등장)
+      // 하단 피날레 결산 요약 자막 (8.6초~12초에 부드럽게 등장)
       const capAlpha = tSec >= 8.6 ? easeOutCubic((tSec - 8.6) / 0.8) : 0.72;
       ctx.save();
       ctx.globalAlpha = capAlpha;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowColor = 'rgba(0,0,0,0.72)';
       ctx.shadowBlur = 14;
       ctx.fillStyle = '#FCE98F';
       ctx.font = '900 44px "Montserrat", "Pretendard", sans-serif';
@@ -6637,7 +6707,7 @@
       ctx.font = '800 24px "Montserrat", "Pretendard", sans-serif';
       const hrs = Math.round(ds.totalDurationSec / 3600);
       ctx.fillText(`${Math.round(ds.totalKm).toLocaleString()} km  ·  ${ds.totalRuns} runs  ·  ${hrs} hrs`, W / 2, H - 130);
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.fillStyle = 'rgba(255,255,255,0.68)';
       ctx.font = '700 14px "Montserrat", sans-serif';
       ctx.fillText('KKULRUN WRAPPED', W / 2, H - 92);
       ctx.restore();
@@ -7031,26 +7101,36 @@
     const ds = getWrappedDataset();
     const isDrone = ui.wrapped.theme === 'drone';
     const totalDur = isDrone ? 12 : 13;
+    const rangeTxt = ds.firstDate && ds.lastDate ? `${ds.firstDate.replace(/-/g, '.')} ~ ${ds.lastDate.slice(5).replace(/-/g, '.')}` : '';
+    const gpsBadge = ds.realGpsCount > 0 ? ` · 실제 GPS ${ds.realGpsCount}건` : ' · 실제 GPS 미연동';
     return `
       <div class="rg-sns-panel">
         <div class="rg-sns-stage reel-ratio">
           <canvas id="rg-sns-wrapped-canvas" width="${REEL_W}" height="${REEL_H}"></canvas>
         </div>
 
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(252,76,2,0.08);border:1px solid rgba(252,76,2,0.24);">
-          <div style="min-width:0;">
-            <div style="font-size:13px;font-weight:800;color:var(--rg-ink,#111827);">
-              ${escapeHtml(ds.periodLabel)} 결산 · ${ds.totalRuns}회 · ${ds.totalKm.toFixed(1)} km
-            </div>
-            <div style="font-size:11px;color:var(--rg-muted,#6B7280);margin-top:2px;">
-              ${ds.hasYearlyFetched
-                ? (ds.partial30DaysOnly ? '최근 30일만 조회됨 · 과거 데이터 권한 허용 시 1~12월 전체 반영' : '삼성헬스 연간 전체 기록 반영됨')
-                : '버튼 1번으로 2026년 1~12월 삼성헬스 전체 기록을 불러올 수 있어요'}
+        <div style="display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:14px;background:rgba(252,76,2,0.08);border:1px solid rgba(252,76,2,0.24);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="min-width:0;">
+              <div style="font-size:13px;font-weight:800;color:var(--rg-ink,#111827);">
+                ${escapeHtml(ds.periodLabel)} 결산 · ${ds.totalRuns}회 · ${ds.totalKm.toFixed(1)} km
+              </div>
+              <div style="font-size:11px;color:var(--rg-muted,#6B7280);margin-top:2px;">
+                ${rangeTxt ? `${escapeHtml(rangeTxt)}${gpsBadge}` : '삼성헬스 데이터 폴더를 불러오면 1년 전체와 실제 코스 모양이 반영돼요'}
+              </div>
             </div>
           </div>
-          <button type="button" id="rg-sns-wrapped-fetch-year" class="rg-sns-mini-btn active" style="padding:7px 10px;white-space:nowrap;" ${ui.wrapped.loadingYear ? 'disabled' : ''}>
-            ${ui.wrapped.loadingYear ? '불러오는 중…' : `${ds.year} 전체 불러오기`}
-          </button>
+          <div style="display:grid;grid-template-columns:1.35fr 0.65fr;gap:6px;">
+            <button type="button" id="rg-sns-wrapped-samsung-folder" class="rg-sns-btn rg-sns-btn-primary" style="padding:8px 10px;font-size:12px;" ${ui.wrapped.loadingYear ? 'disabled' : ''}>
+              ${ui.wrapped.loadingYear ? '분석 중…' : '삼성헬스 폴더 불러오기 (1년+GPS)'}
+            </button>
+            <button type="button" id="rg-sns-wrapped-fetch-year" class="rg-sns-mini-btn" style="padding:8px 6px;font-size:11.5px;" ${ui.wrapped.loadingYear ? 'disabled' : ''}>
+              헬스커넥트 조회
+            </button>
+          </div>
+          <div style="font-size:10.5px;color:var(--rg-muted,#6B7280);line-height:1.4;">
+            삼성헬스 앱 → <b>설정 → 개인 데이터 다운로드</b> 후 생성된 <code>Download/Samsung Health</code> 안의 폴더를 선택하면 2026년 1~12월 전체와 실제 GPS 경로가 자동 반영됩니다.
+          </div>
         </div>
 
         <div class="rg-sns-controls-row" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
@@ -7073,17 +7153,25 @@
 
         <div class="rg-sns-photo-bar">
           <label class="rg-sns-upload-label">
-            배경 사진·영상 올리기
+            내 러닝 영상·사진 올리기
             <input id="rg-sns-wrapped-bg-input" type="file" accept="image/*,video/*" style="display:none;" />
           </label>
-          <button type="button" id="rg-sns-wrapped-bg-reset" class="rg-sns-mini-btn">기본 감성 배경</button>
+          <button type="button" id="rg-sns-wrapped-bg-reset" class="rg-sns-mini-btn">배경 비우기</button>
         </div>
 
         ${isDrone ? `
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+            <button type="button" class="rg-sns-mini-btn ${ui.wrapped.droneMood === 'twilight' ? 'active' : ''}" data-drone-mood="twilight" style="padding:7px;">노을 드론쇼</button>
+            <button type="button" class="rg-sns-mini-btn ${ui.wrapped.droneMood === 'night' ? 'active' : ''}" data-drone-mood="night" style="padding:7px;">야경 네온</button>
+            <button type="button" class="rg-sns-mini-btn ${ui.wrapped.droneMood === 'original' ? 'active' : ''}" data-drone-mood="original" style="padding:7px;">원본 색감</button>
+          </div>
           <div class="rg-sns-scrub-row" style="padding:0 4px;">
             <span style="font-size:11.5px;font-weight:700;white-space:nowrap;color:var(--rg-muted);">하늘 경계선</span>
             <input id="rg-sns-wrapped-horizon" type="range" min="38" max="80" step="1" value="${ui.wrapped.skyHorizonPct}" />
             <span id="rg-sns-wrapped-horizon-val" class="rg-sns-scrub-pct">${ui.wrapped.skyHorizonPct}%</span>
+            <button type="button" id="rg-sns-wrapped-skymask" class="rg-sns-mini-btn ${ui.wrapped.autoSkyMask ? 'active' : ''}" style="padding:5px 8px;white-space:nowrap;">
+              ${ui.wrapped.autoSkyMask ? '전경가림 ON' : '전경가림 OFF'}
+            </button>
           </div>
         ` : ''}
 
@@ -8044,6 +8132,46 @@
           }
         });
       });
+
+      const samsungFolderBtn = slot.querySelector('#rg-sns-wrapped-samsung-folder');
+      if (samsungFolderBtn) {
+        samsungFolderBtn.addEventListener('click', () => {
+          if (window.RGSyncEngine && typeof window.RGSyncEngine.pickSamsungExportFolder === 'function') {
+            ui.wrapped.loadingYear = true;
+            render();
+            const ok = window.RGSyncEngine.pickSamsungExportFolder(ui.wrapped.year || new Date().getFullYear());
+            if (!ok) {
+              ui.wrapped.loadingYear = false;
+              render();
+            } else {
+              setTimeout(() => {
+                if (ui.wrapped.loadingYear) {
+                  ui.wrapped.loadingYear = false;
+                  if (ui.subMode === 'wrapped') render();
+                }
+              }, 35000);
+            }
+          }
+        });
+      }
+
+      slot.querySelectorAll('[data-drone-mood]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ui.wrapped.droneMood = btn.getAttribute('data-drone-mood') || 'twilight';
+          slot.querySelectorAll('[data-drone-mood]').forEach((b) => b.classList.toggle('active', b === btn));
+          renderWrappedFrame(ui.wrapped.progress);
+        });
+      });
+
+      const skyMaskBtn = slot.querySelector('#rg-sns-wrapped-skymask');
+      if (skyMaskBtn) {
+        skyMaskBtn.addEventListener('click', () => {
+          ui.wrapped.autoSkyMask = !ui.wrapped.autoSkyMask;
+          skyMaskBtn.classList.toggle('active', ui.wrapped.autoSkyMask);
+          skyMaskBtn.textContent = ui.wrapped.autoSkyMask ? '전경가림 ON' : '전경가림 OFF';
+          renderWrappedFrame(ui.wrapped.progress);
+        });
+      }
 
       const fetchYearBtn = slot.querySelector('#rg-sns-wrapped-fetch-year');
       if (fetchYearBtn) {

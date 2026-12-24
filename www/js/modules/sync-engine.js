@@ -704,6 +704,18 @@
     return false;
   }
 
+  function pickSamsungExportFolder(year) {
+    const bridge = getNativeBridge();
+    const RG = getRG();
+    const y = Number(year) || new Date().getFullYear();
+    if (bridge && typeof bridge.pickSamsungExportFolder === 'function') {
+      bridge.pickSamsungExportFolder(y);
+      return true;
+    }
+    if (RG && RG.toast) RG.toast('안드로이드 앱에서 삼성헬스 데이터 폴더(Download/Samsung Health)를 바로 선택할 수 있어요!');
+    return false;
+  }
+
   function commitSyncedWorkout(rawWorkout, askShoe) {
     const res = upsertSyncedWorkouts([rawWorkout], askShoe !== false);
     const RG = getRG();
@@ -1646,9 +1658,11 @@
           }
           RG.state.yearlyRecap[y] = {
             year: Number(y),
+            source: data.source || 'hc',
             fetchedAt: new Date().toISOString(),
             partial30DaysOnly: Boolean(data.partial30DaysOnly),
             totalRuns: Number(data.totalRuns || data.runs.length),
+            realGpsCount: Number(data.realGpsCount || 0),
             totalKm: Number(data.totalKm || 0),
             totalDurationSec: Number(data.totalDurationSec || 0),
             totalElevationM: Number(data.totalElevationM || 0),
@@ -1659,8 +1673,9 @@
         }
         window.dispatchEvent(new CustomEvent('rg:yearly-recap-loaded', { detail: data }));
         if (RG && RG.toast) {
-          const note = data.partial30DaysOnly ? ' (최근 30일만 조회됨 · 과거 데이터 권한 허용 필요)' : '';
-          RG.toast(`${y}년 러닝 ${data.totalRuns}건 · 총 ${Number(data.totalKm || 0).toFixed(1)}km 불러오기 완료!${note}`);
+          const gpsNote = data.realGpsCount > 0 ? ` · 실제 GPS ${data.realGpsCount}건` : '';
+          const note = data.partial30DaysOnly ? ' (최근 30일만 조회됨)' : '';
+          RG.toast(`${y}년 러닝 ${data.totalRuns}건 · 총 ${Number(data.totalKm || 0).toFixed(1)}km${gpsNote} 불러오기 완료!${note}`);
         }
         return;
       }
@@ -2951,6 +2966,7 @@
     runRealtimeSync,
     syncDateOfficialStats,
     syncYearRuns,
+    pickSamsungExportFolder,
     requestExerciseRoute
   };
 
