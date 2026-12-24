@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 /**
  * 삼성헬스 공식 [설정 -> 개인 데이터 다운로드] 폴더 파서.
  * 폴더 안의 com.samsung.shealth.exercise.*.csv (1년치 전체 러닝 기록)와
- * jsons/com.samsung.shealth.exercise/.../*location_data.json (실제 뛴 GPS 경로)을
+ * jsons/com.samsung.shealth.exercise 하위 location_data.json (실제 뛴 GPS 경로)을
  * 한 번에 매칭해 초경량 연간 결산(Wrapped) JSON으로 변환합니다.
  */
 object SamsungHealthExportParser {
