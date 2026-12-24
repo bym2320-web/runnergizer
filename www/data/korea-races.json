@@ -1,10 +1,10 @@
 {
-  "version": "verified-2026.12.23",
-  "updatedAt": "2026-12-23T11:58:48+09:00",
+  "version": "verified-2026.12.24",
+  "updatedAt": "2026-12-24T11:57:20+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
-  "count": 105,
+  "count": 114,
   "races": [
     {
       "id": "roadrun-41812",
@@ -473,6 +473,29 @@
       "isMajor": false
     },
     {
+      "id": "roadrun-42067",
+      "name": "2027 전마협 새해맞이 무료초청10k 런",
+      "date": "2027-01-16",
+      "regOpenDate": "2026-12-23",
+      "regCloseDate": "2027-01-10",
+      "regPeriod": "2026.12.23 ~ 2027.01.10",
+      "month": 1,
+      "region": "충청",
+      "venue": "금산세계인삼엑스포광장",
+      "organizer": "전국마라톤협회",
+      "rawCourses": "10km,5km",
+      "distances": [
+        "10K",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://mara1080.com/event/a78b48b3-2703-4fda-bdc7-5598f5154fc5",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42067",
+      "verified": true,
+      "isMajor": false
+    },
+    {
       "id": "roadrun-41642",
       "name": "광주 무등산트레일",
       "date": "2027-01-17",
@@ -516,6 +539,28 @@
       "url": "http://polarbearrun.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41957",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42064",
+      "name": "2027 똥바람 알통구보대회",
+      "date": "2027-01-23",
+      "regOpenDate": "2026-12-24",
+      "regCloseDate": "2027-01-15",
+      "regPeriod": "2026.12.24 ~ 2027.01.15",
+      "month": 1,
+      "region": "강원",
+      "venue": "철원군 승일공원 일원",
+      "organizer": "(재)철원문화재단",
+      "rawCourses": "6.32km",
+      "distances": [
+        "10K"
+      ],
+      "status": "접수중",
+      "url": "http://winterrun.co.kr",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42064",
       "verified": true,
       "isMajor": false
     },
@@ -677,30 +722,6 @@
       "url": "http://www.chocorun.kr/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41989",
-      "verified": true,
-      "isMajor": false
-    },
-    {
-      "id": "roadrun-41877",
-      "name": "2027 전마협 청주 무심천 투데이 마라톤",
-      "date": "2027-02-20",
-      "regOpenDate": "2026-09-16",
-      "regCloseDate": "2026-12-25",
-      "regPeriod": "2026.09.16 ~ 2026.12.25",
-      "month": 2,
-      "region": "충청",
-      "venue": "청주 무심천 롤러스케이트장",
-      "organizer": "전국마라톤협회",
-      "rawCourses": "하프,10km,5km",
-      "distances": [
-        "하프",
-        "10K",
-        "5K"
-      ],
-      "status": "접수중",
-      "url": "http://mara1080.com/event/3a1225a6-b473-4fb7-8f26-cda304cff617",
-      "sourceName": "마라톤온라인 공식 등록",
-      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41877",
       "verified": true,
       "isMajor": false
     },
@@ -1039,6 +1060,30 @@
       "isMajor": false
     },
     {
+      "id": "roadrun-42066",
+      "name": "3·1절 108주년 기념 마라톤",
+      "date": "2027-03-01",
+      "regOpenDate": "2026-12-23",
+      "regCloseDate": "2027-02-05",
+      "regPeriod": "2026.12.23 ~ 2027.02.05",
+      "month": 3,
+      "region": "수도권",
+      "venue": "국립인천대학교 송도캠퍼스 동문",
+      "organizer": "기호일보, 로드스포츠",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://31day.co.kr/",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42066",
+      "verified": true,
+      "isMajor": false
+    },
+    {
       "id": "roadrun-42039",
       "name": "2027 안양천 새봄맞이 마라톤",
       "date": "2027-03-06",
@@ -1059,6 +1104,30 @@
       "url": "http://new-spring.kr/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42039",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42059",
+      "name": "김해 부추 마라톤",
+      "date": "2027-03-06",
+      "regOpenDate": "2026-12-22",
+      "regCloseDate": "2027-02-24",
+      "regPeriod": "2026.12.22 ~ 2027.02.24",
+      "month": 3,
+      "region": "영남",
+      "venue": "김해대동생태체육공원 축구장",
+      "organizer": "김해대동면체육회, 전국러닝협회",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://www.gimhae-buchu.kr/",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42059",
       "verified": true,
       "isMajor": false
     },
@@ -1605,6 +1674,29 @@
       "isMajor": false
     },
     {
+      "id": "roadrun-42060",
+      "name": "2027 제2회 영암벚꽃전국마라톤대회",
+      "date": "2027-04-03",
+      "regOpenDate": "2026-12-28",
+      "regCloseDate": "2027-02-28",
+      "regPeriod": "2026.12.28 ~ 2027.02.28",
+      "month": 4,
+      "region": "호남",
+      "venue": "왕인박사유적지 일원",
+      "organizer": "영암군,영암군체육회",
+      "rawCourses": "10km,5km",
+      "distances": [
+        "10K",
+        "5K"
+      ],
+      "status": "접수예정",
+      "url": "http://yeongamrun.kr/",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42060",
+      "verified": true,
+      "isMajor": false
+    },
+    {
       "id": "roadrun-41984",
       "name": "2027 영주소백산마라톤",
       "date": "2027-04-04",
@@ -1626,6 +1718,53 @@
       "url": "http://www.sobaekmarathon.go.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41984",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42062",
+      "name": "국립창원대&MBC경남 제3회 벚꽃마라톤",
+      "date": "2027-04-04",
+      "regOpenDate": "2027-01-11",
+      "regCloseDate": "2027-02-12",
+      "regPeriod": "2027.01.11 ~ 2027.02.12",
+      "month": 4,
+      "region": "영남",
+      "venue": "국립창원대학교 일원",
+      "organizer": "국립창원대학교, MBC경남",
+      "rawCourses": "10km,5km",
+      "distances": [
+        "10K",
+        "5K"
+      ],
+      "status": "접수예정",
+      "url": "http://run.cwnu.ac.kr",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42062",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42065",
+      "name": "2027 서울봄꽃레이스",
+      "date": "2027-04-04",
+      "regOpenDate": "2026-12-25",
+      "regCloseDate": "2027-03-15",
+      "regPeriod": "2026.12.25 ~ 2027.03.15",
+      "month": 4,
+      "region": "수도권",
+      "venue": "신정교하부육상트랙구장",
+      "organizer": "(사)대한생활체육마라톤협회",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수예정",
+      "url": "http://www.xn--js0b99nl8d01ed7b48jylb.kr/",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42065",
       "verified": true,
       "isMajor": false
     },
@@ -1696,6 +1835,29 @@
       "url": "http://mara1080.com/event/3dfc6737-6633-40a0-bffb-0d07c69d638a",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42040",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42058",
+      "name": "2027 성남 런 페스티벌(예정)",
+      "date": "2027-04-10",
+      "regOpenDate": "2027-01-24",
+      "regCloseDate": "2027-02-15",
+      "regPeriod": "2027.01.24 ~ 2027.02.15",
+      "month": 4,
+      "region": "수도권",
+      "venue": "탄천종합운동장",
+      "organizer": "성남런페스티벌조직위",
+      "rawCourses": "10km,5km",
+      "distances": [
+        "10K",
+        "5K"
+      ],
+      "status": "접수예정",
+      "url": "http://www.snrun.co.kr",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42058",
       "verified": true,
       "isMajor": false
     },
@@ -1931,6 +2093,28 @@
       "url": "http://runsongdo.co.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42049",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42054",
+      "name": "제18회 성지순례222 울트라마라톤",
+      "date": "2027-04-23",
+      "regOpenDate": "2027-01-10",
+      "regCloseDate": "2027-03-31",
+      "regPeriod": "2027.01.10 ~ 2027.03.31",
+      "month": 4,
+      "region": "수도권",
+      "venue": "명동대성당 가톨릭회관",
+      "organizer": "가톨릭마라톤동호회",
+      "rawCourses": "222K",
+      "distances": [
+        "트레일"
+      ],
+      "status": "접수예정",
+      "url": "http://cprun222k.com",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42054",
       "verified": true,
       "isMajor": false
     },
@@ -2279,6 +2463,28 @@
       "url": "http://www.bsama.co.kr/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42017",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42061",
+      "name": "2027 제24회 빛고을울트라마라톤",
+      "date": "2027-06-12",
+      "regOpenDate": "2027-01-01",
+      "regCloseDate": "2027-05-12",
+      "regPeriod": "2027.01.01 ~ 2027.05.12",
+      "month": 6,
+      "region": "호남",
+      "venue": "전남광주통합특별시청 야외광장",
+      "organizer": "빛고을울트라조직위원회",
+      "rawCourses": "100km,50km",
+      "distances": [
+        "트레일"
+      ],
+      "status": "접수예정",
+      "url": "http://gj100k.org",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42061",
       "verified": true,
       "isMajor": false
     },
