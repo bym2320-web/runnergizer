@@ -66,9 +66,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- 삼성헬스 'GPX 파일로 경로 공유' 직접 수신 (*/* 포함해 공유 목록에 100% 표시) -->
+            <!-- 삼성헬스 'GPX 파일로 경로 공유' 직접 수신 (*/* 포함해 공유 목록에 100% 표시, 복수 공유 포함) -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>

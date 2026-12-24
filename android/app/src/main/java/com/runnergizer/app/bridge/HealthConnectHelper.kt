@@ -497,6 +497,245 @@ class HealthConnectHelper(private val context: Context) {
     }
 
     /**
+     * 특정 연도(예: 2026년 1월 1일 ~ 12월 31일)의 전체 러닝 기록을 Health Connect에서 초고속 일괄 조회합니다.
+     * 앱 설치 이전 기록까지 READ_HEALTH_DATA_HISTORY 권한으로 모두 끌어와 연간 결산(Wrapped) 릴스에 사용합니다.
+     */
+    suspend fun readYearlyRunningSummaryJson(
+        preferredPlatform: String,
+        year: Int
+    ): String {
+        val client = getClientOrNull()
+            ?: return errorJson("이 기기에서 Health Connect를 사용할 수 없습니다.")
+
+        if (!hasCorePermissions()) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("native", true)
+                put("needsPermission", true)
+                put("error", "헬스 커넥트 권한 허용이 필요합니다.")
+            }.toString()
+        }
+
+        val zone = ZoneId.systemDefault()
+        val yearStart = LocalDate.of(year, 1, 1).atStartOfDay(zone).toInstant()
+        val yearEndRaw = LocalDate.of(year + 1, 1, 1).atStartOfDay(zone).toInstant()
+        val now = Instant.now()
+        val yearEnd = if (yearEndRaw.isAfter(now)) now else yearEndRaw
+
+        if (!yearEnd.isAfter(yearStart)) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("native", true)
+                put("empty", true)
+                put("year", year)
+                put("error", "${year}년 기간에 아직 기록이 없습니다.")
+            }.toString()
+        }
+
+        val granted = getGrantedPermissions()
+        val hasHistory = granted.contains(PERMISSION_READ_HEALTH_DATA_HISTORY)
+        val isOlderThan30Days = yearStart.isBefore(now.minus(29L, ChronoUnit.DAYS))
+        val effectiveStart = if (isOlderThan30Days && !hasHistory) now.minus(30L, ChronoUnit.DAYS) else yearStart
+
+        return try {
+            val allSessions = mutableListOf<ExerciseSessionRecord>()
+            var nextToken: String? = null
+            var pages = 0
+            do {
+                val resp = client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = ExerciseSessionRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(effectiveStart, yearEnd),
+                        pageToken = nextToken
+                    )
+                )
+                allSessions.addAll(resp.records)
+                nextToken = resp.pageToken
+                pages++
+            } while (!nextToken.isNullOrBlank() && pages < 25)
+
+            val allRunning = allSessions
+                .filter {
+                    it.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_RUNNING ||
+                        it.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL
+                }
+                .sortedBy { it.startTime }
+
+            if (allRunning.isEmpty()) {
+                return JSONObject().apply {
+                    put("ok", false)
+                    put("native", true)
+                    put("empty", true)
+                    put("year", year)
+                    put("historyPermissionGranted", hasHistory)
+                    put("needsHistoryPermission", isOlderThan30Days && !hasHistory)
+                    put("error", "${year}년 헬스 커넥트 러닝 기록을 찾지 못했어요.")
+                }.toString()
+            }
+
+            val preferredPkg = PARTNER_PACKAGES[preferredPlatform]
+            val scoped = if (preferredPkg != null && allRunning.any { it.metadata.dataOrigin.packageName == preferredPkg }) {
+                allRunning.filter { it.metadata.dataOrigin.packageName == preferredPkg }
+            } else {
+                allRunning
+            }.take(400)
+
+            val runsArr = JSONArray()
+            var totalKm = 0.0
+            var totalDurSec = 0L
+            var totalEleM = 0.0
+            var totalCal = 0L
+
+            for (session in scoped) {
+                val range = TimeRangeFilter.between(session.startTime, session.endTime)
+                val originFilter = setOf(session.metadata.dataOrigin)
+                val agg = try {
+                    client.aggregate(
+                        AggregateRequest(
+                            metrics = setOf(
+                                DistanceRecord.DISTANCE_TOTAL,
+                                ExerciseSessionRecord.EXERCISE_DURATION_TOTAL,
+                                ElevationGainedRecord.ELEVATION_GAINED_TOTAL,
+                                TotalCaloriesBurnedRecord.ENERGY_TOTAL
+                            ),
+                            timeRangeFilter = range,
+                            dataOriginFilter = originFilter
+                        )
+                    )
+                } catch (_: Exception) {
+                    try {
+                        client.aggregate(
+                            AggregateRequest(
+                                metrics = setOf(
+                                    DistanceRecord.DISTANCE_TOTAL,
+                                    ExerciseSessionRecord.EXERCISE_DURATION_TOTAL,
+                                    ElevationGainedRecord.ELEVATION_GAINED_TOTAL,
+                                    TotalCaloriesBurnedRecord.ENERGY_TOTAL
+                                ),
+                                timeRangeFilter = range
+                            )
+                        )
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+
+                var distM = agg?.get(DistanceRecord.DISTANCE_TOTAL)?.inMeters ?: 0.0
+                var miniRouteJson: JSONArray? = null
+                var routeDistM = 0.0
+                val routeRes = session.exerciseRouteResult
+                if (routeRes is ExerciseRouteResult.Data && routeRes.exerciseRoute.route.size >= 4) {
+                    val locs = routeRes.exerciseRoute.route
+                    var minLat = Double.POSITIVE_INFINITY
+                    var maxLat = Double.NEGATIVE_INFINITY
+                    var minLng = Double.POSITIVE_INFINITY
+                    var maxLng = Double.NEGATIVE_INFINITY
+                    for (i in locs.indices) {
+                        val l = locs[i]
+                        if (l.latitude < minLat) minLat = l.latitude
+                        if (l.latitude > maxLat) maxLat = l.latitude
+                        if (l.longitude < minLng) minLng = l.longitude
+                        if (l.longitude > maxLng) maxLng = l.longitude
+                        if (i > 0) {
+                            val d = haversineMeters(locs[i - 1].latitude, locs[i - 1].longitude, l.latitude, l.longitude)
+                            if (d < 500.0) routeDistM += d
+                        }
+                    }
+                    val latSpan = (maxLat - minLat).coerceAtLeast(0.0002)
+                    val cosLat = cos(Math.toRadians((minLat + maxLat) / 2.0)).coerceAtLeast(0.2)
+                    val lngSpan = ((maxLng - minLng) * cosLat).coerceAtLeast(0.0002)
+                    val maxSpan = maxOf(latSpan, lngSpan)
+                    val maxPts = 28
+                    val step = if (locs.size > maxPts) (locs.size - 1).toDouble() / (maxPts - 1).toDouble() else 1.0
+                    val cnt = minOf(maxPts, locs.size)
+                    val mr = JSONArray()
+                    for (k in 0 until cnt) {
+                        val l = locs[(k * step).roundToInt().coerceIn(0, locs.lastIndex)]
+                        val nx = (((l.longitude - minLng) * cosLat) / maxSpan).coerceIn(0.0, 1.0)
+                        val ny = ((maxLat - l.latitude) / maxSpan).coerceIn(0.0, 1.0)
+                        mr.put(JSONArray().put((nx * 1000.0).roundToInt() / 1000.0).put((ny * 1000.0).roundToInt() / 1000.0))
+                    }
+                    miniRouteJson = mr
+                }
+                if (distM < 50.0 && routeDistM >= 50.0) distM = routeDistM
+                if (distM < 100.0) continue
+
+                val elapsed = Duration.between(session.startTime, session.endTime).seconds.coerceAtLeast(60L)
+                val segActive = computeActiveDurationSec(session, elapsed)
+                val aggActive = agg?.get(ExerciseSessionRecord.EXERCISE_DURATION_TOTAL)?.seconds ?: elapsed
+                var activeSec = minOf(segActive, aggActive).coerceIn(60L, elapsed)
+                if (activeSec >= elapsed - 3L) {
+                    val spAvg = try {
+                        client.aggregate(
+                            AggregateRequest(
+                                metrics = setOf(SpeedRecord.SPEED_AVG),
+                                timeRangeFilter = range,
+                                dataOriginFilter = originFilter
+                            )
+                        )[SpeedRecord.SPEED_AVG]?.inMetersPerSecond ?: 0.0
+                    } catch (_: Exception) {
+                        0.0
+                    }
+                    if (spAvg in 1.2..7.5) {
+                        val implied = floor(distM / spAvg).toLong()
+                        if (implied in maxOf(60L, (elapsed * 0.15).toLong())..(elapsed - 15L)) {
+                            activeSec = implied
+                        }
+                    }
+                }
+
+                val distKm = (floor((distM / 1000.0 + 1e-6) * 100.0) / 100.0).coerceAtLeast(0.1)
+                val eleM = (agg?.get(ElevationGainedRecord.ELEVATION_GAINED_TOTAL)?.inMeters ?: 0.0).coerceAtLeast(0.0)
+                val kcal = (agg?.get(TotalCaloriesBurnedRecord.ENERGY_TOTAL)?.inKilocalories ?: (distKm * 65.0)).roundToInt()
+                val zonedStart = session.startTime.atZone(zone)
+
+                totalKm += distKm
+                totalDurSec += activeSec
+                totalEleM += eleM
+                totalCal += kcal
+
+                runsArr.put(
+                    JSONObject().apply {
+                        put("id", "hc_${session.metadata.id}")
+                        put("date", DATE_FMT.format(zonedStart))
+                        put("time", TIME_FMT.format(zonedStart))
+                        put("distKm", distKm)
+                        put("durationSec", activeSec.toInt())
+                        put("eleM", eleM.roundToInt())
+                        put("calories", kcal)
+                        if (miniRouteJson != null) put("miniRoute", miniRouteJson)
+                    }
+                )
+            }
+
+            JSONObject().apply {
+                put("ok", true)
+                put("native", true)
+                put("year", year)
+                put("historyPermissionGranted", hasHistory)
+                put("partial30DaysOnly", isOlderThan30Days && !hasHistory)
+                put("totalRuns", runsArr.length())
+                put("totalKm", (totalKm * 10.0).roundToInt() / 10.0)
+                put("totalDurationSec", totalDurSec)
+                put("totalElevationM", totalEleM.roundToInt())
+                put("totalCalories", totalCal)
+                put("runs", runsArr)
+            }.toString()
+        } catch (_: SecurityException) {
+            JSONObject().apply {
+                put("ok", false)
+                put("native", true)
+                put("needsHistoryPermission", isOlderThan30Days)
+                put("needsPermission", !isOlderThan30Days)
+                put("year", year)
+                put("error", "2026년 전체 기록을 불러오려면 헬스 커넥트 [과거 데이터 접근] 권한을 허용해 주세요.")
+            }.toString()
+        } catch (e: Exception) {
+            errorJson("${year}년 연간 기록 조회 중 오류가 발생했습니다: ${e.message}")
+        }
+    }
+
+    /**
      * 사용자가 개별 운동의 GPS 경로 동의 팝업(ExerciseRouteRequestContract)을 승인했을 때
      * 해당 운동의 실제 GPS 경로 + 정밀 1km 스플릿을 JSON으로 변환합니다.
      */

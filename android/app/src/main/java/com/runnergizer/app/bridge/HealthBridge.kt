@@ -142,6 +142,21 @@ class HealthBridge(
     }
 
     @JavascriptInterface
+    fun syncYearRuns(platform: String, year: Int): String {
+        val target = platform.ifBlank { "samsung" }
+        val safeYear = if (year in 2020..2035) year else 2026
+        activity.runOnUiThread {
+            activity.syncYearFromHealthConnect(target, safeYear)
+        }
+        return JSONObject().apply {
+            put("ok", true)
+            put("async", true)
+            put("platform", target)
+            put("year", safeYear)
+        }.toString()
+    }
+
+    @JavascriptInterface
     fun requestExerciseRoute(sessionId: String) {
         if (sessionId.isBlank()) return
         activity.runOnUiThread {

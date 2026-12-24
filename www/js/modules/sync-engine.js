@@ -389,12 +389,26 @@
     const isFile = incoming.source === 'gpx' || incoming.source === 'tcx';
     if (!isFile) return -1;
     const inDist = Number(incoming.distance || incoming.distanceKm || 0);
-    return list.findIndex((w) => {
+    // 1순위: 같은 날짜 + 거리 일치
+    const exactIdx = list.findIndex((w) => {
       if (!w || w.date !== incoming.date) return false;
       const wDist = Number(w.distance || w.distanceKm || 0);
       if (wDist <= 0 || inDist <= 0) return false;
       const diff = Math.abs(wDist - inDist);
       return diff <= Math.max(2.0, wDist * 0.2);
+    });
+    if (exactIdx !== -1) return exactIdx;
+
+    // 2순위: UTC/자정 걸침(±1일)이면서 거리가 매우 가깝고(±0.6km) 아직 GPS가 없는 기록에 스마트 매칭
+    const inDateMs = Date.parse(`${incoming.date}T00:00:00`);
+    if (!Number.isFinite(inDateMs) || inDist <= 0) return -1;
+    return list.findIndex((w) => {
+      if (!w || !w.date || (w.gpsTrack && w.gpsTrack.length >= 2)) return false;
+      const wDateMs = Date.parse(`${w.date}T00:00:00`);
+      if (!Number.isFinite(wDateMs) || Math.abs(wDateMs - inDateMs) > 86400000) return false;
+      const wDist = Number(w.distance || w.distanceKm || 0);
+      if (wDist <= 0) return false;
+      return Math.abs(wDist - inDist) <= Math.max(0.6, wDist * 0.08);
     });
   }
 
@@ -503,10 +517,11 @@
       merged.routeNeedsConsent = false;
       merged.routeStatus = 'data';
     }
-    // 삼성헬스 공식 기압계 고도(hasOfficialElevation=true면 0m 포함!)는 절대 보존하고, 공식 고도가 없을 때만 GPX 고도 반영!
-    if (incoming.elevationGain > 0 && !prev.hasOfficialElevation && (!prev.elevationGain || prev.elevationGain <= 0)) {
+    // 삼성헬스 공식 기압계 고도(hasOfficialElevation=true)는 절대 보존하고, 공식 고도가 없을 때는 GPX 고도로 최신화!
+    if (!prev.hasOfficialElevation && incoming.elevationGain > 0) {
       merged.elevationGain = incoming.elevationGain;
       merged.elevation = incoming.elevationGain;
+      merged.elevationSource = 'gpx';
     }
     // 삼성헬스 공식 운동시간은 항상 보존! (기존 기록에 시간이 비어있을 때만 GPX 시간 사용)
     if ((!prev.durationSec || prev.durationSec < 60) && incoming.durationSec > 60) {
@@ -672,6 +687,20 @@
       if (RG && RG.toast) RG.toast(`${cleanDate} 삼성헬스 공식 기록을 불러오고 있어요...`);
       return true;
     }
+    return false;
+  }
+
+  function syncYearRuns(year, platformId) {
+    const bridge = getNativeBridge();
+    const RG = getRG();
+    const y = Number(year) || new Date().getFullYear();
+    if (bridge && typeof bridge.syncYearRuns === 'function') {
+      const targetPlatform = platformId || selectedPlatform || getDefaultPlatformForOs();
+      bridge.syncYearRuns(targetPlatform, y);
+      if (RG && RG.toast) RG.toast(`${y}년 전체 삼성헬스 러닝 기록을 불러오고 있어요...`);
+      return true;
+    }
+    if (RG && RG.toast) RG.toast('안드로이드 앱에서 2026년 전체 기록을 바로 불러올 수 있어요! (현재 저장된 기록으로 결산합니다)');
     return false;
   }
 
@@ -1602,6 +1631,45 @@
       }
     } catch (err) {
       if (RG && RG.toast) RG.toast(`GPX 처리 오류: ${err.message}`);
+    }
+  };
+
+  window.onRunnergizerYearlyRunsLoaded = function (payloadJson) {
+    const RG = getRG();
+    try {
+      const data = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
+      if (data && data.ok && Array.isArray(data.runs)) {
+        const y = String(data.year || new Date().getFullYear());
+        if (RG && RG.state) {
+          if (!RG.state.yearlyRecap || typeof RG.state.yearlyRecap !== 'object') {
+            RG.state.yearlyRecap = {};
+          }
+          RG.state.yearlyRecap[y] = {
+            year: Number(y),
+            fetchedAt: new Date().toISOString(),
+            partial30DaysOnly: Boolean(data.partial30DaysOnly),
+            totalRuns: Number(data.totalRuns || data.runs.length),
+            totalKm: Number(data.totalKm || 0),
+            totalDurationSec: Number(data.totalDurationSec || 0),
+            totalElevationM: Number(data.totalElevationM || 0),
+            totalCalories: Number(data.totalCalories || 0),
+            runs: data.runs
+          };
+          if (typeof RG.save === 'function') RG.save(true);
+        }
+        window.dispatchEvent(new CustomEvent('rg:yearly-recap-loaded', { detail: data }));
+        if (RG && RG.toast) {
+          const note = data.partial30DaysOnly ? ' (최근 30일만 조회됨 · 과거 데이터 권한 허용 필요)' : '';
+          RG.toast(`${y}년 러닝 ${data.totalRuns}건 · 총 ${Number(data.totalKm || 0).toFixed(1)}km 불러오기 완료!${note}`);
+        }
+        return;
+      }
+      if (data && data.error && RG && RG.toast) {
+        RG.toast(data.error);
+      }
+      window.dispatchEvent(new CustomEvent('rg:yearly-recap-loaded', { detail: data || { ok: false } }));
+    } catch (err) {
+      if (RG && RG.toast) RG.toast(`연간 기록 처리 오류: ${err.message}`);
     }
   };
 
@@ -2882,6 +2950,7 @@
     commitSyncedWorkout,
     runRealtimeSync,
     syncDateOfficialStats,
+    syncYearRuns,
     requestExerciseRoute
   };
 

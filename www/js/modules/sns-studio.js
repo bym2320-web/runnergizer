@@ -67,7 +67,29 @@
     cardHasNativeVideo: false,
     cardLastRecordedBlob: null,
     cardLastRecordedFilename: '',
-    recordingTarget: 'reel', // 'reel' | 'card'
+    recordingTarget: 'reel', // 'reel' | 'card' | 'wrapped'
+    // Wrapped (연간/월간 결산 릴스) options
+    wrapped: {
+      theme: 'popin', // 'popin' (2번 팝인 결산) | 'drone' (1번 하늘 드론쇼)
+      period: 'year', // 'year' | 'month'
+      year: new Date().getFullYear(),
+      skyHorizonPct: 62, // 드론쇼 하늘 경계선 %
+      bgType: 'preset', // 'preset' | 'image' | 'video'
+      bgImg: null,
+      bgVideo: null,
+      bgVideoUrl: null,
+      loadingYear: false,
+      progress: 0.58,
+      isPlaying: false,
+      isRecording: false,
+      recordElapsed: 0,
+      rafId: null,
+      lastFrameTs: 0,
+      nativeSessionId: '',
+      hasNativeVideo: false,
+      lastRecordedBlob: null,
+      lastRecordedFilename: ''
+    },
     // Reel studio options
     mapMode: 'roadmap', // 'roadmap' | 'satellite' | 'dark'
     cameraMode: 'follow', // 'follow' (드론 추적) | 'fly3d' (3D 비행) | 'full' (전체)
@@ -3700,6 +3722,21 @@
   window.onRunnergizerReelVideoSaved = function (payloadJson) {
     try {
       const data = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
+      if (ui.recordingTarget === 'wrapped') {
+        ui.wrapped.isRecording = false;
+        ui.wrapped.isPlaying = false;
+        ui.wrapped.nativeSessionId = '';
+        if (data && data.ok) {
+          ui.wrapped.hasNativeVideo = true;
+          ui.wrapped.lastRecordedFilename = data.fileName || 'kkulrun-wrapped.mp4';
+          syncWrappedControlsUI();
+          toast(`결산 릴스 MP4(${data.durationSec || 13}초) 저장 완료! 인스타 릴스에 바로 올려보세요`);
+        } else {
+          syncWrappedControlsUI();
+          toast((data && data.error) || '결산 릴스 MP4 저장에 실패했어요.');
+        }
+        return;
+      }
       if (ui.recordingTarget === 'card') {
         ui.cardIsRecording = false;
         ui.cardNativeSessionId = '';
@@ -6050,6 +6087,1028 @@
   }
 
   // ---------------------------------------------------------------------------
+  // MODE 4: WRAPPED REEL STUDIO (2026/월간 결산 릴스 — 팝인 결산 & 하늘 드론쇼)
+  // ---------------------------------------------------------------------------
+  function hashSeedInt(str) {
+    let h = 2166136261;
+    const s = String(str || 'kkulrun');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function makeSeededRng(seed) {
+    let a = (seed >>> 0) || 123456789;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function normalizeTrackToMiniRoute(track) {
+    if (!Array.isArray(track) || track.length < 2) return null;
+    let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+    const raw = [];
+    for (let i = 0; i < track.length; i++) {
+      const p = track[i];
+      if (!p) continue;
+      const lat = Array.isArray(p) ? Number(p[0]) : Number(p.lat ?? p.latitude);
+      const lng = Array.isArray(p) ? Number(p[1]) : Number(p.lng ?? p.lon ?? p.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      raw.push([lat, lng]);
+    }
+    if (raw.length < 2) return null;
+    const latSpan = Math.max(0.0002, maxLat - minLat);
+    const cosLat = Math.max(0.2, Math.cos(((minLat + maxLat) / 2) * (Math.PI / 180)));
+    const lngSpan = Math.max(0.0002, (maxLng - minLng) * cosLat);
+    const maxSpan = Math.max(latSpan, lngSpan);
+    const maxPts = 28;
+    const step = raw.length > maxPts ? (raw.length - 1) / (maxPts - 1) : 1;
+    const cnt = Math.min(maxPts, raw.length);
+    const out = [];
+    for (let k = 0; k < cnt; k++) {
+      const pt = raw[Math.min(raw.length - 1, Math.round(k * step))];
+      const nx = clamp(((pt[1] - minLng) * cosLat) / maxSpan, 0, 1);
+      const ny = clamp((maxLat - pt[0]) / maxSpan, 0, 1);
+      out.push([nx, ny]);
+    }
+    return out;
+  }
+
+  function synthesizeMiniRoute(seedKey, distKm) {
+    const rng = makeSeededRng(hashSeedInt(seedKey));
+    const shape = Math.floor(rng() * 5);
+    const pts = [];
+    const n = 22;
+    const rot = rng() * Math.PI * 2;
+    const cosR = Math.cos(rot);
+    const sinR = Math.sin(rot);
+    const aspect = 0.55 + rng() * 0.55;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      let x = 0, y = 0;
+      if (shape === 0) {
+        // 유기적 공원 루프
+        const ang = t * Math.PI * 1.92;
+        const r = 0.42 + Math.sin(ang * 2 + rot) * 0.08 + Math.cos(ang * 3) * 0.05;
+        x = Math.cos(ang) * r;
+        y = Math.sin(ang) * r * aspect;
+      } else if (shape === 1) {
+        // 강변 왕복 (out-and-back)
+        const u = t <= 0.5 ? t * 2 : (1 - t) * 2;
+        const side = t <= 0.5 ? 0.04 : -0.04;
+        x = (u - 0.5) * 0.92;
+        y = Math.sin(u * Math.PI * 1.7 + rot) * 0.24 + side;
+      } else if (shape === 2) {
+        // 8자 / 트랙 2랩
+        const ang = t * Math.PI * 2.2;
+        x = Math.sin(ang) * 0.44;
+        y = Math.sin(ang * 2) * 0.28 + Math.cos(ang) * 0.14;
+      } else if (shape === 3) {
+        // 도심 사각 블록 순환
+        const p = t * 4;
+        if (p < 1) { x = -0.4 + p * 0.8; y = -0.32 + Math.sin(p * Math.PI) * 0.06; }
+        else if (p < 2) { x = 0.4; y = -0.32 + (p - 1) * 0.64; }
+        else if (p < 3) { x = 0.4 - (p - 2) * 0.8; y = 0.32; }
+        else { x = -0.4; y = 0.32 - (p - 3) * 0.64; }
+      } else {
+        // S자 트레일 코스
+        x = (t - 0.5) * 0.9;
+        y = Math.sin(t * Math.PI * 2.4 + rot) * 0.34;
+      }
+      const rx = x * cosR - y * sinR;
+      const ry = x * sinR + y * cosR;
+      pts.push([rx, ry]);
+    }
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    pts.forEach(([px, py]) => {
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    });
+    const span = Math.max(0.01, maxX - minX, maxY - minY);
+    const ox = (span - (maxX - minX)) / 2;
+    const oy = (span - (maxY - minY)) / 2;
+    return pts.map(([px, py]) => [(px - minX + ox) / span, (py - minY + oy) / span]);
+  }
+
+  function getWrappedDataset() {
+    const RG = getRG();
+    const year = ui.wrapped.year || new Date().getFullYear();
+    const yearStr = String(year);
+    const now = new Date();
+    const monthPrefix = `${yearStr}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const isMonth = ui.wrapped.period === 'month';
+
+    const byKey = new Map();
+
+    // 1) Health Connect 연간 일괄 조회 데이터 (2026년 전체 기록)
+    const recap = RG && RG.state && RG.state.yearlyRecap && RG.state.yearlyRecap[yearStr];
+    if (recap && Array.isArray(recap.runs)) {
+      recap.runs.forEach((r, idx) => {
+        if (!r || !r.date) return;
+        const dStr = String(r.date).slice(0, 10);
+        if (isMonth ? !dStr.startsWith(monthPrefix) : !dStr.startsWith(yearStr)) return;
+        const distKm = Number(r.distKm || r.distance || 0);
+        if (distKm < 0.1) return;
+        const key = r.id || `${dStr}_${Math.round(distKm * 10)}`;
+        byKey.set(key, {
+          id: key,
+          date: dStr,
+          distKm,
+          durationSec: Number(r.durationSec || 0),
+          eleM: Number(r.eleM || 0),
+          calories: Number(r.calories || Math.round(distKm * 65)),
+          miniRoute: Array.isArray(r.miniRoute) && r.miniRoute.length >= 2 ? r.miniRoute : null
+        });
+      });
+    }
+
+    // 2) 앱 내 저장된 상세 workouts (GPS 트랙·GPX 고도가 있으면 우선 병합!)
+    const localWorkouts = getWorkouts();
+    localWorkouts.forEach((w) => {
+      const dStr = formatDateDot(w.date).replace(/\./g, '-');
+      if (isMonth ? !dStr.startsWith(monthPrefix) : !dStr.startsWith(yearStr)) return;
+      if (!w.distance || w.distance < 0.1) return;
+      const mini = (w.gpsTrack && w.gpsTrack.length >= 2) ? normalizeTrackToMiniRoute(w.gpsTrack) : null;
+      let matchKey = w.id && byKey.has(w.id) ? w.id : null;
+      if (!matchKey) {
+        for (const [k, item] of byKey.entries()) {
+          if (item.date === dStr && Math.abs(item.distKm - w.distance) <= 0.35) {
+            matchKey = k;
+            break;
+          }
+        }
+      }
+      if (matchKey) {
+        const prev = byKey.get(matchKey);
+        byKey.set(matchKey, {
+          id: matchKey,
+          date: dStr,
+          distKm: w.distance,
+          durationSec: w.durationSec || prev.durationSec,
+          eleM: w.elevationGain > 0 ? w.elevationGain : prev.eleM,
+          calories: w.calories || prev.calories,
+          miniRoute: mini || prev.miniRoute
+        });
+      } else {
+        const key = w.id || `${dStr}_${Math.round(w.distance * 10)}`;
+        byKey.set(key, {
+          id: key,
+          date: dStr,
+          distKm: w.distance,
+          durationSec: w.durationSec || Math.round(w.distance * 360),
+          eleM: w.elevationGain || 0,
+          calories: w.calories || Math.round(w.distance * 65),
+          miniRoute: mini
+        });
+      }
+    });
+
+    const runs = Array.from(byKey.values()).sort((a, b) => a.date.localeCompare(b.date));
+    runs.forEach((r, idx) => {
+      if (!r.miniRoute) {
+        r.miniRoute = synthesizeMiniRoute(`${r.id}_${r.date}_${idx}`, r.distKm);
+      }
+    });
+
+    const totalRuns = runs.length;
+    const totalKm = runs.reduce((s, r) => s + r.distKm, 0);
+    const totalDurationSec = runs.reduce((s, r) => s + (r.durationSec || 0), 0);
+    const totalEleM = runs.reduce((s, r) => s + (r.eleM || 0), 0);
+    const totalCalories = runs.reduce((s, r) => s + (r.calories || 0), 0);
+
+    return {
+      year,
+      periodLabel: isMonth ? `${year}.${String(now.getMonth() + 1).padStart(2, '0')}` : String(year),
+      hasYearlyFetched: Boolean(recap && Array.isArray(recap.runs) && recap.runs.length > 0),
+      partial30DaysOnly: Boolean(recap && recap.partial30DaysOnly),
+      runs,
+      totalRuns,
+      totalKm,
+      totalDurationSec,
+      totalEleM,
+      totalCalories
+    };
+  }
+
+  function drawCoverMedia(ctx, media, mediaW, mediaH, targetW, targetH) {
+    if (!media || !mediaW || !mediaH) return;
+    const srcRatio = mediaW / Math.max(1, mediaH);
+    const dstRatio = targetW / targetH;
+    let sx = 0, sy = 0, sw = mediaW, sh = mediaH;
+    if (srcRatio > dstRatio) {
+      sw = mediaH * dstRatio;
+      sx = (mediaW - sw) / 2;
+    } else {
+      sh = mediaW / dstRatio;
+      sy = (mediaH - sh) / 2;
+    }
+    ctx.drawImage(media, sx, sy, sw, sh, 0, 0, targetW, targetH);
+  }
+
+  function drawMiniRoutePolyline(ctx, miniRoute, x, y, w, h, color, glowColor, lineWidth) {
+    if (!miniRoute || miniRoute.length < 2) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < miniRoute.length; i++) {
+      const px = x + miniRoute[i][0] * w;
+      const py = y + miniRoute[i][1] * h;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    if (glowColor) {
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur = lineWidth * 3.2;
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function buildPopinSlots(count, seedBase) {
+    // 중앙 '2026' + km 카운터 + 러너 안전영역을 피해 상·하·좌우로 유기적 산포 배치
+    const slots = [];
+    const rng = makeSeededRng(seedBase || 2026);
+    const safeMinX = 155, safeMaxX = 565, safeMinY = 420, safeMaxY = 855;
+    const minSpacing = count > 80 ? 58 : (count > 40 ? 74 : 92);
+
+    for (let i = 0; i < count; i++) {
+      let bestX = 120, bestY = 180;
+      let placed = false;
+      for (let attempt = 0; attempt < 28; attempt++) {
+        // 상단(하늘 46%), 하단(바닥 36%), 좌우 측면(18%) 균형 분포
+        const zoneRoll = (i + attempt * 0.37) % 10;
+        let cx, cy;
+        if (zoneRoll < 4.8) {
+          cx = 64 + rng() * (REEL_W - 128);
+          cy = 108 + rng() * 290;
+        } else if (zoneRoll < 8.4) {
+          cx = 64 + rng() * (REEL_W - 128);
+          cy = 875 + rng() * 275;
+        } else {
+          const leftSide = rng() < 0.5;
+          cx = leftSide ? (58 + rng() * 88) : (REEL_W - 146 + rng() * 88);
+          cy = 420 + rng() * 430;
+        }
+        if (cx > safeMinX && cx < safeMaxX && cy > safeMinY && cy < safeMaxY) continue;
+        let tooClose = false;
+        for (let j = Math.max(0, slots.length - 45); j < slots.length; j++) {
+          if (Math.hypot(slots[j].x - cx, slots[j].y - cy) < minSpacing) {
+            tooClose = true;
+            break;
+          }
+        }
+        bestX = cx;
+        bestY = cy;
+        if (!tooClose) {
+          placed = true;
+          break;
+        }
+      }
+      const size = count > 90 ? (44 + rng() * 16) : (count > 40 ? (54 + rng() * 22) : (66 + rng() * 26));
+      slots.push({ x: bestX, y: bestY, size, rot: (rng() - 0.5) * 0.22, placed });
+    }
+    return slots;
+  }
+
+  function drawTwilightLakePresetBg(ctx, W, H, horizonY) {
+    // 1번 링크(@fromwesley) 감성: 보라-마젠타 노을 → 깊은 네이비 밤하늘 + 호수 + 나무숲 실루엣 + 러너 실루엣
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+    skyGrad.addColorStop(0, '#070B1E');
+    skyGrad.addColorStop(0.45, '#131A3A');
+    skyGrad.addColorStop(0.78, '#3B1E4F');
+    skyGrad.addColorStop(1, '#9E3E68');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, horizonY + 10);
+
+    // 은은한 석양 글로우
+    const sunGlow = ctx.createRadialGradient(W * 0.52, horizonY, 10, W * 0.52, horizonY, W * 0.65);
+    sunGlow.addColorStop(0, 'rgba(255, 134, 96, 0.55)');
+    sunGlow.addColorStop(0.45, 'rgba(186, 62, 118, 0.24)');
+    sunGlow.addColorStop(1, 'rgba(18, 22, 52, 0)');
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(0, 0, W, horizonY + 40);
+
+    // 호수 + 강변 흙길 전경은 별도 foreground 함수로 그려 LED 매트릭스 위에 덮어 완벽 마스킹!
+  }
+
+  function drawTwilightLakeForeground(ctx, W, H, horizonY) {
+    // 지평선 나무숲 실루엣 (LED 매트릭스 뒤로 자연스럽게 가림)
+    ctx.save();
+    ctx.fillStyle = '#090C18';
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 8);
+    for (let x = 0; x <= W; x += 18) {
+      const h = 14 + Math.sin(x * 0.045) * 10 + Math.cos(x * 0.11) * 7 + (x < 160 || x > W - 160 ? 22 : 0);
+      ctx.lineTo(x, horizonY - h);
+    }
+    ctx.lineTo(W, horizonY + 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // 잔잔한 호수 반사
+    const lakeGrad = ctx.createLinearGradient(0, horizonY, 0, H);
+    lakeGrad.addColorStop(0, '#4A264A');
+    lakeGrad.addColorStop(0.28, '#1B1830');
+    lakeGrad.addColorStop(0.65, '#0D1020');
+    lakeGrad.addColorStop(1, '#060812');
+    ctx.fillStyle = lakeGrad;
+    ctx.fillRect(0, horizonY, W, H - horizonY);
+
+    // 물결 석양 반사선
+    ctx.fillStyle = 'rgba(255, 148, 122, 0.16)';
+    for (let i = 0; i < 9; i++) {
+      const ry = horizonY + 18 + i * 24;
+      const rw = 240 - i * 18;
+      ctx.fillRect(W * 0.52 - rw / 2 + Math.sin(i * 2) * 16, ry, rw, 2.5);
+    }
+
+    // 호숫가 러닝 트레일 (좌하단 대각선)
+    ctx.fillStyle = '#070911';
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 120);
+    ctx.quadraticCurveTo(W * 0.34, horizonY + 150, W * 0.62, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+
+    // 뒤돌아 밤하늘을 바라보는 러너 실루엣
+    const rx = W * 0.5;
+    const ry = horizonY + 185;
+    ctx.fillStyle = '#05070E';
+    // 머리
+    ctx.beginPath();
+    ctx.arc(rx, ry - 86, 17, 0, Math.PI * 2);
+    ctx.fill();
+    // 상체
+    roundRectPath(ctx, rx - 22, ry - 66, 44, 62, 16);
+    ctx.fill();
+    // 양팔
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#05070E';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(rx - 20, ry - 52);
+    ctx.lineTo(rx - 30, ry - 8);
+    ctx.moveTo(rx + 20, ry - 52);
+    ctx.lineTo(rx + 30, ry - 8);
+    ctx.stroke();
+    // 다리
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(rx - 10, ry - 6);
+    ctx.lineTo(rx - 14, ry + 66);
+    ctx.moveTo(rx + 10, ry - 6);
+    ctx.lineTo(rx + 14, ry + 66);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function evaluateDronePatternMask(u, v, tSec) {
+    // u, v in [0, 1] (하늘 매트릭스 정규화 좌표), tSec in [0, 12]
+    const cx = (u - 0.5) * 2; // -1..1
+    const cy = (v - 0.5) * 2; // -1..1
+
+    // 0.0~0.9초: 고요한 인트로 (서서히 별빛처럼 몇 개 점등)
+    if (tSec < 0.9) {
+      return clamp((tSec - 0.3) * 0.25, 0, 0.12);
+    }
+    // 0.9~2.7초: 물결치는 사인파 웨이브 리본
+    if (tSec < 2.7) {
+      const p = (tSec - 0.9) / 1.8;
+      const waveY1 = Math.sin(u * Math.PI * 2.6 - p * Math.PI * 4) * 0.34;
+      const waveY2 = Math.sin(u * Math.PI * 2.6 - p * Math.PI * 4 + 1.2) * 0.34;
+      const d1 = Math.abs(cy - waveY1);
+      const d2 = Math.abs(cy - waveY2);
+      return Math.min(d1, d2) < 0.20 ? 1.0 : 0.0;
+    }
+    // 2.7~4.3초: 회전하는 5날개 바람개비 (Vortex)
+    if (tSec < 4.3) {
+      const p = (tSec - 2.7) / 1.6;
+      const r = Math.hypot(cx, cy);
+      const ang = Math.atan2(cy, cx) - p * Math.PI * 2.4 + r * 2.2;
+      const blade = Math.sin(ang * 5);
+      return (r > 0.10 && r < 0.96 && blade > 0.25) ? 1.0 : 0.0;
+    }
+    // 4.3~6.0초: 거대한 하트 실루엣
+    if (tSec < 6.0) {
+      const p = (tSec - 4.3) / 1.7;
+      const pulse = 0.88 + Math.sin(p * Math.PI) * 0.14;
+      const hx = cx / (0.78 * pulse);
+      const hy = -(cy + 0.08) / (0.72 * pulse);
+      const eq = Math.pow(hx * hx + hy * hy - 1, 3) - hx * hx * Math.pow(hy, 3);
+      return eq <= 0 ? 1.0 : 0.0;
+    }
+    // 6.0~7.4초: 대각선 레이싱 스트라이프
+    if (tSec < 7.4) {
+      const p = (tSec - 6.0) / 1.4;
+      const band = Math.sin((u + v) * Math.PI * 4.5 - p * Math.PI * 5);
+      return band > 0.15 ? 1.0 : 0.0;
+    }
+    // 7.4~8.9초: 거대한 링 / 헤일로 (O)
+    if (tSec < 8.9) {
+      const p = (tSec - 7.4) / 1.5;
+      const r = Math.hypot(cx, cy * 0.92);
+      const targetR = 0.32 + Math.sin(p * Math.PI) * 0.42;
+      return Math.abs(r - targetR) < 0.17 ? 1.0 : 0.0;
+    }
+    // 8.9~12.0초: 전체 하늘 LED 점등 피날레!
+    const p = clamp((tSec - 8.9) / 0.9, 0, 1);
+    const waveReveal = (u * 0.6 + (1 - v) * 0.4);
+    return waveReveal <= p * 1.15 ? 1.0 : 0.0;
+  }
+
+  function renderWrappedFrame(progressRaw) {
+    const canvas = document.getElementById('rg-sns-wrapped-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const W = REEL_W;
+    const H = REEL_H;
+    const ds = getWrappedDataset();
+    const p = clamp(Number(progressRaw) || 0, 0, 1);
+    const isDrone = ui.wrapped.theme === 'drone';
+    const totalDur = isDrone ? 12.0 : 13.0;
+    const tSec = p * totalDur;
+
+    ctx.clearRect(0, 0, W, H);
+
+    if (isDrone) {
+      // ===== THEME B: 하늘 드론쇼 (Link 1 @fromwesley) =====
+      const horizonY = Math.round(H * (clamp(ui.wrapped.skyHorizonPct || 62, 35, 82) / 100));
+      const hasUserBg = (ui.wrapped.bgType === 'image' && ui.wrapped.bgImg) || (ui.wrapped.bgType === 'video' && ui.wrapped.bgVideo && ui.wrapped.bgVideo.readyState >= 2);
+
+      if (ui.wrapped.bgType === 'video' && ui.wrapped.bgVideo && ui.wrapped.bgVideo.readyState >= 2) {
+        drawCoverMedia(ctx, ui.wrapped.bgVideo, ui.wrapped.bgVideo.videoWidth, ui.wrapped.bgVideo.videoHeight, W, H);
+      } else if (ui.wrapped.bgType === 'image' && ui.wrapped.bgImg) {
+        drawCoverMedia(ctx, ui.wrapped.bgImg, ui.wrapped.bgImg.width, ui.wrapped.bgImg.height, W, H);
+      } else {
+        drawTwilightLakePresetBg(ctx, W, H, horizonY);
+      }
+
+      if (hasUserBg) {
+        // 사용자 배경의 하늘을 약간 어둡게 눌러 네온 GPS 매트릭스가 선명하게 빛나도록 처리
+        const skyShade = ctx.createLinearGradient(0, 0, 0, horizonY + 40);
+        skyShade.addColorStop(0, 'rgba(6, 10, 28, 0.56)');
+        skyShade.addColorStop(0.75, 'rgba(18, 12, 36, 0.42)');
+        skyShade.addColorStop(1, 'rgba(18, 12, 36, 0)');
+        ctx.fillStyle = skyShade;
+        ctx.fillRect(0, 0, W, horizonY + 40);
+      }
+
+      // 하늘 영역 LED 코스 매트릭스 (13열 x 11행)
+      const cols = 13;
+      const rows = 11;
+      const topPad = 112;
+      const usableH = Math.max(220, horizonY - topPad - 12);
+      const cellW = (W - 36) / cols;
+      const cellH = usableH / rows;
+      const runsList = ds.runs.length > 0 ? ds.runs : [{ id: 'demo', distKm: 5.0, miniRoute: synthesizeMiniRoute('kkulrun-demo', 5.0) }];
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, horizonY + 4);
+      ctx.clip();
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const u = (c + 0.5) / cols;
+          const v = (r + 0.5) / rows;
+          const maskAlpha = evaluateDronePatternMask(u, v, tSec);
+          if (maskAlpha <= 0.02) continue;
+
+          // 지평선 가까이 갈수록 부드럽게 페더 페이드 (사용자 사진에서도 자연스럽게 합성!)
+          const edgeFade = v > 0.86 ? clamp((1 - v) / 0.14, 0, 1) : 1;
+          const alpha = maskAlpha * edgeFade;
+          if (alpha <= 0.03) continue;
+
+          const run = runsList[(r * cols + c) % runsList.length];
+          const archOffset = Math.sin(u * Math.PI) * -14 * (1 - v);
+          const x = 18 + c * cellW + 5;
+          const y = topPad + r * cellH + archOffset + 4;
+          const drawW = cellW - 10;
+          const drawH = Math.max(16, cellH - 18);
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          drawMiniRoutePolyline(ctx, run.miniRoute, x, y, drawW, drawH, '#FF7657', 'rgba(255, 92, 54, 0.85)', 2.2);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.font = '700 8.5px "Montserrat", "Pretendard", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`${run.distKm.toFixed(1)} km`, x + drawW / 2, y + drawH + 2);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+
+      // 프리셋 배경일 때 나무숲·호수·러너 전경을 LED 매트릭스 위에 덮어 완벽한 심도 마스킹!
+      if (!hasUserBg) {
+        drawTwilightLakeForeground(ctx, W, H, horizonY);
+      }
+
+      // 하단 피날레 결산 요약 자막 (8.9초~12초에 부드럽게 등장)
+      const capAlpha = tSec >= 8.6 ? easeOutCubic((tSec - 8.6) / 0.8) : 0.72;
+      ctx.save();
+      ctx.globalAlpha = capAlpha;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = '#FCE98F';
+      ctx.font = '900 44px "Montserrat", "Pretendard", sans-serif';
+      ctx.fillText(ds.periodLabel, W / 2, H - 178);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 24px "Montserrat", "Pretendard", sans-serif';
+      const hrs = Math.round(ds.totalDurationSec / 3600);
+      ctx.fillText(`${Math.round(ds.totalKm).toLocaleString()} km  ·  ${ds.totalRuns} runs  ·  ${hrs} hrs`, W / 2, H - 130);
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.font = '700 14px "Montserrat", sans-serif';
+      ctx.fillText('KKULRUN WRAPPED', W / 2, H - 92);
+      ctx.restore();
+      return;
+    }
+
+    // ===== THEME A: 팝인 결산 (Link 2 @kalanasw) =====
+    if (ui.wrapped.bgType === 'video' && ui.wrapped.bgVideo && ui.wrapped.bgVideo.readyState >= 2) {
+      drawCoverMedia(ctx, ui.wrapped.bgVideo, ui.wrapped.bgVideo.videoWidth, ui.wrapped.bgVideo.videoHeight, W, H);
+    } else if (ui.wrapped.bgType === 'image' && ui.wrapped.bgImg) {
+      drawCoverMedia(ctx, ui.wrapped.bgImg, ui.wrapped.bgImg.width, ui.wrapped.bgImg.height, W, H);
+    } else {
+      // 모던 애슬레틱 브릿지/트랙 그라데이션 기본 배경
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#0D1324');
+      bg.addColorStop(0.5, '#19223A');
+      bg.addColorStop(1, '#0A0D18');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      const glow = ctx.createRadialGradient(W * 0.5, H * 0.45, 30, W * 0.5, H * 0.45, 420);
+      glow.addColorStop(0, 'rgba(252, 76, 2, 0.24)');
+      glow.addColorStop(1, 'rgba(252, 76, 2, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 은은한 가독성 비네팅
+    const vig = ctx.createLinearGradient(0, 0, 0, H);
+    vig.addColorStop(0, 'rgba(0,0,0,0.34)');
+    vig.addColorStop(0.5, 'rgba(0,0,0,0.14)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.46)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+
+    const runs = ds.runs;
+    const totalCount = runs.length;
+    const phase1End = 9.2;
+    const fadeOutDur = 0.65;
+
+    // Phase 1: 코스 타다닥 팝인 (0 ~ 9.2초, 9.2~9.85초 페이드아웃)
+    const slots = buildPopinSlots(Math.max(1, totalCount), hashSeedInt(ds.periodLabel + '_' + totalCount));
+    const popProgress = clamp(tSec / (phase1End - 0.5), 0, 1);
+    const visibleCount = totalCount > 0 ? Math.min(totalCount, Math.floor(popProgress * totalCount) + (tSec > 0.15 ? 1 : 0)) : 0;
+    const routesGlobalAlpha = tSec < phase1End ? 1 : clamp(1 - (tSec - phase1End) / fadeOutDur, 0, 1);
+
+    let runningKmSum = 0;
+    for (let i = 0; i < visibleCount; i++) {
+      runningKmSum += runs[i].distKm;
+    }
+    const displayKm = tSec >= phase1End ? ds.totalKm : runningKmSum;
+
+    if (routesGlobalAlpha > 0.02 && visibleCount > 0) {
+      ctx.save();
+      ctx.globalAlpha = routesGlobalAlpha;
+      for (let i = 0; i < visibleCount; i++) {
+        const run = runs[i];
+        const slot = slots[i];
+        const appearT = (i / Math.max(1, totalCount)) * (phase1End - 0.5);
+        const age = clamp((tSec - appearT) / 0.22, 0, 1);
+        const sc = easeOutBack(age);
+        if (sc <= 0.02) continue;
+
+        ctx.save();
+        ctx.translate(slot.x, slot.y);
+        ctx.rotate(slot.rot);
+        ctx.scale(sc, sc);
+
+        const s = slot.size;
+        drawMiniRoutePolyline(ctx, run.miniRoute, -s / 2, -s / 2, s, s, '#FC4C02', 'rgba(0, 0, 0, 0.55)', 3.6);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '800 13px "Montserrat", "Pretendard", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+        ctx.shadowBlur = 6;
+        ctx.fillText(`${run.distKm.toFixed(1)} km`, 0, s / 2 + 4);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // 중앙 타이포그래피: '2026' (파스텔 버터옐로우) + 실시간 누적 km + Phase 2 피날레 총결산 스택!
+    const finaleT = clamp((tSec - (phase1End + 0.35)) / 0.75, 0, 1);
+    const centerShiftY = -easeOutCubic(finaleT) * 78;
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // 대형 연도 ('2026')
+    const yearY = H * 0.44 + centerShiftY;
+    ctx.font = '900 134px "Montserrat", "Pretendard", sans-serif';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(10, 14, 24, 0.55)';
+    ctx.lineWidth = 10;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 18;
+    ctx.strokeText(ds.periodLabel, W / 2, yearY);
+    ctx.fillStyle = '#FCE98F';
+    ctx.fillText(ds.periodLabel, W / 2, yearY);
+
+    // 누적 km 카운터
+    const kmY = yearY + 98;
+    const kmStr = `${Math.round(displayKm).toLocaleString()} km`;
+    ctx.font = '900 68px "Montserrat", "Pretendard", sans-serif';
+    ctx.strokeStyle = 'rgba(10, 14, 24, 0.6)';
+    ctx.lineWidth = 8;
+    ctx.strokeText(kmStr, W / 2, kmY);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(kmStr, W / 2, kmY);
+
+    // Phase 2 피날레 총결산 (runs / hours / m climbed)
+    if (finaleT > 0.02) {
+      const hoursVal = Math.max(1, Math.round(ds.totalDurationSec / 3600));
+      const statLines = [
+        `${ds.totalRuns.toLocaleString()} runs`,
+        `${hoursVal.toLocaleString()} hours`,
+        ds.totalEleM > 0
+          ? `${ds.totalEleM.toLocaleString()} m climbed`
+          : `${ds.totalCalories.toLocaleString()} kcal`
+      ];
+      statLines.forEach((line, idx) => {
+        const lineP = clamp((tSec - (phase1End + 0.55 + idx * 0.32)) / 0.42, 0, 1);
+        if (lineP <= 0.01) return;
+        const alpha = easeOutCubic(lineP);
+        const yPos = kmY + 86 + idx * 62 + (1 - alpha) * 18;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = '800 42px "Montserrat", "Pretendard", sans-serif';
+        ctx.strokeStyle = 'rgba(10, 14, 24, 0.58)';
+        ctx.lineWidth = 6;
+        ctx.strokeText(line, W / 2, yPos);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(line, W / 2, yPos);
+        ctx.restore();
+      });
+    }
+
+    // 하단 미니 워터마크
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.font = '800 15px "Montserrat", sans-serif';
+    ctx.fillText('KKULRUN', W / 2, H - 72);
+    ctx.restore();
+  }
+
+  function stopWrappedAnimation() {
+    ui.wrapped.isPlaying = false;
+    if (ui.wrapped.rafId) {
+      cancelAnimationFrame(ui.wrapped.rafId);
+      ui.wrapped.rafId = null;
+    }
+    if (ui.wrapped.bgVideo && !ui.wrapped.bgVideo.paused) {
+      try { ui.wrapped.bgVideo.pause(); } catch (_) {}
+    }
+  }
+
+  function syncWrappedControlsUI() {
+    const playBtn = document.getElementById('rg-sns-wrapped-play');
+    const recBtn = document.getElementById('rg-sns-wrapped-rec');
+    const shareBtn = document.getElementById('rg-sns-wrapped-share');
+    const scrub = document.getElementById('rg-sns-wrapped-scrub');
+    const pctEl = document.getElementById('rg-sns-wrapped-pct');
+    const totalDur = ui.wrapped.theme === 'drone' ? 12 : 13;
+
+    if (playBtn) {
+      playBtn.textContent = ui.wrapped.isPlaying ? '⏸ 일시정지' : '▶ 미리보기 재생';
+      playBtn.disabled = ui.wrapped.isRecording;
+    }
+    if (recBtn) {
+      recBtn.textContent = ui.wrapped.isRecording
+        ? `결산 릴스 MP4 생성 중… (${Math.min(totalDur, Math.floor(ui.wrapped.recordElapsed))}초/${totalDur}초)`
+        : `결산 릴스 MP4 저장 (${totalDur}초)`;
+      recBtn.disabled = ui.wrapped.isRecording;
+    }
+    if (shareBtn) {
+      shareBtn.style.display = (ui.wrapped.lastRecordedBlob || ui.wrapped.hasNativeVideo) ? 'inline-flex' : 'none';
+    }
+    if (scrub) scrub.value = String(Math.round(ui.wrapped.progress * 100));
+    if (pctEl) pctEl.textContent = `${Math.round(ui.wrapped.progress * 100)}%`;
+  }
+
+  function startWrappedPlayback() {
+    if (ui.wrapped.isRecording) return;
+    stopWrappedAnimation();
+    if (ui.wrapped.progress >= 0.99) ui.wrapped.progress = 0;
+    ui.wrapped.isPlaying = true;
+    ui.wrapped.lastFrameTs = performance.now();
+    if (ui.wrapped.bgType === 'video' && ui.wrapped.bgVideo) {
+      try {
+        const dur = ui.wrapped.bgVideo.duration || 10;
+        const totalDur = ui.wrapped.theme === 'drone' ? 12 : 13;
+        ui.wrapped.bgVideo.currentTime = (ui.wrapped.progress * totalDur) % dur;
+        ui.wrapped.bgVideo.play().catch(() => {});
+      } catch (_) {}
+    }
+    syncWrappedControlsUI();
+
+    const tick = (now) => {
+      if (!ui.wrapped.isPlaying || ui.subMode !== 'wrapped') {
+        ui.wrapped.rafId = null;
+        return;
+      }
+      const dt = Math.min(0.1, (now - ui.wrapped.lastFrameTs) / 1000);
+      ui.wrapped.lastFrameTs = now;
+      const totalDur = ui.wrapped.theme === 'drone' ? 12 : 13;
+      ui.wrapped.progress = Math.min(1, ui.wrapped.progress + dt / totalDur);
+      renderWrappedFrame(ui.wrapped.progress);
+      syncWrappedControlsUI();
+      if (ui.wrapped.progress >= 1) {
+        stopWrappedAnimation();
+        syncWrappedControlsUI();
+        return;
+      }
+      ui.wrapped.rafId = requestAnimationFrame(tick);
+    };
+    ui.wrapped.rafId = requestAnimationFrame(tick);
+  }
+
+  function seekVideoToSec(videoEl, sec) {
+    return new Promise((resolve) => {
+      if (!videoEl || videoEl.readyState < 1) { resolve(); return; }
+      const dur = Number.isFinite(videoEl.duration) && videoEl.duration > 0.2 ? videoEl.duration : 10;
+      const target = sec % dur;
+      if (Math.abs((videoEl.currentTime || 0) - target) < 0.025) { resolve(); return; }
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        videoEl.removeEventListener('seeked', finish);
+        resolve();
+      };
+      videoEl.addEventListener('seeked', finish, { once: true });
+      setTimeout(finish, 140);
+      try { videoEl.currentTime = target; } catch (_) { finish(); }
+    });
+  }
+
+  async function startWrappedVideoRecording() {
+    const canvas = document.getElementById('rg-sns-wrapped-canvas');
+    if (!canvas || ui.wrapped.isRecording) return;
+
+    const ds = getWrappedDataset();
+    const isDrone = ui.wrapped.theme === 'drone';
+    const durationSec = isDrone ? 12 : 13;
+    const fps = 20;
+    const totalFrames = durationSec * fps;
+    const filename = `kkulrun-wrapped-${ds.periodLabel.replace(/\./g, '')}-${ui.wrapped.theme}.mp4`;
+
+    stopWrappedAnimation();
+    ui.recordingTarget = 'wrapped';
+    ui.wrapped.isRecording = true;
+    ui.wrapped.recordElapsed = 0;
+    ui.wrapped.hasNativeVideo = false;
+    syncWrappedControlsUI();
+
+    const nat = window.RunnergizerNative;
+    if (
+      nat &&
+      typeof nat.beginReelVideo === 'function' &&
+      typeof nat.encodeReelFrame === 'function' &&
+      typeof nat.finishReelVideo === 'function'
+    ) {
+      const sessionId = nat.beginReelVideo(REEL_W, REEL_H, fps);
+      if (sessionId) {
+        ui.wrapped.nativeSessionId = sessionId;
+        toast(`결산 릴스 MP4(${durationSec}초) 생성 중... 잠시만 기다려 주세요!`);
+        try {
+          for (let f = 0; f < totalFrames; f++) {
+            if (!ui.wrapped.isRecording || ui.wrapped.nativeSessionId !== sessionId) {
+              nat.cancelReelVideo(sessionId);
+              return;
+            }
+            const tSec = f / fps;
+            ui.wrapped.recordElapsed = tSec;
+            ui.wrapped.progress = f / Math.max(1, totalFrames - 1);
+            if (ui.wrapped.bgType === 'video' && ui.wrapped.bgVideo) {
+              await seekVideoToSec(ui.wrapped.bgVideo, tSec);
+            }
+            renderWrappedFrame(ui.wrapped.progress);
+            const jpegUrl = canvas.toDataURL('image/jpeg', 0.88);
+            const pureB64 = jpegUrl.includes(',') ? jpegUrl.slice(jpegUrl.indexOf(',') + 1) : jpegUrl;
+            const ok = nat.encodeReelFrame(sessionId, pureB64);
+            if (!ok) {
+              nat.cancelReelVideo(sessionId);
+              ui.wrapped.isRecording = false;
+              ui.wrapped.nativeSessionId = '';
+              syncWrappedControlsUI();
+              toast('결산 릴스 인코딩 중 오류가 발생했어요.');
+              return;
+            }
+            if (f % 10 === 0) syncWrappedControlsUI();
+            await new Promise((r) => setTimeout(r, 0));
+          }
+          toast('결산 릴스 MP4 갤러리 저장 중...');
+          nat.finishReelVideo(sessionId, filename);
+          return;
+        } catch (_) {
+          try { nat.cancelReelVideo(sessionId); } catch (__) {}
+          ui.wrapped.isRecording = false;
+          ui.wrapped.nativeSessionId = '';
+          syncWrappedControlsUI();
+          toast('결산 릴스 생성 중 오류가 발생했어요.');
+          return;
+        }
+      }
+    }
+
+    // 웹 브라우저 MediaRecorder 폴백
+    if (typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+      ui.wrapped.isRecording = false;
+      syncWrappedControlsUI();
+      toast('이 브라우저에서는 동영상 녹화를 지원하지 않습니다.');
+      return;
+    }
+    try {
+      const selectedMime = detectSupportedVideoMime();
+      const stream = canvas.captureStream(24);
+      const options = selectedMime ? { mimeType: selectedMime, videoBitsPerSecond: 3200000 } : { videoBitsPerSecond: 3200000 };
+      const recorder = new MediaRecorder(stream, options);
+      const chunks = [];
+      recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = () => {
+        const mime = selectedMime || (chunks[0] && chunks[0].type) || 'video/webm';
+        const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+        const blob = new Blob(chunks, { type: mime });
+        const outName = filename.replace(/\.mp4$/, `.${ext}`);
+        ui.wrapped.lastRecordedBlob = blob;
+        ui.wrapped.lastRecordedFilename = outName;
+        ui.wrapped.isRecording = false;
+        syncWrappedControlsUI();
+        if (blob.size > 0) {
+          triggerDownload(blob, outName);
+          toast(`결산 릴스 영상(${ext.toUpperCase()}) 저장 완료!`);
+        }
+      };
+      recorder.start();
+      toast(`결산 릴스 영상(${durationSec}초) 녹화 중...`);
+      const startTs = performance.now();
+      if (ui.wrapped.bgType === 'video' && ui.wrapped.bgVideo) {
+        try { ui.wrapped.bgVideo.currentTime = 0; ui.wrapped.bgVideo.play().catch(() => {}); } catch (_) {}
+      }
+      const stepRec = (now) => {
+        const elapsed = (now - startTs) / 1000;
+        ui.wrapped.recordElapsed = elapsed;
+        ui.wrapped.progress = clamp(elapsed / durationSec, 0, 1);
+        renderWrappedFrame(ui.wrapped.progress);
+        syncWrappedControlsUI();
+        if (elapsed < durationSec) {
+          requestAnimationFrame(stepRec);
+        } else {
+          try { recorder.stop(); } catch (_) { ui.wrapped.isRecording = false; syncWrappedControlsUI(); }
+        }
+      };
+      requestAnimationFrame(stepRec);
+    } catch (_) {
+      ui.wrapped.isRecording = false;
+      syncWrappedControlsUI();
+      toast('영상 녹화 중 오류가 발생했어요.');
+    }
+  }
+
+  async function shareWrappedVideo() {
+    const ds = getWrappedDataset();
+    const caption = `${ds.periodLabel} 러닝 결산 · ${Math.round(ds.totalKm)}km · ${ds.totalRuns}회 완주! #꿀런 #KKULRUN #러닝결산`;
+    if (ui.wrapped.hasNativeVideo && window.RunnergizerNative && typeof window.RunnergizerNative.shareLastReelVideo === 'function') {
+      window.RunnergizerNative.shareLastReelVideo(caption);
+      return;
+    }
+    if (!ui.wrapped.lastRecordedBlob) {
+      toast('먼저 결산 릴스 MP4를 저장해 주세요!');
+      return;
+    }
+    const mime = ui.wrapped.lastRecordedBlob.type || 'video/mp4';
+    const file = new File([ui.wrapped.lastRecordedBlob], ui.wrapped.lastRecordedFilename || 'kkulrun-wrapped.mp4', { type: mime });
+    if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ title: '꿀런(KKULRUN) 러닝 결산 릴스', text: caption, files: [file] });
+        toast('결산 릴스 공유 완료!');
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    triggerDownload(ui.wrapped.lastRecordedBlob, ui.wrapped.lastRecordedFilename || 'kkulrun-wrapped.mp4');
+  }
+
+  function buildWrappedModeHtml() {
+    const ds = getWrappedDataset();
+    const isDrone = ui.wrapped.theme === 'drone';
+    const totalDur = isDrone ? 12 : 13;
+    return `
+      <div class="rg-sns-panel">
+        <div class="rg-sns-stage reel-ratio">
+          <canvas id="rg-sns-wrapped-canvas" width="${REEL_W}" height="${REEL_H}"></canvas>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(252,76,2,0.08);border:1px solid rgba(252,76,2,0.24);">
+          <div style="min-width:0;">
+            <div style="font-size:13px;font-weight:800;color:var(--rg-ink,#111827);">
+              ${escapeHtml(ds.periodLabel)} 결산 · ${ds.totalRuns}회 · ${ds.totalKm.toFixed(1)} km
+            </div>
+            <div style="font-size:11px;color:var(--rg-muted,#6B7280);margin-top:2px;">
+              ${ds.hasYearlyFetched
+                ? (ds.partial30DaysOnly ? '최근 30일만 조회됨 · 과거 데이터 권한 허용 시 1~12월 전체 반영' : '삼성헬스 연간 전체 기록 반영됨')
+                : '버튼 1번으로 2026년 1~12월 삼성헬스 전체 기록을 불러올 수 있어요'}
+            </div>
+          </div>
+          <button type="button" id="rg-sns-wrapped-fetch-year" class="rg-sns-mini-btn active" style="padding:7px 10px;white-space:nowrap;" ${ui.wrapped.loadingYear ? 'disabled' : ''}>
+            ${ui.wrapped.loadingYear ? '불러오는 중…' : `${ds.year} 전체 불러오기`}
+          </button>
+        </div>
+
+        <div class="rg-sns-controls-row" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button type="button" class="rg-sns-tpl-btn ${ui.wrapped.theme === 'popin' ? 'active' : ''}" data-wrapped-theme="popin">
+            <span>팝인 결산 릴스</span>
+          </button>
+          <button type="button" class="rg-sns-tpl-btn ${ui.wrapped.theme === 'drone' ? 'active' : ''}" data-wrapped-theme="drone">
+            <span>하늘 드론쇼 릴스</span>
+          </button>
+        </div>
+
+        <div class="rg-sns-controls-row" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button type="button" class="rg-sns-mini-btn ${ui.wrapped.period === 'year' ? 'active' : ''}" data-wrapped-period="year" style="padding:8px;">
+            ${ds.year} 연간 결산
+          </button>
+          <button type="button" class="rg-sns-mini-btn ${ui.wrapped.period === 'month' ? 'active' : ''}" data-wrapped-period="month" style="padding:8px;">
+            이번 달 결산
+          </button>
+        </div>
+
+        <div class="rg-sns-photo-bar">
+          <label class="rg-sns-upload-label">
+            배경 사진·영상 올리기
+            <input id="rg-sns-wrapped-bg-input" type="file" accept="image/*,video/*" style="display:none;" />
+          </label>
+          <button type="button" id="rg-sns-wrapped-bg-reset" class="rg-sns-mini-btn">기본 감성 배경</button>
+        </div>
+
+        ${isDrone ? `
+          <div class="rg-sns-scrub-row" style="padding:0 4px;">
+            <span style="font-size:11.5px;font-weight:700;white-space:nowrap;color:var(--rg-muted);">하늘 경계선</span>
+            <input id="rg-sns-wrapped-horizon" type="range" min="38" max="80" step="1" value="${ui.wrapped.skyHorizonPct}" />
+            <span id="rg-sns-wrapped-horizon-val" class="rg-sns-scrub-pct">${ui.wrapped.skyHorizonPct}%</span>
+          </div>
+        ` : ''}
+
+        <div class="rg-sns-scrub-row" style="padding:0 4px;">
+          <span style="font-size:11.5px;font-weight:700;white-space:nowrap;color:var(--rg-muted);">진행</span>
+          <input id="rg-sns-wrapped-scrub" type="range" min="0" max="100" step="1" value="${Math.round(ui.wrapped.progress * 100)}" />
+          <span id="rg-sns-wrapped-pct" class="rg-sns-scrub-pct">${Math.round(ui.wrapped.progress * 100)}%</span>
+        </div>
+
+        <div class="rg-sns-actions">
+          <button type="button" id="rg-sns-wrapped-play" class="rg-sns-btn rg-sns-btn-dark" style="grid-column:1/-1;">
+            ${ui.wrapped.isPlaying ? '⏸ 일시정지' : '▶ 미리보기 재생'}
+          </button>
+          <button type="button" id="rg-sns-wrapped-rec" class="rg-sns-btn rg-sns-btn-primary" style="grid-column:1/-1;" ${ui.wrapped.isRecording ? 'disabled' : ''}>
+            ${ui.wrapped.isRecording ? '결산 릴스 MP4 생성 중…' : `결산 릴스 MP4 저장 (${totalDur}초)`}
+          </button>
+          <button type="button" id="rg-sns-wrapped-share" class="rg-sns-btn rg-sns-btn-outline" style="grid-column:1/-1;display:${ui.wrapped.lastRecordedBlob || ui.wrapped.hasNativeVideo ? 'inline-flex' : 'none'};">
+            결산 릴스 바로 공유하기
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  // ---------------------------------------------------------------------------
   // Main Render & DOM Binding
   // ---------------------------------------------------------------------------
   function render() {
@@ -6057,7 +7116,7 @@
     if (!slot) return;
 
     injectStyles();
-    if (ui.subMode !== 'card' && ui.subMode !== 'reel' && ui.subMode !== 'receipt') {
+    if (ui.subMode !== 'card' && ui.subMode !== 'reel' && ui.subMode !== 'receipt' && ui.subMode !== 'wrapped') {
       ui.subMode = 'card';
     }
     if (ui.subMode !== 'reel') {
@@ -6065,6 +7124,9 @@
     }
     if (ui.subMode !== 'card') {
       stopCardAnimation();
+    }
+    if (ui.subMode !== 'wrapped') {
+      stopWrappedAnimation();
     }
 
     const workouts = getWorkouts();
@@ -6131,15 +7193,18 @@
         <div class="rg-sns-seg" role="tablist">
           <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'card' ? 'active' : ''}" data-submode="card">기록 카드</button>
           <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'reel' ? 'active' : ''}" data-submode="reel">코스 릴스</button>
+          <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'wrapped' ? 'active' : ''}" data-submode="wrapped">결산 릴스</button>
           <button type="button" class="rg-sns-seg-btn ${ui.subMode === 'receipt' ? 'active' : ''}" data-submode="receipt">🧾 영수증</button>
         </div>
 
         ${
           ui.subMode === 'reel'
             ? buildReelModeHtml()
-            : ui.subMode === 'receipt'
-              ? buildReceiptModeHtml()
-              : buildCardModeHtml()
+            : ui.subMode === 'wrapped'
+              ? buildWrappedModeHtml()
+              : ui.subMode === 'receipt'
+                ? buildReceiptModeHtml()
+                : buildCardModeHtml()
         }
 
         ${curW ? `
@@ -6203,6 +7268,9 @@
     } else if (ui.subMode === 'reel') {
       renderReelFrame(ui.progress);
       syncReelControlsUI();
+    } else if (ui.subMode === 'wrapped') {
+      renderWrappedFrame(ui.wrapped.progress);
+      syncWrappedControlsUI();
     } else if (ui.subMode === 'receipt') {
       renderReceiptCanvas();
     }
@@ -6952,6 +8020,153 @@
       }
     }
 
+    // Mode 4: Wrapped Reel Studio events
+    if (ui.subMode === 'wrapped') {
+      slot.querySelectorAll('[data-wrapped-theme]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.getAttribute('data-wrapped-theme');
+          if (next && next !== ui.wrapped.theme) {
+            stopWrappedAnimation();
+            ui.wrapped.theme = next;
+            ui.wrapped.progress = next === 'drone' ? 0.42 : 0.58;
+            render();
+          }
+        });
+      });
+
+      slot.querySelectorAll('[data-wrapped-period]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.getAttribute('data-wrapped-period');
+          if (next && next !== ui.wrapped.period) {
+            stopWrappedAnimation();
+            ui.wrapped.period = next;
+            render();
+          }
+        });
+      });
+
+      const fetchYearBtn = slot.querySelector('#rg-sns-wrapped-fetch-year');
+      if (fetchYearBtn) {
+        fetchYearBtn.addEventListener('click', () => {
+          if (window.RGSyncEngine && typeof window.RGSyncEngine.syncYearRuns === 'function') {
+            ui.wrapped.loadingYear = true;
+            render();
+            const ok = window.RGSyncEngine.syncYearRuns(ui.wrapped.year || new Date().getFullYear());
+            if (!ok) {
+              ui.wrapped.loadingYear = false;
+              render();
+            } else {
+              setTimeout(() => {
+                if (ui.wrapped.loadingYear) {
+                  ui.wrapped.loadingYear = false;
+                  if (ui.subMode === 'wrapped') render();
+                }
+              }, 22000);
+            }
+          }
+        });
+      }
+
+      const bgInput = slot.querySelector('#rg-sns-wrapped-bg-input');
+      if (bgInput) {
+        bgInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          stopWrappedAnimation();
+          if (file.type && file.type.startsWith('video/')) {
+            if (ui.wrapped.bgVideoUrl) {
+              try { URL.revokeObjectURL(ui.wrapped.bgVideoUrl); } catch (_) {}
+            }
+            const vUrl = URL.createObjectURL(file);
+            const v = document.createElement('video');
+            v.muted = true;
+            v.playsInline = true;
+            v.loop = true;
+            v.preload = 'auto';
+            v.src = vUrl;
+            v.onloadeddata = () => {
+              ui.wrapped.bgVideo = v;
+              ui.wrapped.bgVideoUrl = vUrl;
+              ui.wrapped.bgImg = null;
+              ui.wrapped.bgType = 'video';
+              renderWrappedFrame(ui.wrapped.progress);
+              toast('배경 러닝 영상이 적용됐어요! 미리보기 재생을 눌러보세요');
+            };
+            v.onerror = () => toast('영상을 읽지 못했어요. MP4 세로 영상을 선택해 주세요.');
+          } else {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const img = new Image();
+              img.onload = () => {
+                ui.wrapped.bgImg = img;
+                ui.wrapped.bgVideo = null;
+                ui.wrapped.bgType = 'image';
+                renderWrappedFrame(ui.wrapped.progress);
+                toast('배경 사진이 적용됐어요!');
+              };
+              img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+          }
+          e.target.value = '';
+        });
+      }
+
+      const bgReset = slot.querySelector('#rg-sns-wrapped-bg-reset');
+      if (bgReset) {
+        bgReset.addEventListener('click', () => {
+          stopWrappedAnimation();
+          ui.wrapped.bgType = 'preset';
+          ui.wrapped.bgImg = null;
+          ui.wrapped.bgVideo = null;
+          renderWrappedFrame(ui.wrapped.progress);
+          toast('기본 감성 배경으로 되돌렸어요');
+        });
+      }
+
+      const horizonRange = slot.querySelector('#rg-sns-wrapped-horizon');
+      const horizonVal = slot.querySelector('#rg-sns-wrapped-horizon-val');
+      if (horizonRange) {
+        horizonRange.addEventListener('input', (e) => {
+          ui.wrapped.skyHorizonPct = clamp(Number(e.target.value) || 62, 38, 80);
+          if (horizonVal) horizonVal.textContent = `${ui.wrapped.skyHorizonPct}%`;
+          renderWrappedFrame(ui.wrapped.progress);
+        });
+      }
+
+      const scrub = slot.querySelector('#rg-sns-wrapped-scrub');
+      if (scrub) {
+        scrub.addEventListener('input', (e) => {
+          stopWrappedAnimation();
+          ui.wrapped.progress = clamp((Number(e.target.value) || 0) / 100, 0, 1);
+          if (ui.wrapped.bgType === 'video' && ui.wrapped.bgVideo && ui.wrapped.bgVideo.duration) {
+            const totalDur = ui.wrapped.theme === 'drone' ? 12 : 13;
+            try { ui.wrapped.bgVideo.currentTime = (ui.wrapped.progress * totalDur) % ui.wrapped.bgVideo.duration; } catch (_) {}
+          }
+          renderWrappedFrame(ui.wrapped.progress);
+          syncWrappedControlsUI();
+        });
+      }
+
+      const playBtn = slot.querySelector('#rg-sns-wrapped-play');
+      if (playBtn) {
+        playBtn.addEventListener('click', () => {
+          if (ui.wrapped.isPlaying) {
+            stopWrappedAnimation();
+            syncWrappedControlsUI();
+          } else {
+            startWrappedPlayback();
+          }
+        });
+      }
+
+      const recBtn = slot.querySelector('#rg-sns-wrapped-rec');
+      if (recBtn) recBtn.addEventListener('click', () => startWrappedVideoRecording());
+
+      const shareBtn = slot.querySelector('#rg-sns-wrapped-share');
+      if (shareBtn) shareBtn.addEventListener('click', () => shareWrappedVideo());
+    }
+
     // Mode 3: Crew Feed events
     if (ui.subMode === 'feed') {
       slot.querySelectorAll('[data-feedtag]').forEach((btn) => {
@@ -7071,11 +8286,17 @@
     };
 
     window.addEventListener('rg:workout-synced', onDataRefresh);
+    window.addEventListener('rg:yearly-recap-loaded', () => {
+      ui.wrapped.loadingYear = false;
+      if (ui.subMode === 'wrapped') {
+        render();
+      }
+    });
     window.addEventListener('rg:shoe-updated', () => render());
     window.addEventListener('rg:goal-changed', () => render());
     window.addEventListener('rg:state-changed', () => {
       // Avoid interrupting active video recording
-      if (!ui.isRecording && !ui.isPlaying) render();
+      if (!ui.isRecording && !ui.isPlaying && !ui.wrapped.isRecording && !ui.wrapped.isPlaying) render();
     });
     window.addEventListener('rg:tab-changed', (e) => {
       const tab = e?.detail?.tab || e?.detail;
@@ -7083,6 +8304,7 @@
         if (ui.isRecording) finishRecording();
         stopReelAnimation();
         stopCardAnimation();
+        stopWrappedAnimation();
         ui.cardMascot.editMode = false;
         if (ui.reelMascot) ui.reelMascot.editMode = false;
       } else {

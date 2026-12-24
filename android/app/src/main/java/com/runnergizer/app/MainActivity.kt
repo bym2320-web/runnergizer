@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.time.LocalDate
@@ -75,11 +76,12 @@ class MainActivity : AppCompatActivity() {
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var pendingSyncPlatform: String? = null
     private var pendingSyncDateYmd: String? = null
+    private var pendingSyncYear: Int? = null
     private var pendingRouteSessionId: String? = null
     private var pendingBackupJson: String? = null
     private var pendingMediaBytes: ByteArray? = null
-    private var pendingSharedWorkoutFile: Pair<String, String>? = null
-    private var pendingNativeWorkoutJson: String? = null
+    private val pendingSharedWorkoutFiles = mutableListOf<Pair<String, String>>()
+    private val pendingNativeWorkoutJsons = mutableListOf<String>()
     private var isWebPageLoaded: Boolean = false
     private var runningOtaVersionCode: Int = 0
 
@@ -153,12 +155,16 @@ class MainActivity : AppCompatActivity() {
         )
         val platformToSync = pendingSyncPlatform
         val dateToSync = pendingSyncDateYmd
+        val yearToSync = pendingSyncYear
         pendingSyncPlatform = null
         pendingSyncDateYmd = null
+        pendingSyncYear = null
 
         if (hasExerciseRead) {
             Toast.makeText(this, "헬스 커넥트 직접 연결이 완료되었습니다 ⚡", Toast.LENGTH_SHORT).show()
-            if (!dateToSync.isNullOrBlank()) {
+            if (yearToSync != null) {
+                fetchHealthConnectYearRunsAsync(platformToSync ?: "samsung", yearToSync)
+            } else if (!dateToSync.isNullOrBlank()) {
                 fetchHealthConnectDateRunsAsync(platformToSync ?: "samsung", dateToSync)
             } else if (platformToSync != null) {
                 fetchHealthConnectRunsAsync(platformToSync)
@@ -417,22 +423,49 @@ class MainActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     private fun handleIncomingShareIntent(incoming: Intent?) {
         if (incoming == null) return
-        val uri: Uri? = when (incoming.action) {
+        val uris = mutableListOf<Uri>()
+        when (incoming.action) {
             Intent.ACTION_SEND -> {
                 val extraUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
                 } else {
                     incoming.getParcelableExtra(Intent.EXTRA_STREAM)
                 }
-                extraUri ?: incoming.clipData?.let { cd ->
-                    if (cd.itemCount > 0) cd.getItemAt(0).uri else null
+                if (extraUri != null) {
+                    uris.add(extraUri)
+                } else {
+                    incoming.clipData?.let { cd ->
+                        for (i in 0 until cd.itemCount) {
+                            cd.getItemAt(i).uri?.let { uris.add(it) }
+                        }
+                    }
                 }
             }
-            Intent.ACTION_VIEW -> incoming.data
-            else -> null
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    incoming.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    incoming.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                }
+                if (!list.isNullOrEmpty()) {
+                    uris.addAll(list)
+                } else {
+                    incoming.clipData?.let { cd ->
+                        for (i in 0 until cd.itemCount) {
+                            cd.getItemAt(i).uri?.let { uris.add(it) }
+                        }
+                    }
+                }
+            }
+            Intent.ACTION_VIEW -> {
+                incoming.data?.let { uris.add(it) }
+            }
+            else -> return
         }
-        if (uri == null) return
-        processWorkoutFileUri(uri)
+        if (uris.isEmpty()) return
+        for (u in uris.distinct()) {
+            processWorkoutFileUri(u)
+        }
     }
 
     private fun processWorkoutFileUri(uri: Uri) {
@@ -446,25 +479,36 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this@MainActivity, "러닝 기록 파일(GPX·TCX·CSV)만 불러올 수 있어요.", Toast.LENGTH_SHORT).show()
                     return@launch
                 }
-                val looksLikeGpx = lower.endsWith(".gpx") || withContext(Dispatchers.IO) {
-                    contentResolver.openInputStream(uri)?.use { stream ->
-                        val head = ByteArray(512)
-                        val n = stream.read(head)
-                        if (n > 0) String(head, 0, n, StandardCharsets.UTF_8).contains("<gpx", ignoreCase = true) else false
-                    } ?: false
+
+                // 삼성헬스 일회용 공유 URI는 2번 열면 차단되는 기기가 있으므로 메모리에 딱 1번만 안전하게 읽음!
+                val rawBytes = withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
                 }
+                if (rawBytes.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "공유된 GPX 파일 내용이 비어 있거나 접근할 수 없어요.", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+
+                val headLen = minOf(rawBytes.size, 4096)
+                val headText = String(rawBytes, 0, headLen, StandardCharsets.UTF_8)
+                val looksLikeGpx = lower.endsWith(".gpx") ||
+                    lower.endsWith(".gpx.xml") ||
+                    headText.contains("<gpx", ignoreCase = true) ||
+                    headText.contains("<trkpt", ignoreCase = true)
 
                 if (looksLikeGpx) {
                     val parsedJson = withContext(Dispatchers.IO) {
-                        contentResolver.openInputStream(uri)?.use { stream ->
+                        ByteArrayInputStream(rawBytes).use { stream ->
                             GpxNativeParser.parseGpxStreamToWorkoutJson(stream, fileName)
-                        } ?: JSONObject().put("ok", false).put("error", "GPX 파일을 열 수 없습니다.").toString()
+                        }
                     }
-                    pendingNativeWorkoutJson = parsedJson
+                    synchronized(pendingNativeWorkoutJsons) {
+                        pendingNativeWorkoutJsons.add(parsedJson)
+                    }
                     if (isWebPageLoaded) {
                         deliverPendingSharedWorkoutFile()
                     }
-                    // 과거 날짜 GPX를 삼성헬스에서 공유한 경우, 해당 날짜 삼성헬스 공식 수치(거리·시간·칼로리·케이던스·기압계 고도)도 0.2초 만에 자동 병합!
+                    // 과거 날짜 GPX를 삼성헬스에서 공유한 경우, 해당 날짜 삼성헬스 공식 수치도 자동 병합
                     val gpxDate = try {
                         JSONObject(parsedJson).optJSONObject("workout")?.optString("date", "") ?: ""
                     } catch (_: Exception) {
@@ -477,38 +521,37 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 } else {
-                    val content = withContext(Dispatchers.IO) {
-                        contentResolver.openInputStream(uri)?.use { stream ->
-                            stream.readBytes().toString(StandardCharsets.UTF_8)
-                        } ?: ""
-                    }
+                    val content = String(rawBytes, StandardCharsets.UTF_8)
                     if (content.isBlank()) return@launch
-                    pendingSharedWorkoutFile = fileName to content
+                    synchronized(pendingSharedWorkoutFiles) {
+                        pendingSharedWorkoutFiles.add(fileName to content)
+                    }
                     if (isWebPageLoaded) {
                         deliverPendingSharedWorkoutFile()
                     }
                 }
             } catch (e: Exception) {
-                Toast.makeText(this@MainActivity, "러닝 파일을 읽지 못했어요: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "GPX 파일을 읽지 못했어요: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
 
     private fun deliverPendingSharedWorkoutFile() {
-        val nativeJson = pendingNativeWorkoutJson
-        if (nativeJson != null) {
-            pendingNativeWorkoutJson = null
-            dispatchJsCallback("window.onRunnergizerNativeWorkoutJson", nativeJson)
+        val nativeBatch = synchronized(pendingNativeWorkoutJsons) {
+            val copy = pendingNativeWorkoutJsons.toList()
+            pendingNativeWorkoutJsons.clear()
+            copy
         }
-        val pair = pendingSharedWorkoutFile ?: return
-        pendingSharedWorkoutFile = null
-        val qName = JSONObject.quote(pair.first)
-        val qBody = JSONObject.quote(pair.second)
-        runOnUiThread {
-            webView.evaluateJavascript(
-                "window.onRunnergizerNativeFileLoaded && window.onRunnergizerNativeFileLoaded($qName, $qBody);",
-                null
-            )
+        for (nativeJson in nativeBatch) {
+            dispatchJsCallbackWhenReady("window.onRunnergizerNativeWorkoutJson", nativeJson, retriesLeft = 20)
+        }
+        val textBatch = synchronized(pendingSharedWorkoutFiles) {
+            val copy = pendingSharedWorkoutFiles.toList()
+            pendingSharedWorkoutFiles.clear()
+            copy
+        }
+        for (pair in textBatch) {
+            dispatchTwoArgJsCallbackWhenReady("window.onRunnergizerNativeFileLoaded", pair.first, pair.second, retriesLeft = 20)
         }
     }
 
@@ -657,6 +700,35 @@ class MainActivity : AppCompatActivity() {
                 return@launch
             }
             fetchHealthConnectDateRunsAsync(platform, dateYmd)
+        }
+    }
+
+    fun syncYearFromHealthConnect(platform: String, year: Int) {
+        lifecycleScope.launch {
+            val hasPerm = withContext(Dispatchers.IO) { healthHelper.hasCorePermissions() }
+            val hasHistory = withContext(Dispatchers.IO) { healthHelper.hasHistoryPermission() }
+            if (!hasPerm || !hasHistory) {
+                pendingSyncYear = year
+                requestHealthConnectPermissions(autoSyncPlatform = platform)
+                return@launch
+            }
+            fetchHealthConnectYearRunsAsync(platform, year)
+        }
+    }
+
+    private fun fetchHealthConnectYearRunsAsync(platform: String, year: Int) {
+        lifecycleScope.launch {
+            val resultJson = withContext(Dispatchers.IO) {
+                healthHelper.readYearlyRunningSummaryJson(platform, year)
+            }
+            val parsed = try { JSONObject(resultJson) } catch (_: Exception) { null }
+            if (parsed != null && parsed.optBoolean("needsHistoryPermission", false)) {
+                pendingSyncYear = year
+                requestHealthConnectPermissions(autoSyncPlatform = platform)
+                return@launch
+            }
+            dispatchJsCallbackWhenReady("window.onRunnergizerYearlyRunsLoaded", resultJson, retriesLeft = 15)
+            refreshHealthConnectStatusAsync()
         }
     }
 
@@ -1229,13 +1301,48 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun dispatchJsCallbackWhenReady(fnName: String, jsonPayload: String, retriesLeft: Int) {
+        if (!::webView.isInitialized) return
+        val quoted = JSONObject.quote(jsonPayload)
+        runOnUiThread {
+            val script = "(function(){ if (typeof $fnName === 'function') { $fnName($quoted); return 'ok'; } return 'wait'; })()"
+            webView.evaluateJavascript(script) { res ->
+                if (res != "\"ok\"" && retriesLeft > 0) {
+                    webView.postDelayed({
+                        dispatchJsCallbackWhenReady(fnName, jsonPayload, retriesLeft - 1)
+                    }, 220L)
+                }
+            }
+        }
+    }
+
+    private fun dispatchTwoArgJsCallbackWhenReady(fnName: String, arg1: String, arg2: String, retriesLeft: Int) {
+        if (!::webView.isInitialized) return
+        val q1 = JSONObject.quote(arg1)
+        val q2 = JSONObject.quote(arg2)
+        runOnUiThread {
+            val script = "(function(){ if (typeof $fnName === 'function') { $fnName($q1, $q2); return 'ok'; } return 'wait'; })()"
+            webView.evaluateJavascript(script) { res ->
+                if (res != "\"ok\"" && retriesLeft > 0) {
+                    webView.postDelayed({
+                        dispatchTwoArgJsCallbackWhenReady(fnName, arg1, arg2, retriesLeft - 1)
+                    }, 220L)
+                }
+            }
+        }
+    }
+
     private fun resolveFileName(uri: Uri): String {
         var name = "workout.gpx"
-        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (idx >= 0 && cursor.moveToFirst()) {
-                name = cursor.getString(idx) ?: name
+        try {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) {
+                    name = cursor.getString(idx) ?: name
+                }
             }
+        } catch (_: Exception) {
+            uri.lastPathSegment?.takeIf { it.isNotBlank() }?.let { name = it }
         }
         return name
     }
