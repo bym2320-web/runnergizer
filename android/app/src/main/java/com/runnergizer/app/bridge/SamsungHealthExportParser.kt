@@ -73,11 +73,12 @@ object SamsungHealthExportParser {
             resolver.openInputStream(csvUri)?.use { stream ->
                 BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).use { reader ->
                     var headerCols: List<String>? = null
-                    var line: String?
+                    var line: String? = null
                     var lineNo = 0
-                    while (reader.readLine().also { line = it } != null) {
+                    while (true) {
+                        line = reader.readLine() ?: break
                         lineNo++
-                        val raw = line!!.trim()
+                        val raw = line.trim()
                         if (raw.isEmpty()) continue
                         val cols = parseCsvLine(raw)
                         if (headerCols == null) {
