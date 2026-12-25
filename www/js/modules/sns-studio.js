@@ -76,6 +76,7 @@
       skyHorizonPct: 56, // 드론쇼 하늘 경계선 %
       droneMood: 'twilight', // 'twilight' (노을 드론쇼) | 'night' (야경 네온) | 'original' (원본 하늘)
       autoSkyMask: true, // 하늘 영역 자동 분리 (사람·나무·땅은 색 유지 + 드론쇼 전경 가림)
+      waterReflection: true, // 바다·호수 수면에 하늘·드론쇼 일렁임 반사
       showDroneCaption: false, // 하단 결산 자막 표시 (ON 시 피날레에서만 등장)
       droneIntroText: '', // 0~2초 밝은 오프닝 하늘 문구 (선택 입력)
       bgType: 'preset', // 'preset' | 'image' | 'video'
@@ -6409,14 +6410,34 @@
     return slots;
   }
 
-  // 고해상도 픽셀 하늘 자동 분리 (180x320 Top-Down BFS + 1px 경계 확장으로 하얀 누끼 띠 완전 제거)
+  // 360x640 고해상도 정밀 경계 하늘 분리 + 바다/호수 수면 반사 마스크 (재사용 버퍼로 GC 없이 초고속!)
   let _skySampleCanvas = null;
   let _skyMaskAlphaCanvas = null;
+  let _waterMaskAlphaCanvas = null;
   let _skyLayerCanvas = null;
+  let _waterReflCanvas = null;
+  let _maskBuf = null;
 
-  function buildPixelSkyMask(media, mediaW, mediaH, horizonRatio, useAutoMask) {
-    const mw = 180;
-    const mh = 320;
+  function ensureMaskBuffers(mw, mh) {
+    const total = mw * mh;
+    if (_maskBuf && _maskBuf.mw === mw && _maskBuf.mh === mh) return _maskBuf;
+    _maskBuf = {
+      mw,
+      mh,
+      luma: new Float32Array(total),
+      visited: new Uint8Array(total),
+      isSky: new Uint8Array(total),
+      queue: new Int32Array(total),
+      skyAlpha: new Float32Array(total),
+      waterAlpha: new Float32Array(total),
+      tmpAlpha: new Float32Array(total)
+    };
+    return _maskBuf;
+  }
+
+  function buildSkyAndWaterMasks(media, mediaW, mediaH, horizonRatio, useAutoMask, needWater) {
+    const mw = 360;
+    const mh = 640;
     if (!_skySampleCanvas || _skySampleCanvas.width !== mw || _skySampleCanvas.height !== mh) {
       _skySampleCanvas = document.createElement('canvas');
       _skySampleCanvas.width = mw;
@@ -6427,87 +6448,113 @@
       _skyMaskAlphaCanvas.width = mw;
       _skyMaskAlphaCanvas.height = mh;
     }
+    if (!_waterMaskAlphaCanvas || _waterMaskAlphaCanvas.width !== mw || _waterMaskAlphaCanvas.height !== mh) {
+      _waterMaskAlphaCanvas = document.createElement('canvas');
+      _waterMaskAlphaCanvas.width = mw;
+      _waterMaskAlphaCanvas.height = mh;
+    }
     const actx = _skyMaskAlphaCanvas.getContext('2d', { willReadFrequently: true });
-    if (!actx) return null;
+    const wctx = _waterMaskAlphaCanvas.getContext('2d', { willReadFrequently: true });
+    if (!actx || !wctx) return { sky: null, water: null };
 
-    const horizonRow = clamp(Math.round(mh * horizonRatio), 36, mh - 28);
+    const horizonRow = clamp(Math.round(mh * horizonRatio), 72, mh - 56);
 
     // 자동 분리 OFF 또는 업로드 미디어 없음 → 지평선 기준 부드러운 그라데이션 마스크
     if (!useAutoMask || !media || !mediaW || !mediaH) {
       actx.clearRect(0, 0, mw, mh);
-      const fadeEnd = Math.min(mh, horizonRow + 22);
+      const fadeEnd = Math.min(mh, horizonRow + 36);
       const g = actx.createLinearGradient(0, 0, 0, fadeEnd);
       g.addColorStop(0, 'rgba(255,255,255,1)');
-      g.addColorStop(clamp((horizonRow - 18) / Math.max(1, fadeEnd), 0.1, 0.92), 'rgba(255,255,255,1)');
+      g.addColorStop(clamp((horizonRow - 28) / Math.max(1, fadeEnd), 0.1, 0.92), 'rgba(255,255,255,1)');
       g.addColorStop(1, 'rgba(255,255,255,0)');
       actx.fillStyle = g;
       actx.fillRect(0, 0, mw, fadeEnd);
-      return _skyMaskAlphaCanvas;
+      wctx.clearRect(0, 0, mw, mh);
+      return { sky: _skyMaskAlphaCanvas, water: null };
     }
 
     try {
       const sctx = _skySampleCanvas.getContext('2d', { willReadFrequently: true });
-      if (!sctx) return null;
+      if (!sctx) return { sky: null, water: null };
       sctx.clearRect(0, 0, mw, mh);
       drawCoverMedia(sctx, media, mediaW, mediaH, mw, mh);
       const src = sctx.getImageData(0, 0, mw, mh).data;
 
+      const buf = ensureMaskBuffers(mw, mh);
+      const { luma, visited, isSky, queue, skyAlpha, waterAlpha, tmpAlpha } = buf;
       const total = mw * mh;
-      const luma = new Float32Array(total);
-      const topRows = Math.max(10, Math.floor(horizonRow * 0.20));
-      const topLums = [];
+      const maxSearchRow = Math.min(mh - 1, Math.round(horizonRow + mh * 0.04));
+      const waterMaxRow = Math.min(mh - 1, Math.round(horizonRow + mh * 0.27));
+      const calcMaxRow = Math.max(maxSearchRow, needWater ? waterMaxRow : maxSearchRow);
 
-      for (let y = 0; y < mh; y++) {
+      visited.fill(0);
+      isSky.fill(0);
+      skyAlpha.fill(0);
+      if (needWater) waterAlpha.fill(0);
+
+      const topRows = Math.max(18, Math.floor(horizonRow * 0.16));
+      let topSum = 0, topSqSum = 0, topCnt = 0;
+      const topSample = [];
+
+      for (let y = 0; y <= calcMaxRow; y++) {
         const rowOff = y * mw;
         for (let x = 0; x < mw; x++) {
           const i = rowOff + x;
           const p = i * 4;
           const l = 0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2];
           luma[i] = l;
-          if (y < topRows) topLums.push(l);
+          if (y < topRows && (x & 1) === 0 && (y & 1) === 0) {
+            topSample.push(l);
+          }
         }
       }
 
-      topLums.sort((a, b) => a - b);
-      const refSkyLum = topLums.length ? topLums[Math.floor(topLums.length * 0.65)] : 150;
-      const brightPickMin = refSkyLum * 0.72;
+      topSample.sort((a, b) => a - b);
+      const refSkyLum = topSample.length ? topSample[Math.floor(topSample.length * 0.70)] : 170;
+      const brightPickMin = refSkyLum * 0.80;
       let sumR = 0, sumG = 0, sumB = 0, skyCnt = 0;
-      for (let y = 0; y < topRows; y++) {
-        for (let x = 0; x < mw; x++) {
-          const i = y * mw + x;
-          if (luma[i] >= brightPickMin) {
+      for (let y = 0; y < topRows; y += 2) {
+        const rowOff = y * mw;
+        for (let x = 0; x < mw; x += 2) {
+          const i = rowOff + x;
+          const l = luma[i];
+          if (l >= brightPickMin) {
             const p = i * 4;
             sumR += src[p];
             sumG += src[p + 1];
             sumB += src[p + 2];
+            topSum += l;
+            topSqSum += l * l;
             skyCnt++;
+            topCnt++;
           }
         }
       }
-      const skyR = skyCnt > 0 ? sumR / skyCnt : 155;
-      const skyG = skyCnt > 0 ? sumG / skyCnt : 170;
-      const skyB = skyCnt > 0 ? sumB / skyCnt : 195;
+      const skyR = skyCnt > 0 ? sumR / skyCnt : 175;
+      const skyG = skyCnt > 0 ? sumG / skyCnt : 185;
+      const skyB = skyCnt > 0 ? sumB / skyCnt : 200;
+      const skyMean = topCnt > 0 ? topSum / topCnt : refSkyLum;
+      const skyVar = topCnt > 1 ? Math.max(0, topSqSum / topCnt - skyMean * skyMean) : 100;
+      const skyStd = Math.sqrt(skyVar);
 
-      const visited = new Uint8Array(total);
-      const isSky = new Uint8Array(total);
-      const queue = new Int32Array(total);
+      // 정밀 엣지 차단 BFS: 유리 빌딩·전봇대·난간을 절대 파먹지 않도록 타이트한 하늘 밝기/기울기 기준 사용!
       let qHead = 0;
       let qTail = 0;
-
-      const isBrightSky = refSkyLum > 72;
-      const darkFloor = isBrightSky ? Math.max(36, refSkyLum * 0.56) : Math.max(0, refSkyLum - 40);
-      const maxSearchRow = Math.min(mh - 1, Math.round(horizonRow + mh * 0.03));
+      const isBrightSky = refSkyLum > 76;
+      const tolLum = clamp(skyStd * 2.4, 17, 38);
+      const skyFloor = isBrightSky ? Math.max(52, refSkyLum - tolLum) : Math.max(0, refSkyLum - 30);
+      const maxColorDist = clamp(skyStd * 2.6, 22, 46);
 
       for (let x = 0; x < mw; x++) {
         const l = luma[x];
-        const ok = isBrightSky ? (l >= darkFloor) : (Math.abs(l - refSkyLum) <= 44);
+        const ok = isBrightSky ? (l >= skyFloor - 8) : (Math.abs(l - refSkyLum) <= 34);
         if (ok) {
           visited[x] = 1;
           isSky[x] = 1;
           queue[qTail++] = x;
         }
       }
-      if (qTail < 16) {
+      if (qTail < 24) {
         for (let x = 0; x < mw; x++) {
           if (!visited[x]) {
             visited[x] = 1;
@@ -6540,15 +6587,16 @@
 
           let pass = false;
           if (isBrightSky) {
-            const looksFoliage = (g > r + 11 && g > b + 9 && nLum < refSkyLum * 0.88);
-            const sharpDrop = (curLum - nLum) > 28 && nLum < refSkyLum * 0.84;
-            if (nLum >= darkFloor && !looksFoliage && !sharpDrop) {
-              if (nLum >= refSkyLum * 0.78 || cDist <= 48) {
+            const looksFoliage = (g > r + 11 && g > b + 9 && nLum < refSkyLum * 0.90);
+            const stepDrop = curLum - nLum;
+            // 건물 지붕·유리벽의 엣지(급격한 밝기 하락)에서 즉시 정지!
+            if (nLum >= skyFloor && !looksFoliage && stepDrop <= 15) {
+              if (nLum >= refSkyLum - 12 || cDist <= maxColorDist) {
                 pass = true;
               }
             }
           } else {
-            if (Math.abs(nLum - refSkyLum) <= 36 && cDist <= 40) {
+            if (Math.abs(nLum - refSkyLum) <= 30 && Math.abs(curLum - nLum) <= 15 && cDist <= 34) {
               pass = true;
             }
           }
@@ -6560,77 +6608,131 @@
         }
       }
 
-      // 1px 형태학적 확장(Dilation): 건물·전봇대·나무 경계에 남는 1~2px 하얀 낮하늘 띠(White Halo)를 말끔히 흡수!
-      const dilated = new Uint8Array(total);
-      for (let y = 0; y < mh; y++) {
+      // 1px 강제 확장(Dilation) 완전 제거 → 경계 1픽셀만 밝기 비율로 정밀 서브픽셀 안티앨리어싱!
+      const fadeStart = Math.max(0, horizonRow - 26);
+      const fadeEnd = Math.min(mh - 1, horizonRow + 20);
+      const fadeSpan = Math.max(1, fadeEnd - fadeStart);
+
+      for (let y = 0; y <= maxSearchRow; y++) {
+        const rawFade = y <= fadeStart ? 1 : (y >= fadeEnd ? 0 : (1 - (y - fadeStart) / fadeSpan));
+        const hFade = rawFade * rawFade * (3 - 2 * rawFade);
         const rowOff = y * mw;
         for (let x = 0; x < mw; x++) {
           const idx = rowOff + x;
           if (isSky[idx]) {
-            dilated[idx] = 1;
-            continue;
-          }
-          if (y <= maxSearchRow) {
-            if (
+            skyAlpha[idx] = hFade;
+          } else if (hFade > 0.01) {
+            // 하늘 바로 옆 1px 경계 픽셀만 부드러운 반투명 매팅 (건물 파먹기 0%, 흰 띠 0%!)
+            const adjSky =
               (x > 0 && isSky[idx - 1]) ||
               (x < mw - 1 && isSky[idx + 1]) ||
               (y > 0 && isSky[idx - mw]) ||
-              (y < mh - 1 && isSky[idx + mw])
-            ) {
-              dilated[idx] = 1;
+              (y < maxSearchRow && isSky[idx + mw]);
+            if (adjSky) {
+              const soft = isBrightSky
+                ? smoothstep01(skyFloor - 22, skyFloor + 2, luma[idx])
+                : smoothstep01(refSkyLum - 42, refSkyLum - 20, luma[idx]);
+              skyAlpha[idx] = soft * hFade;
             }
           }
         }
       }
 
-      // 지평선 경계를 넓고 부드럽게 페더링(일직선 경계선 방지) + 1패스 미세 안티앨리어싱
-      let bufA = new Float32Array(total);
-      let bufB = new Float32Array(total);
-      const fadeStart = Math.max(0, horizonRow - 16);
-      const fadeEnd = Math.min(mh - 1, horizonRow + 14);
-      const fadeSpan = Math.max(1, fadeEnd - fadeStart);
-
-      for (let y = 0; y < mh; y++) {
-        const rawFade = y <= fadeStart ? 1 : (y >= fadeEnd ? 0 : (1 - (y - fadeStart) / fadeSpan));
-        // 부드러운 smoothstep 곡선으로 수평 이음새 제거
-        const hFade = rawFade * rawFade * (3 - 2 * rawFade);
-        const rowOff = y * mw;
-        for (let x = 0; x < mw; x++) {
-          bufA[rowOff + x] = dilated[rowOff + x] * hFade;
-        }
-      }
-
-      // 1-pass separable anti-alias blur
-      for (let y = 0; y < mh; y++) {
-        const rowOff = y * mw;
-        for (let x = 0; x < mw; x++) {
-          const xm = x > 0 ? x - 1 : x;
-          const xp = x < mw - 1 ? x + 1 : x;
-          bufB[rowOff + x] = (bufA[rowOff + xm] + bufA[rowOff + x] * 2 + bufA[rowOff + xp]) * 0.25;
-        }
-      }
-      for (let y = 0; y < mh; y++) {
-        const ym = y > 0 ? y - 1 : y;
-        const yp = y < mh - 1 ? y + 1 : y;
-        const rM = ym * mw, rC = y * mw, rP = yp * mw;
-        for (let x = 0; x < mw; x++) {
-          bufA[rC + x] = (bufB[rM + x] + bufB[rC + x] * 2 + bufB[rP + x]) * 0.25;
-        }
-      }
-
       const outImg = actx.createImageData(mw, mh);
       const od = outImg.data;
-      for (let i = 0; i < total; i++) {
-        const p = i * 4;
-        od[p] = 255;
-        od[p + 1] = 255;
-        od[p + 2] = 255;
-        od[p + 3] = Math.round(clamp(bufA[i], 0, 1) * 255);
+      for (let y = 0; y <= maxSearchRow; y++) {
+        const rowOff = y * mw;
+        for (let x = 0; x < mw; x++) {
+          const i = rowOff + x;
+          const a = skyAlpha[i];
+          if (a > 0.004) {
+            const p = i * 4;
+            od[p] = 255;
+            od[p + 1] = 255;
+            od[p + 2] = 255;
+            od[p + 3] = Math.round(clamp(a, 0, 1) * 255);
+          }
+        }
       }
       actx.putImageData(outImg, 0, 0);
-      return _skyMaskAlphaCanvas;
+
+      // 수면(바다·호수) 자동 감지 마스크: 지평선 아래의 저채도·수평 매끄러운 반사 수면만 정밀 추출!
+      let waterCanvasOut = null;
+      if (needWater) {
+        const wStart = Math.max(1, horizonRow - 18);
+        const wMinLum = isBrightSky ? Math.max(58, refSkyLum * 0.34) : Math.max(18, refSkyLum * 0.45);
+        const wMaxLum = isBrightSky ? Math.min(238, refSkyLum * 0.88) : Math.min(180, refSkyLum + 60);
+
+        for (let y = wStart; y <= waterMaxRow; y++) {
+          const topF = smoothstep01(horizonRow - 14, horizonRow + 12, y);
+          const botF = 1 - smoothstep01(horizonRow + mh * 0.13, waterMaxRow, y);
+          const vWeight = topF * botF;
+          if (vWeight <= 0.01) continue;
+
+          const rowOff = y * mw;
+          for (let x = 1; x < mw - 1; x++) {
+            const i = rowOff + x;
+            if (skyAlpha[i] > 0.25) continue;
+            const l = luma[i];
+            if (l < wMinLum || l > wMaxLum) continue;
+
+            const p = i * 4;
+            const r = src[p], g = src[p + 1], b = src[p + 2];
+            const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
+            const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+            const sat = maxC - minC;
+            if (sat > 34) continue; // 유색 옷·초록 잔디·피부 제외
+
+            // 수평 방향 밝기 변화가 작은 평탄한 수면만 통과 (빌딩 창문·난간 세로 엣지 자동 제외!)
+            const hDiff = Math.abs(l - luma[i - 1]) + Math.abs(l - luma[i + 1]);
+            if (hDiff > 16) continue;
+
+            const lumScore = smoothstep01(wMinLum, wMinLum + 24, l);
+            const satScore = 1 - smoothstep01(14, 34, sat);
+            const flatScore = 1 - smoothstep01(6, 16, hDiff);
+            waterAlpha[i] = lumScore * satScore * flatScore * vWeight;
+          }
+        }
+
+        // 수면 마스크 부드러운 수평 중심 페더링 (2-pass)
+        for (let pass = 0; pass < 2; pass++) {
+          for (let y = wStart; y <= waterMaxRow; y++) {
+            const rowOff = y * mw;
+            for (let x = 1; x < mw - 1; x++) {
+              tmpAlpha[rowOff + x] = (waterAlpha[rowOff + x - 1] + waterAlpha[rowOff + x] * 2 + waterAlpha[rowOff + x + 1]) * 0.25;
+            }
+          }
+          for (let y = wStart + 1; y < waterMaxRow; y++) {
+            const rM = (y - 1) * mw, rC = y * mw, rP = (y + 1) * mw;
+            for (let x = 1; x < mw - 1; x++) {
+              waterAlpha[rC + x] = (tmpAlpha[rM + x] + tmpAlpha[rC + x] * 2 + tmpAlpha[rP + x]) * 0.25;
+            }
+          }
+        }
+
+        const wImg = wctx.createImageData(mw, mh);
+        const wd = wImg.data;
+        for (let y = wStart; y <= waterMaxRow; y++) {
+          const rowOff = y * mw;
+          for (let x = 0; x < mw; x++) {
+            const i = rowOff + x;
+            const a = waterAlpha[i];
+            if (a > 0.01) {
+              const p = i * 4;
+              wd[p] = 255;
+              wd[p + 1] = 255;
+              wd[p + 2] = 255;
+              wd[p + 3] = Math.round(clamp(a, 0, 1) * 255);
+            }
+          }
+        }
+        wctx.putImageData(wImg, 0, 0);
+        waterCanvasOut = _waterMaskAlphaCanvas;
+      }
+
+      return { sky: _skyMaskAlphaCanvas, water: waterCanvasOut };
     } catch (_) {
-      return null;
+      return { sky: null, water: null };
     }
   }
 
@@ -6923,13 +7025,58 @@
         }
         sctx.restore();
 
-        // 2-C) 픽셀 하늘 마스크로 정밀 컷아웃 (나무·건물·러너 머리가 드론쇼와 하늘 앞으로 자연스럽게 튀어나옴!)
-        const skyMaskCanvas = buildPixelSkyMask(mediaEl, mediaW, mediaH, horizonRatio, Boolean(ui.wrapped.autoSkyMask && hasUserBg));
-        if (skyMaskCanvas) {
+        // 2-C) 360x640 정밀 하늘 마스크 + 바다/호수 수면 마스크 동시 추출
+        const needWater = Boolean(ui.wrapped.waterReflection && hasUserBg);
+        const masks = buildSkyAndWaterMasks(mediaEl, mediaW, mediaH, horizonRatio, Boolean(ui.wrapped.autoSkyMask && hasUserBg), needWater);
+
+        // 2-D) 수면 반사 렌더링 (하늘 마스크로 자르기 전, 원본 _skyLayerCanvas의 밤하늘+드론쇼를 상하 반전·물결 일렁임으로 수면에 투영!)
+        if (needWater && masks.water) {
+          if (!_waterReflCanvas) {
+            _waterReflCanvas = document.createElement('canvas');
+            _waterReflCanvas.width = W;
+            _waterReflCanvas.height = H;
+          }
+          const rctx = _waterReflCanvas.getContext('2d');
+          rctx.clearRect(0, 0, W, H);
+
+          const reflMaxH = Math.min(H - horizonY, Math.round(H * 0.27));
+          const stripH = 4;
+          const vCompress = 0.62;
+          for (let dy = 0; dy < reflMaxH; dy += stripH) {
+            const dstY = horizonY + dy - 10;
+            if (dstY < 0 || dstY >= H) continue;
+            const srcY = Math.round(horizonY - (dy / vCompress));
+            if (srcY < 0 || srcY >= horizonY) continue;
+            const waveAmp = 2.2 + (dy / Math.max(1, reflMaxH)) * 9.5;
+            const dx = Math.sin(dy * 0.16 + tSec * 4.4) * waveAmp;
+            const srcSliceH = Math.min(Math.round(stripH / vCompress) + 1, horizonY - srcY);
+            if (srcSliceH <= 0) continue;
+            rctx.drawImage(_skyLayerCanvas, 0, srcY, W, srcSliceH, dx - 6, dstY, W + 12, stripH + 1);
+          }
+
+          // 수면 픽셀 마스크로 정밀 컷아웃 (다리 난간·도로·러너에는 번지지 않고 바다·호수 위에서만 반짝임!)
+          rctx.save();
+          rctx.globalCompositeOperation = 'destination-in';
+          rctx.imageSmoothingEnabled = true;
+          rctx.drawImage(masks.water, 0, 0, W, H);
+          rctx.restore();
+
+          // 수면에 은은한 밤하늘 보라빛 색조 + 일렁이는 네온 드론 반사 합성
+          ctx.save();
+          ctx.globalAlpha = 0.28 * nightMix;
+          ctx.drawImage(_waterReflCanvas, 0, 0);
+          ctx.globalCompositeOperation = 'screen';
+          ctx.globalAlpha = 0.56 * nightMix;
+          ctx.drawImage(_waterReflCanvas, 0, 0);
+          ctx.restore();
+        }
+
+        // 2-E) 픽셀 하늘 마스크로 정밀 컷아웃 (유리 빌딩·전봇대·러너 머리가 깨짐 없이 칼같이 앞으로!)
+        if (masks.sky) {
           sctx.save();
           sctx.globalCompositeOperation = 'destination-in';
           sctx.imageSmoothingEnabled = true;
-          sctx.drawImage(skyMaskCanvas, 0, 0, W, H);
+          sctx.drawImage(masks.sky, 0, 0, W, H);
           sctx.restore();
         }
 
@@ -7454,12 +7601,15 @@
             <input id="rg-sns-wrapped-horizon" type="range" min="35" max="80" step="1" value="${ui.wrapped.skyHorizonPct}" />
             <span id="rg-sns-wrapped-horizon-val" class="rg-sns-scrub-pct">${ui.wrapped.skyHorizonPct}%</span>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-            <button type="button" id="rg-sns-wrapped-skymask" class="rg-sns-mini-btn ${ui.wrapped.autoSkyMask ? 'active' : ''}" style="padding:6px 8px;">
-              ${ui.wrapped.autoSkyMask ? '✓ 하늘만 자동 분리 ON' : '하늘만 자동 분리 OFF'}
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+            <button type="button" id="rg-sns-wrapped-skymask" class="rg-sns-mini-btn ${ui.wrapped.autoSkyMask ? 'active' : ''}" style="padding:6px 4px;font-size:11px;">
+              ${ui.wrapped.autoSkyMask ? '✓ 하늘 분리' : '하늘 분리 OFF'}
             </button>
-            <button type="button" id="rg-sns-wrapped-caption" class="rg-sns-mini-btn ${ui.wrapped.showDroneCaption ? 'active' : ''}" style="padding:6px 8px;">
-              ${ui.wrapped.showDroneCaption ? '✓ 피날레 자막 ON' : '피날레 자막 OFF'}
+            <button type="button" id="rg-sns-wrapped-water" class="rg-sns-mini-btn ${ui.wrapped.waterReflection ? 'active' : ''}" style="padding:6px 4px;font-size:11px;">
+              ${ui.wrapped.waterReflection ? '✓ 수면 반사' : '수면 반사 OFF'}
+            </button>
+            <button type="button" id="rg-sns-wrapped-caption" class="rg-sns-mini-btn ${ui.wrapped.showDroneCaption ? 'active' : ''}" style="padding:6px 4px;font-size:11px;">
+              ${ui.wrapped.showDroneCaption ? '✓ 피날레 자막' : '자막 OFF'}
             </button>
           </div>
           <input id="rg-sns-wrapped-intro-text" class="rg-sns-input" type="text" maxlength="26"
@@ -8461,7 +8611,17 @@
         skyMaskBtn.addEventListener('click', () => {
           ui.wrapped.autoSkyMask = !ui.wrapped.autoSkyMask;
           skyMaskBtn.classList.toggle('active', ui.wrapped.autoSkyMask);
-          skyMaskBtn.textContent = ui.wrapped.autoSkyMask ? '✓ 하늘만 자동 분리 ON' : '하늘만 자동 분리 OFF';
+          skyMaskBtn.textContent = ui.wrapped.autoSkyMask ? '✓ 하늘 분리' : '하늘 분리 OFF';
+          renderWrappedFrame(ui.wrapped.progress);
+        });
+      }
+
+      const waterBtn = slot.querySelector('#rg-sns-wrapped-water');
+      if (waterBtn) {
+        waterBtn.addEventListener('click', () => {
+          ui.wrapped.waterReflection = !ui.wrapped.waterReflection;
+          waterBtn.classList.toggle('active', ui.wrapped.waterReflection);
+          waterBtn.textContent = ui.wrapped.waterReflection ? '✓ 수면 반사' : '수면 반사 OFF';
           renderWrappedFrame(ui.wrapped.progress);
         });
       }
@@ -8471,7 +8631,7 @@
         droneCapBtn.addEventListener('click', () => {
           ui.wrapped.showDroneCaption = !ui.wrapped.showDroneCaption;
           droneCapBtn.classList.toggle('active', ui.wrapped.showDroneCaption);
-          droneCapBtn.textContent = ui.wrapped.showDroneCaption ? '✓ 피날레 자막 ON' : '피날레 자막 OFF';
+          droneCapBtn.textContent = ui.wrapped.showDroneCaption ? '✓ 피날레 자막' : '자막 OFF';
           renderWrappedFrame(ui.wrapped.progress);
         });
       }
