@@ -6484,7 +6484,7 @@
       const { luma, visited, isSky, queue, skyAlpha, waterAlpha, tmpAlpha } = buf;
       const total = mw * mh;
       const maxSearchRow = Math.min(mh - 1, Math.round(horizonRow + mh * 0.04));
-      const waterMaxRow = Math.min(mh - 1, Math.round(horizonRow + mh * 0.27));
+      const waterMaxRow = Math.min(mh - 1, Math.round(horizonRow + mh * 0.20));
       const calcMaxRow = Math.max(maxSearchRow, needWater ? waterMaxRow : maxSearchRow);
 
       visited.fill(0);
@@ -6511,7 +6511,7 @@
 
       topSample.sort((a, b) => a - b);
       const refSkyLum = topSample.length ? topSample[Math.floor(topSample.length * 0.70)] : 170;
-      const brightPickMin = refSkyLum * 0.80;
+      const brightPickMin = refSkyLum * 0.78;
       let sumR = 0, sumG = 0, sumB = 0, skyCnt = 0;
       for (let y = 0; y < topRows; y += 2) {
         const rowOff = y * mw;
@@ -6537,17 +6537,18 @@
       const skyVar = topCnt > 1 ? Math.max(0, topSqSum / topCnt - skyMean * skyMean) : 100;
       const skyStd = Math.sqrt(skyVar);
 
-      // 정밀 엣지 차단 BFS: 유리 빌딩·전봇대·난간을 절대 파먹지 않도록 타이트한 하늘 밝기/기울기 기준 사용!
+      // 정밀 엣지 차단 BFS: 회색 구름(refSkyLum * 0.77 이상)은 구멍 없이 모두 포함하고, 어두운 건물·산·유리빌딩 엣지에서 정지!
       let qHead = 0;
       let qTail = 0;
       const isBrightSky = refSkyLum > 76;
-      const tolLum = clamp(skyStd * 2.4, 17, 38);
-      const skyFloor = isBrightSky ? Math.max(52, refSkyLum - tolLum) : Math.max(0, refSkyLum - 30);
-      const maxColorDist = clamp(skyStd * 2.6, 22, 46);
+      const skyFloor = isBrightSky
+        ? Math.max(58, Math.min(refSkyLum * 0.77, refSkyLum - Math.max(36, skyStd * 2.5)))
+        : Math.max(0, refSkyLum - 32);
+      const maxColorDist = clamp(skyStd * 3.0, 38, 62);
 
       for (let x = 0; x < mw; x++) {
         const l = luma[x];
-        const ok = isBrightSky ? (l >= skyFloor - 8) : (Math.abs(l - refSkyLum) <= 34);
+        const ok = isBrightSky ? (l >= skyFloor - 12) : (Math.abs(l - refSkyLum) <= 36);
         if (ok) {
           visited[x] = 1;
           isSky[x] = 1;
@@ -6589,14 +6590,14 @@
           if (isBrightSky) {
             const looksFoliage = (g > r + 11 && g > b + 9 && nLum < refSkyLum * 0.90);
             const stepDrop = curLum - nLum;
-            // 건물 지붕·유리벽의 엣지(급격한 밝기 하락)에서 즉시 정지!
-            if (nLum >= skyFloor && !looksFoliage && stepDrop <= 15) {
-              if (nLum >= refSkyLum - 12 || cDist <= maxColorDist) {
+            // 부드러운 회색 구름(완만한 밝기 변화)은 통과, 건물 지붕·전봇대 엣지(급격한 밝기 낙차)에서는 정지!
+            if (nLum >= skyFloor && !looksFoliage && stepDrop <= 17) {
+              if (nLum >= refSkyLum * 0.80 || cDist <= maxColorDist) {
                 pass = true;
               }
             }
           } else {
-            if (Math.abs(nLum - refSkyLum) <= 30 && Math.abs(curLum - nLum) <= 15 && cDist <= 34) {
+            if (Math.abs(nLum - refSkyLum) <= 34 && Math.abs(curLum - nLum) <= 16 && cDist <= 38) {
               pass = true;
             }
           }
@@ -6608,9 +6609,29 @@
         }
       }
 
-      // 1px 강제 확장(Dilation) 완전 제거 → 경계 1픽셀만 밝기 비율로 정밀 서브픽셀 안티앨리어싱!
-      const fadeStart = Math.max(0, horizonRow - 26);
-      const fadeEnd = Math.min(mh - 1, horizonRow + 20);
+      // 각 열(column)의 가장 아래쪽 하늘 경계(skyBottomRow) 기록 + 하늘 내부에 고립된 작은 회색 구름 구멍 자동 메우기
+      const skyBottomRow = new Int16Array(mw);
+      skyBottomRow.fill(Math.round(horizonRow * 0.55));
+      for (let x = 0; x < mw; x++) {
+        let lastSkyY = -1;
+        for (let y = 0; y <= maxSearchRow; y++) {
+          if (isSky[y * mw + x]) lastSkyY = y;
+        }
+        if (lastSkyY > 0) {
+          skyBottomRow[x] = lastSkyY;
+          // 같은 열에서 위·아래가 모두 하늘인데 중간에 낀 얇은 구름 조각(밝기 skyFloor - 18 이상)이면 구멍 메움
+          for (let y = 2; y < lastSkyY; y++) {
+            const idx = y * mw + x;
+            if (!isSky[idx] && luma[idx] >= skyFloor - 20) {
+              isSky[idx] = 1;
+            }
+          }
+        }
+      }
+
+      // 경계 1픽셀만 밝기 비율로 서브픽셀 안티앨리어싱 + 지평선 부드러운 페더링
+      const fadeStart = Math.max(0, horizonRow - 28);
+      const fadeEnd = Math.min(mh - 1, horizonRow + 18);
       const fadeSpan = Math.max(1, fadeEnd - fadeStart);
 
       for (let y = 0; y <= maxSearchRow; y++) {
@@ -6622,7 +6643,6 @@
           if (isSky[idx]) {
             skyAlpha[idx] = hFade;
           } else if (hFade > 0.01) {
-            // 하늘 바로 옆 1px 경계 픽셀만 부드러운 반투명 매팅 (건물 파먹기 0%, 흰 띠 0%!)
             const adjSky =
               (x > 0 && isSky[idx - 1]) ||
               (x < mw - 1 && isSky[idx + 1]) ||
@@ -6630,7 +6650,7 @@
               (y < maxSearchRow && isSky[idx + mw]);
             if (adjSky) {
               const soft = isBrightSky
-                ? smoothstep01(skyFloor - 22, skyFloor + 2, luma[idx])
+                ? smoothstep01(skyFloor - 22, skyFloor + 4, luma[idx])
                 : smoothstep01(refSkyLum - 42, refSkyLum - 20, luma[idx]);
               skyAlpha[idx] = soft * hFade;
             }
@@ -6656,45 +6676,58 @@
       }
       actx.putImageData(outImg, 0, 0);
 
-      // 수면(바다·호수) 자동 감지 마스크: 지평선 아래의 저채도·수평 매끄러운 반사 수면만 정밀 추출!
+      // 수면(바다·호수) 지평선 연동 열 스캔: 어두운 다리 난간·도로를 만나면 즉시 차단해 흰 차선 번짐 0% + 바다 위 선명한 반사!
       let waterCanvasOut = null;
       if (needWater) {
-        const wStart = Math.max(1, horizonRow - 18);
-        const wMinLum = isBrightSky ? Math.max(58, refSkyLum * 0.34) : Math.max(18, refSkyLum * 0.45);
-        const wMaxLum = isBrightSky ? Math.min(238, refSkyLum * 0.88) : Math.min(180, refSkyLum + 60);
+        const wMinLum = isBrightSky ? Math.max(64, refSkyLum * 0.36) : Math.max(20, refSkyLum * 0.45);
+        const wMaxLum = isBrightSky ? Math.min(222, refSkyLum * 0.85) : Math.min(175, refSkyLum + 55);
+        const darkBarrierLum = isBrightSky ? Math.max(52, refSkyLum * 0.34) : 22;
+        const maxShoreSkip = Math.round(mh * 0.11); // 먼 건물·해안선 아래로 수면 탐색 허용 폭
+        const wBandTop = Math.max(2, horizonRow - Math.round(mh * 0.06));
 
-        for (let y = wStart; y <= waterMaxRow; y++) {
-          const topF = smoothstep01(horizonRow - 14, horizonRow + 12, y);
-          const botF = 1 - smoothstep01(horizonRow + mh * 0.13, waterMaxRow, y);
-          const vWeight = topF * botF;
-          if (vWeight <= 0.01) continue;
+        for (let x = 1; x < mw - 1; x++) {
+          const startY = Math.max(wBandTop, Math.min(horizonRow, skyBottomRow[x] + 2));
+          let foundWater = false;
+          let shoreSkipped = 0;
+          let darkStreak = 0;
 
-          const rowOff = y * mw;
-          for (let x = 1; x < mw - 1; x++) {
-            const i = rowOff + x;
-            if (skyAlpha[i] > 0.25) continue;
+          for (let y = startY; y <= waterMaxRow; y++) {
+            const i = y * mw + x;
+            if (skyAlpha[i] > 0.35) continue;
             const l = luma[i];
-            if (l < wMinLum || l > wMaxLum) continue;
-
             const p = i * 4;
             const r = src[p], g = src[p + 1], b = src[p + 2];
             const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
             const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
             const sat = maxC - minC;
-            if (sat > 34) continue; // 유색 옷·초록 잔디·피부 제외
-
-            // 수평 방향 밝기 변화가 작은 평탄한 수면만 통과 (빌딩 창문·난간 세로 엣지 자동 제외!)
             const hDiff = Math.abs(l - luma[i - 1]) + Math.abs(l - luma[i + 1]);
-            if (hDiff > 16) continue;
 
-            const lumScore = smoothstep01(wMinLum, wMinLum + 24, l);
-            const satScore = 1 - smoothstep01(14, 34, sat);
-            const flatScore = 1 - smoothstep01(6, 16, hDiff);
-            waterAlpha[i] = lumScore * satScore * flatScore * vWeight;
+            const isWaterPx = (l >= wMinLum && l <= wMaxLum && sat <= 30 && hDiff <= 18);
+
+            if (isWaterPx) {
+              foundWater = true;
+              darkStreak = 0;
+              const botFade = 1 - smoothstep01(waterMaxRow - Math.round(mh * 0.05), waterMaxRow, y);
+              const flatBoost = 1 - smoothstep01(8, 20, hDiff);
+              waterAlpha[i] = clamp(0.65 + flatBoost * 0.35, 0, 1) * botFade;
+            } else if (!foundWater) {
+              shoreSkipped++;
+              if (shoreSkipped > maxShoreSkip) break;
+            } else {
+              // 수면 아래 어두운 다리 난간·아스팔트 도로·러너 장벽을 만나면 이 열 탐색 즉시 중단 (아래 차선 보호!)
+              if (l < darkBarrierLum || sat > 36 || hDiff > 26) {
+                darkStreak++;
+                if (darkStreak >= 5) break;
+              } else {
+                darkStreak++;
+                if (darkStreak >= 9) break;
+              }
+            }
           }
         }
 
-        // 수면 마스크 부드러운 수평 중심 페더링 (2-pass)
+        // 수면 마스크 부드러운 2-pass 페더링
+        const wStart = wBandTop;
         for (let pass = 0; pass < 2; pass++) {
           for (let y = wStart; y <= waterMaxRow; y++) {
             const rowOff = y * mw;
@@ -6717,7 +6750,7 @@
           for (let x = 0; x < mw; x++) {
             const i = rowOff + x;
             const a = waterAlpha[i];
-            if (a > 0.01) {
+            if (a > 0.015) {
               const p = i * 4;
               wd[p] = 255;
               wd[p + 1] = 255;
@@ -7061,12 +7094,12 @@
           rctx.drawImage(masks.water, 0, 0, W, H);
           rctx.restore();
 
-          // 수면에 은은한 밤하늘 보라빛 색조 + 일렁이는 네온 드론 반사 합성
+          // 수면에 풍성한 보라빛 황혼 반사 + 일렁이는 주황 드론 네온 반사 합성
           ctx.save();
-          ctx.globalAlpha = 0.28 * nightMix;
+          ctx.globalAlpha = 0.44 * nightMix;
           ctx.drawImage(_waterReflCanvas, 0, 0);
           ctx.globalCompositeOperation = 'screen';
-          ctx.globalAlpha = 0.56 * nightMix;
+          ctx.globalAlpha = 0.72 * nightMix;
           ctx.drawImage(_waterReflCanvas, 0, 0);
           ctx.restore();
         }
@@ -7388,7 +7421,9 @@
     const durationSec = isDrone ? 14 : 13;
     const fps = 20;
     const totalFrames = durationSec * fps;
-    const filename = `kkulrun-wrapped-${ds.periodLabel.replace(/\./g, '')}-${ui.wrapped.theme}.mp4`;
+    const nowTag = new Date();
+    const hhmmss = `${String(nowTag.getHours()).padStart(2, '0')}${String(nowTag.getMinutes()).padStart(2, '0')}${String(nowTag.getSeconds()).padStart(2, '0')}`;
+    const filename = `kkulrun-wrapped-${ds.periodLabel.replace(/\./g, '')}-${ui.wrapped.theme}-${hhmmss}.mp4`;
 
     stopWrappedAnimation();
     ui.recordingTarget = 'wrapped';
