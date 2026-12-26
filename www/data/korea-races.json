@@ -1,6 +1,6 @@
 {
-  "version": "verified-2026.12.25",
-  "updatedAt": "2026-12-25T11:48:49+09:00",
+  "version": "verified-2026.12.26",
+  "updatedAt": "2026-12-26T11:41:01+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
@@ -1763,7 +1763,7 @@
         "5K"
       ],
       "status": "접수중",
-      "url": "http://www.xn--js0b99nl8d01ed7b48jylb.kr/",
+      "url": "http://www.xn--js0b99nl8d01ed7b48jylb.kr:9002/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42065",
       "verified": true,
