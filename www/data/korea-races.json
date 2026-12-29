@@ -1,6 +1,6 @@
 {
-  "version": "verified-2026.12.28",
-  "updatedAt": "2026-12-28T11:28:47+09:00",
+  "version": "verified-2026.12.29",
+  "updatedAt": "2026-12-29T13:28:46+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
@@ -1405,8 +1405,8 @@
       "month": 4,
       "region": "수도권",
       "venue": "한강공원 여의도 너른들판",
-      "organizer": "(주)비즈한국",
-      "rawCourses": "10km,5km,7km",
+      "organizer": "비즈한국(일요신문사)",
+      "rawCourses": "10km,7km,5km",
       "distances": [
         "10K",
         "5K"
@@ -2303,7 +2303,7 @@
     },
     {
       "id": "roadrun-42003",
-      "name": "제40회UTMBINDEX/ITRA 지리산트레킹",
+      "name": "제40회UTMBINDEX/ITRA지리산트레킹",
       "date": "2027-08-15",
       "regOpenDate": "2026-11-29",
       "regCloseDate": "2027-07-31",
