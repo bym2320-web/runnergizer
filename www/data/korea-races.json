@@ -1,10 +1,10 @@
 {
-  "version": "verified-2026.12.29",
-  "updatedAt": "2026-12-29T13:28:46+09:00",
+  "version": "verified-2026.12.30",
+  "updatedAt": "2026-12-30T12:06:38+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
-  "count": 103,
+  "count": 108,
   "races": [
     {
       "id": "roadrun-41994",
@@ -27,29 +27,6 @@
       "url": "http://mara1080.com/event/48ef8481-d64a-4806-85ed-27293c4ea478",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41994",
-      "verified": true,
-      "isMajor": false
-    },
-    {
-      "id": "roadrun-41806",
-      "name": "대회취소",
-      "date": "2026-12-28",
-      "regOpenDate": "2026-09-20",
-      "regCloseDate": "2026-10-15",
-      "regPeriod": "2026.09.20 ~ 2026.10.15",
-      "month": 12,
-      "region": "수도권",
-      "venue": "대회취소",
-      "organizer": "대회취소",
-      "rawCourses": "10km,5km",
-      "distances": [
-        "10K",
-        "5K"
-      ],
-      "status": "마감",
-      "url": "http://www.roadrun.co.kr/schedule/view.php?no=41806",
-      "sourceName": "마라톤온라인 공식 등록",
-      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41806",
       "verified": true,
       "isMajor": false
     },
@@ -241,28 +218,6 @@
       "isMajor": false
     },
     {
-      "id": "roadrun-42064",
-      "name": "2027 똥바람 알통구보대회",
-      "date": "2027-01-23",
-      "regOpenDate": "2026-12-24",
-      "regCloseDate": "2027-01-15",
-      "regPeriod": "2026.12.24 ~ 2027.01.15",
-      "month": 1,
-      "region": "강원",
-      "venue": "철원군 승일공원 일원",
-      "organizer": "(재)철원문화재단",
-      "rawCourses": "6.32km",
-      "distances": [
-        "10K"
-      ],
-      "status": "접수중",
-      "url": "http://winterrun.co.kr",
-      "sourceName": "마라톤온라인 공식 등록",
-      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42064",
-      "verified": true,
-      "isMajor": false
-    },
-    {
       "id": "roadrun-41996",
       "name": "스노우 트레일 런 태백 2027",
       "date": "2027-01-24",
@@ -328,6 +283,28 @@
       "url": "http://daegwallyeongrun.com/ko",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41993",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42064",
+      "name": "2027 똥바람 알통구보대회",
+      "date": "2027-01-30",
+      "regOpenDate": "2026-12-24",
+      "regCloseDate": "2027-01-15",
+      "regPeriod": "2026.12.24 ~ 2027.01.15",
+      "month": 1,
+      "region": "강원",
+      "venue": "철원군 승일공원 일원",
+      "organizer": "(재)철원문화재단",
+      "rawCourses": "6.32km",
+      "distances": [
+        "10K"
+      ],
+      "status": "접수중",
+      "url": "http://winterrun.co.kr",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42064",
       "verified": true,
       "isMajor": false
     },
@@ -1302,6 +1279,29 @@
       "isMajor": false
     },
     {
+      "id": "roadrun-42073",
+      "name": "2027 봄바람 유러닝페스타",
+      "date": "2027-03-27",
+      "regOpenDate": "2026-12-28",
+      "regCloseDate": "2027-02-26",
+      "regPeriod": "2026.12.28 ~ 2027.02.26",
+      "month": 3,
+      "region": "수도권",
+      "venue": "경기도 남양주시 도농체육공원",
+      "organizer": "유러닝페스타 운영위원회",
+      "rawCourses": "10km,5km,4인1조단체전,커플런",
+      "distances": [
+        "10K",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://urfesta.com/2027/",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42073",
+      "verified": true,
+      "isMajor": false
+    },
+    {
       "id": "roadrun-41875",
       "name": "제3회 영광광풍마라톤",
       "date": "2027-03-28",
@@ -1695,10 +1695,34 @@
         "10K",
         "5K"
       ],
-      "status": "접수예정",
+      "status": "접수중",
       "url": "http://buan.myrunup.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42053",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42070",
+      "name": "제20회 영남일보 국제 하프마라톤",
+      "date": "2027-04-11",
+      "regOpenDate": "2027-01-20",
+      "regCloseDate": "2027-02-26",
+      "regPeriod": "2027.01.20 ~ 2027.02.26",
+      "month": 4,
+      "region": "영남",
+      "venue": "대구스타디움",
+      "organizer": "영남일보",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수예정",
+      "url": "http://ynmarathon.kr",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42070",
       "verified": true,
       "isMajor": false
     },
@@ -1745,6 +1769,29 @@
       "url": "https://mara1080.com/event/8f263431-f721-425d-b16a-e20727c3e11e",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42050",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42068",
+      "name": "제4회 아산신정호 트레일",
+      "date": "2027-04-17",
+      "regOpenDate": "2026-12-21",
+      "regCloseDate": "2027-03-31",
+      "regPeriod": "2026.12.21 ~ 2027.03.31",
+      "month": 4,
+      "region": "충청",
+      "venue": "아산신정호 국민관광지",
+      "organizer": "아산신정호트레일런조직위",
+      "rawCourses": "100km,45km,25km",
+      "distances": [
+        "트레일",
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://astrail.kr",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42068",
       "verified": true,
       "isMajor": false
     },
@@ -1957,6 +2004,30 @@
       "isMajor": false
     },
     {
+      "id": "roadrun-42071",
+      "name": "2027 제1회 안동낙동강마라톤",
+      "date": "2027-04-25",
+      "regOpenDate": "2027-01-27",
+      "regCloseDate": "2027-03-05",
+      "regPeriod": "2027.01.27 ~ 2027.03.05",
+      "month": 4,
+      "region": "영남",
+      "venue": "안동 탈춤공원",
+      "organizer": "안동시육상연맹",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수예정",
+      "url": "http://andong.dnk.kr",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42071",
+      "verified": true,
+      "isMajor": false
+    },
+    {
       "id": "roadrun-42028",
       "name": "제5회 덕유산 육십령 구천동종주",
       "date": "2027-05-02",
@@ -1997,6 +2068,29 @@
       "url": "http://dhultra.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42048",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42069",
+      "name": "대전 디트레일레이스 스프링 인 대덕",
+      "date": "2027-05-08",
+      "regOpenDate": "2027-01-01",
+      "regCloseDate": "2027-03-31",
+      "regPeriod": "2027.01.01 ~ 2027.03.31",
+      "month": 5,
+      "region": "충청",
+      "venue": "대덕구 장동 계족산 황토길입구",
+      "organizer": "사단법인 대전산악연맹",
+      "rawCourses": "10km,50K,28K",
+      "distances": [
+        "트레일",
+        "10K"
+      ],
+      "status": "접수예정",
+      "url": "http://dtrail.co.kr",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42069",
       "verified": true,
       "isMajor": false
     },
@@ -2386,6 +2480,30 @@
       "url": "http://www.chultra.kr/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41236",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42076",
+      "name": "이봉주 보스턴제패기념 제27회 홍성마라톤",
+      "date": "2027-10-09",
+      "regOpenDate": "2027-03-02",
+      "regCloseDate": "2027-04-13",
+      "regPeriod": "2027.03.02 ~ 2027.04.13",
+      "month": 10,
+      "region": "충청",
+      "venue": "홍주 종합경기장",
+      "organizer": "홍성군체육회",
+      "rawCourses": "하프,10km,5km,10km커플런",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수예정",
+      "url": "http://amarunhs.com",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42076",
       "verified": true,
       "isMajor": false
     },
