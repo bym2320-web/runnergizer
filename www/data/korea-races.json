@@ -1,10 +1,10 @@
 {
-  "version": "verified-2026.12.30",
-  "updatedAt": "2026-12-30T12:06:38+09:00",
+  "version": "verified-2026.12.31",
+  "updatedAt": "2026-12-31T12:12:44+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
-  "count": 108,
+  "count": 110,
   "races": [
     {
       "id": "roadrun-41994",
@@ -116,7 +116,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://mara1080.com/event/2c881231-b5dd-4ae8-a587-c02d539566af",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41919",
@@ -1070,8 +1070,8 @@
       "name": "2027성주참외전국마라톤",
       "date": "2027-03-14",
       "regOpenDate": "2026-12-28",
-      "regCloseDate": "2026-12-30",
-      "regPeriod": "2026.12.28 ~ 2026.12.30",
+      "regCloseDate": "2026-12-31",
+      "regPeriod": "2026.12.28 ~ 2026.12.31",
       "month": 3,
       "region": "영남",
       "venue": "성주별고을운동장",
@@ -1623,7 +1623,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://k-player.or.kr/incheon2027",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41970",
@@ -1774,7 +1774,7 @@
     },
     {
       "id": "roadrun-42068",
-      "name": "제4회 아산신정호 트레일",
+      "name": "제4회 아산신정호 울트라 트레일런",
       "date": "2027-04-17",
       "regOpenDate": "2026-12-21",
       "regCloseDate": "2027-03-31",
@@ -2091,6 +2091,28 @@
       "url": "http://dtrail.co.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42069",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42079",
+      "name": "FAAB 한강 브릿지런",
+      "date": "2027-05-15",
+      "regOpenDate": "2026-12-30",
+      "regCloseDate": "2027-05-14",
+      "regPeriod": "2026.12.30 ~ 2027.05.14",
+      "month": 5,
+      "region": "수도권",
+      "venue": "구리 한강 시민공원",
+      "organizer": "파브코리아",
+      "rawCourses": "65km",
+      "distances": [
+        "5K"
+      ],
+      "status": "접수중",
+      "url": "http://www.mtrailrun.kr/",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42079",
       "verified": true,
       "isMajor": false
     },
@@ -2458,6 +2480,30 @@
       "url": "http://www.isunshintrail.com/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41950",
+      "verified": true,
+      "isMajor": false
+    },
+    {
+      "id": "roadrun-42078",
+      "name": "제20회 가평자라섬 전국 마라톤",
+      "date": "2027-09-26",
+      "regOpenDate": "2027-03-08",
+      "regCloseDate": "2027-05-31",
+      "regPeriod": "2027.03.08 ~ 2027.05.31",
+      "month": 9,
+      "region": "수도권",
+      "venue": "가평자라섬 행사장",
+      "organizer": "가평군체육회, 세계일보",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수예정",
+      "url": "http://gprun.com/",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42078",
       "verified": true,
       "isMajor": false
     },
