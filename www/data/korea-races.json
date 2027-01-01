@@ -1,35 +1,11 @@
 {
-  "version": "verified-2026.12.31",
-  "updatedAt": "2026-12-31T12:12:44+09:00",
+  "version": "verified-2027.01.01",
+  "updatedAt": "2027-01-01T12:22:00+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
-  "count": 110,
+  "count": 111,
   "races": [
-    {
-      "id": "roadrun-41994",
-      "name": "2026금산 송년 무료 초청 마라톤 축제",
-      "date": "2026-12-19",
-      "regOpenDate": "2026-11-24",
-      "regCloseDate": "2026-12-01",
-      "regPeriod": "2026.11.24 ~ 2026.12.01",
-      "month": 12,
-      "region": "충청",
-      "venue": "금산세계인삼엑스포주차장",
-      "organizer": "전국마라톤협회",
-      "rawCourses": "풀,10km,4km,20km",
-      "distances": [
-        "풀",
-        "하프",
-        "10K"
-      ],
-      "status": "마감",
-      "url": "http://mara1080.com/event/48ef8481-d64a-4806-85ed-27293c4ea478",
-      "sourceName": "마라톤온라인 공식 등록",
-      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41994",
-      "verified": true,
-      "isMajor": false
-    },
     {
       "id": "roadrun-41942",
       "name": "2027 제11회 새해일출런",
@@ -92,7 +68,7 @@
       "distances": [
         "10K"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://comport.kr/sub/NEVERSTOP/index.html",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42027",
@@ -163,7 +139,7 @@
       "distances": [
         "5K"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://jcaaf.com/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41975",
@@ -232,7 +208,7 @@
       "distances": [
         "트레일"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://snowtrail.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41996",
@@ -489,7 +465,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://mara1080.com/event/b1aef378-cf4a-43b9-b2fd-a2d1ae33bc15",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41878",
@@ -679,7 +655,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://ggimarathon.com",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41983",
@@ -1082,7 +1058,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://sjmelon.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42005",
@@ -1366,7 +1342,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://www.hcmrt.or.kr/ko/index.html",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41980",
@@ -1459,7 +1435,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수중",
+      "status": "마감",
       "url": "http://www.sobaekmarathon.go.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=41984",
@@ -1514,6 +1490,30 @@
       "isMajor": false
     },
     {
+      "id": "roadrun-42081",
+      "name": "2027 MBN 상주 벚꽃 마라톤",
+      "date": "2027-04-04",
+      "regOpenDate": "2027-01-04",
+      "regCloseDate": "2027-01-31",
+      "regPeriod": "2027.01.04 ~ 2027.01.31",
+      "month": 4,
+      "region": "영남",
+      "venue": "상주시민운동장",
+      "organizer": "MBN, 매일경제, JCI 상주청년회의소",
+      "rawCourses": "하프,10km,5km",
+      "distances": [
+        "하프",
+        "10K",
+        "5K"
+      ],
+      "status": "접수예정",
+      "url": "http://marathon-mbnsj.com",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42081",
+      "verified": true,
+      "isMajor": true
+    },
+    {
       "id": "roadrun-41977",
       "name": "제16회 양천마라톤대회",
       "date": "2027-04-10",
@@ -1552,7 +1552,7 @@
       "distances": [
         "트레일"
       ],
-      "status": "접수예정",
+      "status": "접수중",
       "url": "http://cndu.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42034",
@@ -2050,6 +2050,29 @@
       "isMajor": false
     },
     {
+      "id": "roadrun-42080",
+      "name": "2027 나눔 레이스 인 고양",
+      "date": "2027-05-02",
+      "regOpenDate": "2026-12-30",
+      "regCloseDate": "2027-01-30",
+      "regPeriod": "2026.12.30 ~ 2027.01.30",
+      "month": 5,
+      "region": "수도권",
+      "venue": "고양종합운동장(예정)",
+      "organizer": "나눔레이스조직위",
+      "rawCourses": "하프,10km",
+      "distances": [
+        "하프",
+        "10K"
+      ],
+      "status": "접수중",
+      "url": "http://k-player.or.kr/goyang2027",
+      "sourceName": "마라톤온라인 공식 등록",
+      "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42080",
+      "verified": true,
+      "isMajor": false
+    },
+    {
       "id": "roadrun-42048",
       "name": "제20회 대전한밭 울트라마라톤",
       "date": "2027-05-08",
@@ -2082,12 +2105,13 @@
       "region": "충청",
       "venue": "대덕구 장동 계족산 황토길입구",
       "organizer": "사단법인 대전산악연맹",
-      "rawCourses": "10km,50K,28K",
+      "rawCourses": "하프,10km,65K,50K",
       "distances": [
         "트레일",
+        "하프",
         "10K"
       ],
-      "status": "접수예정",
+      "status": "접수중",
       "url": "http://dtrail.co.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42069",
@@ -2320,7 +2344,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수예정",
+      "status": "접수중",
       "url": "http://www.bsama.co.kr/",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42017",
@@ -2342,7 +2366,7 @@
       "distances": [
         "트레일"
       ],
-      "status": "접수예정",
+      "status": "접수중",
       "url": "http://gj100k.org",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42061",
@@ -2366,7 +2390,7 @@
         "10K",
         "5K"
       ],
-      "status": "접수예정",
+      "status": "접수중",
       "url": "http://www.runmp.kr",
       "sourceName": "마라톤온라인 공식 등록",
       "sourceUrl": "http://www.roadrun.co.kr/schedule/view.php?no=42024",
