@@ -1,6 +1,6 @@
 {
-  "version": "verified-2027.01.01",
-  "updatedAt": "2027-01-01T12:22:00+09:00",
+  "version": "verified-2027.01.02",
+  "updatedAt": "2027-01-02T11:58:28+09:00",
   "source": "마라톤온라인 공식 등록 일정 (매일 오전 8시 자동 검증)",
   "sourcePortal": "http://www.marathon.pe.kr/schedule_index.html",
   "verifiedOnly": true,
